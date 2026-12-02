@@ -1,59 +1,65 @@
-# Disco por proceso Windows: siguiente paso de M02
+# Per-process disk activity on Windows: M02 next step
 
-Actualizacion revision59: usuario autorizo continuar; [control de sesion y
-pruebas nativas](WINDOWS_DISK_TRACE_LIFECYCLE.md) implementados y verificados.
-No atribucion ni integracion en Monitor todavia. El resto de este documento
-conserva la decision/solicitud historica de revision58, no un bloqueo vigente.
+Revision 59 update: the user authorized continuing. [Session control and
+native tests](WINDOWS_DISK_TRACE_LIFECYCLE.md) were implemented and verified.
+Attribution and Monitor integration were not yet implemented. The rest of
+this document preserves the historical revision 58 decision and request;
+it does not describe an active blocker.
 
-Revision58, 2026-10-21. Investigacion documental, no proveedor implementado ni
-prueba ETW ejecutada. M02 sigue E; no aumenta el porcentaje. Revision57 ya
-implementa E/S general, que NO permite separar disco de red/dispositivos.
+Revision 58, 2026-10-21. Documentation research only: no provider was
+implemented and no ETW test was run. M02 remains E; the percentage does not
+increase. Revision 57 already implements general I/O, which does **not**
+distinguish disk from network or device I/O.
 
-## Via evaluada
+## Approach evaluated
 
-ETW es una interfaz nativa del sistema, sin ejecutar herramientas externas.
-[DiskIo](https://learn.microsoft.com/en-us/windows/win32/etw/diskio) permite
-habilitar eventos de disco en un logger de sistema. La clase
+ETW is a native system interface that does not require running external
+tools. [DiskIo](https://learn.microsoft.com/en-us/windows/win32/etw/diskio)
+can enable disk events on a system logger. The
 [DiskIo_TypeGroup1](https://learn.microsoft.com/en-us/windows/win32/etw/diskio-typegroup1)
-documenta tamano en bytes, numero de disco e hilo emisor; este ultimo no existe
-en todas las versiones antiguas. No basta con asignar el PID del header de
-finalizacion al proceso que originalmente solicito la operacion.
+class documents the size in bytes, disk number, and issuing thread. The
+issuing thread is not available on every older version. The PID in a
+completion header is not enough to identify the process that originally
+requested the operation.
 
-La atribucion requiere una relacion hilo/proceso valida en el tiempo del evento,
-control de reutilizacion de identificadores y deteccion de eventos perdidos.
-No se promete atribuir causalmente a la app original toda escritura diferida
-del sistema/cache ni convertir falta de eventos en actividad cero conocida.
-Eventos/esquemas no soportados y ventanas incompletas deben quedar unknown.
-No sumar varias capas de un mismo I/O como si fueran transferencias distintas.
+Attribution requires a thread-to-process mapping valid at the time of the
+event, handling of identifier reuse, and detection of lost events. The
+provider does not promise to attribute every deferred system or cache write
+to the original app, or to interpret a lack of events as known zero activity.
+Unsupported events or schemas and incomplete windows must remain unknown.
+Do not sum multiple layers of one I/O operation as separate transfers.
 
 [StartTraceW](https://learn.microsoft.com/en-us/windows/win32/api/evntrace/nf-evntrace-starttracew)
-documenta restricciones de acceso y recursos limitados para sesiones; no se
-puede asumir que el token actual permita iniciar un logger de sistema. Una
-sesion con nombre propio no equivale a captura limitada a un unico proceso.
-No se iniciara ni habilitara elevacion como efecto de Monitor.sample().
+documents access restrictions and limited session resources. Do not assume
+that the current token can start a system logger. A uniquely named session
+is not the same as a capture limited to one process. Monitor.sample() will
+not start a session or enable elevation as a side effect.
 
-## Autorizacion solicitada para el siguiente experimento
+## Authorization requested for the next experiment
 
-- Una sola sesion ETW de prueba con nombre descriptivo propio, en tiempo real,
-  sin fichero ETL, por un maximo de15segundos de captura.
-- Solo eventos necesarios de disco y de identidad proceso/hilo. Pueden pasar
-  transitoriamente eventos de otros procesos por memoria; descartar sus datos
-  y conservar unicamente identidad/contadores del proceso privado de prueba.
-- Sin registrar rutas, contenidos de archivos ni argumentos de otros procesos.
-  Presupuesto de buffers solicitado acotado a64MiB; si no puede respetarse,
-  abortar, no ampliar cuotas globales ni cambiar registro/configuracion.
-- Ejecutable/archivo de prueba en work/, I/O propio acotado, sin acceder a
-  archivos ajenos. Privilegios administrativos solo si son necesarios para
-  esta prueba, sin instalar servicios/controladores/utilidades ni alterar grupos.
-- Si ya existe la sesion solicitada, abortar: no adoptar, modificar ni parar
-  sesiones ajenas. Cerrar consumidor y detener solo la sesion creada por la
-  prueba en todas las salidas normales/de error; comprobar su retirada.
-- Un watchdog independiente debe solicitar cierre al vencer el plazo. Si no
-  puede comprobarse la limpieza, informar nombre/error y no seguir capturando.
-  No prometer limpieza garantizada frente a caida del SO o terminacion forzada.
+- One real-time ETW test session with its own descriptive name, no ETL
+  file, and no more than 15 seconds of capture.
+- Only the required disk and process/thread identity events. Events from
+  other processes can pass transiently through memory; discard their data
+  and retain only the private test process's identity and counters.
+- Do not record other processes' paths, file contents, or arguments.
+  Limit the requested buffer budget to 64 MiB; abort if that limit cannot
+  be met. Do not raise global quotas or change the registry or configuration.
+- Keep the test executable and file in work/. Use bounded I/O on the test
+  files only. Use administrator privileges only if needed for this test,
+  without installing services, drivers, or utilities or changing groups.
+- Abort if the requested session already exists. Do not adopt, modify,
+  or stop sessions owned by others. On all normal and error exits, close
+  the consumer, stop only the session created by the test, and verify that
+  it was removed.
+- An independent watchdog must request shutdown at the deadline. If
+  cleanup cannot be verified, report the session name and error and do not
+  keep capturing. Do not guarantee cleanup after an OS crash or forced
+  termination.
 
-La autorizacion no habilitaria captura permanente, red ETW, cambios de cuentas,
-autologgers ni integracion por defecto. Primero validar acceso/ciclo de vida;
-despues atribucion con I/O propio y pruebas de perdida/reuso/errores. Todavia
-no se ha escrito ni ejecutado el experimento. Esta decision no sustituye la
-implementacion ni la validacion necesaria para cerrar M02.
+The authorization would not cover permanent capture, network ETW, account
+changes, autologgers, or integration by default. First verify access and
+lifecycle; then test attribution with private I/O, event loss, identifier
+reuse, and errors. At the time of this request, the experiment had not yet
+been written or run. The decision does not replace the implementation and
+validation required to close M02.

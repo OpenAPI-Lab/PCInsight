@@ -1,13 +1,15 @@
-# Admision visible y cobertura en Monitor/Sampler
+# Visible process admission and coverage in Monitor/Sampler
 
-Revision97: [capacidad ampliada](LINUX_NETWORK_SCALE.md),1024 procesos/16384
-buckets; la escala>64 citada como pendiente debajo era el estado de revision96.
+Revision 97: [expanded capacity](LINUX_NETWORK_SCALE.md) supports 1,024
+processes and 16,384 buckets. Scaling beyond 64 was still pending in revision 96,
+as described below.
 
-Revision96, 2026-10-24. Integracion F03: la ruta de admision explicita de
-revision94/95 ya llega a Monitor, SystemSnapshot y worker/historial de Sampler.
-No cierra F03/H04/J04: escala>64elegibles y validacion/cobertura pendientes.
+Revision 96, 2026-10-24. F03 integration: the explicit admission path from
+revisions 94/95 now reaches Monitor, SystemSnapshot, and Sampler's worker and
+history. This does not close F03/H04/J04: scaling beyond 64 eligible processes,
+validation, and coverage were still pending.
 
-## Uso publico
+## Public usage
 
 ```cpp
 #include <pcinsight/monitor.hpp>
@@ -16,124 +18,136 @@ using namespace pcinsight;
 SampleOptions options;
 options.include_linux_process_network = true;
 Monitor monitor;
-// SOLO con consentimiento para todos los elegibles de la vista actual:
+// ONLY with consent for all eligible processes in the current view:
 auto prepared = monitor.refresh_linux_visible_process_network(
     true, LinuxNetworkAdmissionPolicy::verified_only);
 auto snapshot = monitor.sample(options);
-// snapshot.linux_process_network: SOLO red de actores admitidos.
-// snapshot.linux_network_admission: politica/conteos/exclusiones/epoch/tiempos.
+// snapshot.linux_process_network: ONLY network data for admitted actors.
+// snapshot.linux_network_admission: policy, counts, exclusions, epoch, and times.
 monitor.stop_linux_process_network();
 
 Sampler worker(std::chrono::seconds(1), 61, options);
 auto setup = worker.start_linux_visible_process_network(
-    true, LinuxNetworkAdmissionPolicy::verified_only); // SOLO parado
+    true, LinuxNetworkAdmissionPolicy::verified_only); // ONLY while stopped.
 worker.start();
-// Cada refresh posterior es EXPLICITO y autorizado, con worker corriendo:
+// Each later refresh is EXPLICIT and authorized, with the worker running:
 auto changed = worker.refresh_linux_visible_process_network(
     true, LinuxNetworkAdmissionPolicy::verified_only);
 auto latest = worker.latest();
 worker.stop();
 ```
 
-Comprobar siempre los Metric devueltos; el ejemplo no asegura permisos/capacidad.
-Los overloads sin politica usan strict_all EN CADA LLAMADA, no heredan partial.
-No nuevo flag: include_linux_process_network solo incluye el informe, NUNCA
-enumera/autoriza/rearma por si solo. Monitor no exige flag en setup (sus opciones
-se pasan al sample); Sampler exige flag=true en sus opciones de construccion.
+Always check the returned Metrics; the example does not guarantee permissions
+or capacity. Overloads without a policy use strict_all on EVERY call and do
+not inherit partial mode. There is no new flag: include_linux_process_network
+only includes the report and NEVER enumerates, authorizes, or rearms by itself.
+Monitor setup does not require the flag, because options are passed to sample.
+Sampler requires flag=true in its construction options.
 
-## Exclusividad y ciclo de vida
+## Exclusivity and lifecycle
 
-La seleccion manual anterior y la admision visible son rutas distintas.
-No se puede iniciar una mientras la otra esta configurada/activa: stop primero.
-El rechazo de mezclar rutas NO reemplaza ni detiene la captura existente.
-Negar consentimiento tampoco modifica ninguna ruta. Monitor movido transfiere
-su modo/propiedad; el objeto movido no obtiene autorizacion al volver a sample.
+Earlier manual selection and visible admission are separate paths. Do not
+start one while the other is configured or active; stop first. Rejection of
+mixed paths does NOT replace or stop existing capture. Denying consent does
+not change either path. Moving Monitor transfers its mode and ownership;
+sampling the moved-from object does not grant authorization.
 
-Monitor.refresh puede configurar o refrescar la ruta visible explicitamente.
-Sampler.start_linux_visible_process_network solo configura mientras esta parado;
-Sampler.refresh_linux_visible_process_network exige worker corriendo y una ruta
-visible previamente preparada con exito (incluso un inventario conocido sin
-elegibles). No permite setup implicito desde un worker sin preparacion.
+Monitor.refresh can explicitly set up or refresh visible admission.
+Sampler.start_linux_visible_process_network sets it up only while stopped.
+Sampler.refresh_linux_visible_process_network requires a running worker
+and successful prior preparation of visible admission, even if the known
+inventory had no eligible actors. An unprepared worker cannot set it up
+implicitly.
 
-Opt-out con include=false, stop, excepcion general de Monitor y salida del worker
-cierran captura/owner y borran modo/preparacion. Reiniciar el worker o volver a
-habilitar el flag NO rearma. Un refresh autorizado fallido cierra captura, pero
-el worker continua publicando ausencias motivadas. Otra llamada EXPLICITA a
-refresh puede reintentar la ruta visible previamente preparada mientras corre;
-no hay reintentos ni enumeracion automatica en el loop de muestras.
+Opting out with include=false, stopping, a general Monitor exception, or
+worker exit closes capture and its owner and clears the mode and preparation.
+Restarting the worker or re-enabling the flag does NOT rearm capture. A failed
+authorized refresh closes capture, but the worker continues to publish
+absent results with reasons. Another EXPLICIT refresh can retry the previously
+prepared visible path while the worker runs. The sample loop does not retry
+or enumerate automatically.
 
-## Pareja de informes
+## Paired reports
 
-SystemSnapshot.linux_network_admission es un nuevo Metric de la metadata del
-ULTIMO refresh exitoso. NO es un nuevo censo al momento del sample ni cobertura
-global del host. En la ruta manual esta AUSENTE. La metadata y red de un sample
-visible proceden del MISMO sobre calificado, con epoch correspondiente.
+SystemSnapshot.linux_network_admission is a new Metric with metadata from
+the LAST successful refresh. It is NOT a fresh census at sample time or
+host-wide coverage. It is ABSENT on the manual path. A visible sample's
+metadata and network values come from the SAME provenance envelope and
+corresponding epoch.
 
-El adaptador valida politica, tiempos, limite, conteos/exclusiones consistentes,
-PIDs y motivos, identidad de metadata con el refresh guardado, cobertura observada,
-cardinalidad de actores/epoch. Excluidos no pueden aparecer como actores/filas
-de red; filas ajenas o capacidad excedida rechazan ambos informes. El proveedor
-inferior conserva su proyeccion/validaciones de identidad y contadores completas.
+The adapter checks policy, times, limits, consistent counts/exclusions, PIDs
+and reasons, metadata equality with the stored refresh, observed coverage,
+actor count, and epoch. Excluded processes cannot appear as network actors
+or rows. Foreign rows or excess capacity reject both reports. The lower-level
+provider retains its full projection, identity, and counter checks.
 
-Fallo/exception de muestra rechaza AMBOS informes, cierra recursos y elimina
-metadata vieja en lugar de mostrar cobertura obsoleta. Recursos se cierran antes
-de construir diagnosticos de excepcion. Publicacion exitosa al snapshot se
-prepara antes de asignar y se mueve sin excepciones. Si un refresh valido no
-tiene elegibles, metadata queda disponible (puede tener visible>0 y excluidos),
-red queda ausente sin inventar0, y no se invoca al proveedor de red al sample.
+A sample failure or exception rejects BOTH reports, closes resources, and
+removes stale metadata rather than displaying obsolete coverage. Resources
+close before exception diagnostics are constructed. Successful publication
+is prepared before assignment and moved without throwing. If a valid refresh
+has no eligible actors, metadata remains available (there may still be
+visible processes and exclusions), network stays absent rather than zero,
+and sampling does not call the network provider.
 
-## Worker e historial
+## Worker and history
 
-Se reutiliza orden lifecycle -> Monitor -> history y handoff request-before-lock:
-el refresh publica que espera antes de competir con worker, evitando inanicion
-por un mutex no justo. No se espera al Monitor teniendo history. El sample viejo
-se confirma en history ANTES de que refresh pueda terminar; cada item conserva
-su propia pareja de metadata/red. History previa NO se borra por un refresh.
+The implementation reuses lifecycle → Monitor → history lock order and the
+request-before-lock handoff. A refresh announces that it is waiting before
+competing with the worker, avoiding starvation under an unfair mutex. It does
+not wait for Monitor while holding the history lock. The previous sample is
+committed to history BEFORE refresh can return. Each entry keeps its own
+paired metadata and network data. Refresh does NOT erase earlier history.
 
-Conjunto elegible igual conserva epoch/rate baselines; solo metadata del refresh
-cambia. Por tanto un mismo epoch puede tener diferentes tiempos/motivos/politica
-de admision, y se debe inspeccionar cada item. Conjunto cambiado recibe epoch
-nuevo y reset de todas las tasas; no cruzar epochs en graficas. latest/history
-pueden conservar un sample anterior mientras llega el siguiente: comprobar epoch
-devuelto cuando cambia la seleccion. Metadata conocida no significa red conocida.
+An unchanged eligible set preserves the epoch and rate baselines; only
+refresh metadata changes. One epoch can therefore have different admission
+times, reasons, or policies. Inspect each entry. A changed set gets a new
+epoch and resets all rates; do not connect chart series across epochs.
+latest/history can retain an earlier sample while the next one is pending.
+Check the returned epoch when selection changes. Known metadata does not
+imply known network data.
 
-No se modifica persistencia ni se declara historial por app H04 integrado.
+Persistence is unchanged, and this does not integrate H04 app history.
 
-## Compatibilidad y verificacion
+## Compatibility and verification
 
-Se amplia SystemSnapshot0.x con linux_network_admission: RECOMPILAR biblioteca
-y TODOS los consumidores. El informe de red existente no cambia layout, ni se
-sobrescriben totales legacy de procesos/usuarios. Nuevos metodos enlazados por
-consumer instalado con consentimiento denegado, sin captura completa.
+The 0.x SystemSnapshot layout adds linux_network_admission. REBUILD the
+library and ALL consumers. The existing network report layout does not
+change, and legacy process/user totals are not overwritten. The installed
+consumer links the new methods and tests denied consent without full capture.
 
-Fixtures: ciclo de vida de adaptador/Monitor/move/optout; metadata corrupta,
-epochs/cobertura/seleccion inconsistente, PID excluido/ajeno en red y calidad
-incorrecta rechazan ambos; estado sin elegibles conserva metadata sin inventar
-red; worker en marcha con refresh concurrente/lecturas de history, fallo no
-detiene worker, restart sin rearmado y preparacion con flag apagado rechazada.
+Fixtures cover adapter/Monitor lifecycle, move and opt-out. Corrupt metadata,
+inconsistent epochs/coverage/selection, excluded or foreign network PIDs,
+and invalid quality reject both reports. With no eligible actors, metadata
+is preserved without invented network data. Tests also cover concurrent
+refresh and history reads while the worker runs, failure without worker
+shutdown, restart without rearming, and rejection of setup with the flag off.
 
-Prueba nativa SOLO dos hijos privados+marcador sintetico no consultado en el SO:
-procfs/pidfds/BPF publicos nativos, Monitor con snapshot pareado/UDP/intervalo
-nominal/oracle entero/move/optout; Sampler con AB->unchangedAB->B->AB, refresco
-concurrente-history, epoch/metadata pareados, origen retenido/readmision sin gap,
-default estricto cierra ambos mientras worker continua, stop/restart no rearma,
-FDs limpios y todos hijos terminan normalmente. Guardias45s/40s sin ampliarlas.
+Native testing used ONLY two private children and a synthetic marker that
+was not queried in the OS. It used native procfs/pidfds and the public BPF
+provider. Monitor checks paired snapshots, UDP, nominal intervals, an integer
+oracle, move, and opt-out. Sampler checks AB → unchanged AB → B → AB,
+concurrent refresh/history, paired epoch and metadata, retained origins and
+readmission without gap bytes, strict default closing both reports while
+the worker continues, and stop/restart without rearming. FDs were cleaned
+up and all children exited normally. The 45 s/40 s watchdogs were not extended.
 
-La prueba usa inyeccion interna POR OBJETO para restringir SOLO el enumerador;
-son los mismos metodos publicos/ciclo de vida/locks de produccion. No hooks
-globales ni override publico de proveedor. Contextos de prueba viven mas que
-Monitor/Sampler; el worker sale antes de destruirlos. NO se ejecuto captura
-de la vista completa de /proc ni se amplió la autorizacion eBPF privada.
+The test uses internal PER-OBJECT injection to restrict ONLY the enumerator.
+It uses the production public methods, lifecycle, and locks. There are no
+global hooks or public provider overrides. Test contexts outlive Monitor and
+Sampler; the worker exits before they are destroyed. The test did NOT capture
+the full /proc view or expand private eBPF authorization.
 
-Verificacion revision96: Linux133/133 sin skips y cinco fixtures repetidas20veces
-(100ejecuciones), consumidor instalado recompilado/enlazado/ejecutado exit0.
-Dos fixtures MSVC repetidas20veces (40ejecuciones) pasan sin relajar asserts.
-Un fallo inicial assertion MSVC se preserva en targeted-msvc.log; su causa no
-quedo aislada, no atribuirlo a objeto viejo como hecho. Distinto del fallo del
-consumidor instalado revision75/N03, que sigue abierto. Build Linux registro
-avisos temporales clock-skew de archivos generados WSL (0,012-0,12s); logs intactos.
-Recompilacion de comprobacion clock-recheck-linux.log exit0 sin avisos. Espejo96
-confirmado en ClickUp: comentario90140272936245; TXT es control oficial.
-Logs work/network-admission-monitor-*. Resultados finales/espejo en el TXT.
-Escala>64elegibles sigue rechazada sin first64/truncamiento/rotacion; no inferir
-soporte host universal ni cierre de F03, app history H04 o agregados J04.
+Revision 96 verification: Linux 133/133 without skips and five fixtures
+repeated 20 times (100 runs); installed consumer rebuilt, linked, and exiting 0.
+Two MSVC fixtures passed 20 runs each (40 runs) without relaxing assertions.
+An initial MSVC assertion failure is retained in targeted-msvc.log. Its cause
+was not isolated, so do not attribute it to stale objects as fact. It is distinct
+from the installed revision 75 consumer failure in N03, which remains open.
+The Linux build recorded transient WSL clock-skew warnings on generated files
+(0.012–0.12 s); logs were retained. The clock-recheck-linux.log rebuild exited 0
+without warnings. Revision 96 ClickUp mirror confirmed: comment 90140272936245.
+The TXT is authoritative. Logs: work/network-admission-monitor-*. Final results
+and mirror status are in the TXT. At this revision, more than 64 eligible
+processes were rejected without taking the first 64, truncation, or rotation.
+Do not infer universal host support or closure of F03, H04 app history, or
+J04 aggregates.

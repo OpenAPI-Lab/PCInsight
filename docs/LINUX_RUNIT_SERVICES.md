@@ -1,102 +1,114 @@
-# Runit en ServiceInfo: estado reportado, no identidad de proceso
+# Runit in ServiceInfo: reported state, not process identity
 
-Revisión141/K03. Consulta explícita de un árbol runit de confianza del llamador;
-no cambia Monitor ni las consultas systemd/SysV. No autodetección de init, SVDIR,
-PATH, shell, utilidades externas, scripts o solicitudes de control.
+Revision 141/K03. This explicitly queries a runit tree trusted by the caller.
+It does not change Monitor or systemd/SysV queries. No init autodetection,
+SVDIR, PATH, shell, external utilities, scripts, or control requests are used.
 
 ```cpp
 #include <pcinsight/linux_runit_services.hpp>
 auto result = pcinsight::query_linux_runit_service_inventory("/var/service");
 if (pcinsight::metric_is_known(result)) {
     for (const auto& service : result.value->services) {
-        // status: reported-run, reported-down, reported-finish, /paused, o unknown.
-        // No llamar "running comprobado" a reported-run.
+        // Status: reported-run, reported-down, reported-finish, with optional
+        // /paused, or unknown. Do not call reported-run "verified running."
         const auto& report = service.linux_details.value->status;
-        // Report es estimated cuando hay una etiqueta; comprobar disponibilidad.
+        // A label is estimated; check availability.
         (void)report;
     }
 }
 ```
 
-El path es un ejemplo: el host selecciona su árbol real, sin suponer una ruta
-universal. `source` conserva LinuxRunitInventory, sus filas originales y diagnósticos;
-`services[i]` corresponde solo a `source.services[i]` de la misma llamada. El
-proyector privado es puro y no repite lecturas ni une snapshots por nombre.
+The path is an example. The host selects its actual tree without assuming a
+universal location. `source` retains LinuxRunitInventory, its original rows,
+and diagnostics. `services[i]` corresponds only to `source.services[i]` from
+the same call. The private projection is pure: it does not repeat reads or
+join snapshots by name.
 
-## Qué se proyecta
+## What the projection exposes
 
-`linux_details.provider` = `runit-reported-inventory`. Su Support es estimated:
-hay reportes de protocolo, no enumeración autenticada de procesos del kernel.
-Nombre: filename observado, available con censo coherente o estimated si parcial.
-IDs: `runit-report:` más hex de los bytes del nombre. Son opacos, sin colisiones
-dentro de ese inventario y limitados al ámbito de su root, no identificadores
-globales ni rutas/comandos/tokens. Nombres pueden contener bytes no UTF-8 o
-controles: el consumidor debe escaparlos al mostrarlos.
+`linux_details.provider` is `runit-reported-inventory`. Its Support is
+estimated: it contains protocol reports, not authenticated kernel process
+enumeration. The name is the observed filename, available for a consistent
+inventory or estimated for a partial one. IDs are `runit-report:` followed by
+the name's bytes in hexadecimal. They are opaque and collision-free within
+that inventory, scoped to its root; they are not global IDs, paths, commands,
+or tokens. Names may contain non-UTF-8 bytes or control characters. The caller
+must escape them for display.
 
-Con inventario coherente y record available válido:
+With a consistent inventory and a valid available record:
 
-- state down -> `reported-down`;
-- state run -> `reported-run`;
-- state finish -> `reported-finish`;
-- paused añade `/paused` a la etiqueta del estado reportado.
+- State down maps to `reported-down`.
+- State run maps to `reported-run`.
+- State finish maps to `reported-finish`.
+- Paused adds `/paused` to the reported state label.
 
-Metric status es estimated y su nota identifica explícitamente el origen. No
-se usan `running`, `stopped`, `enabled` o `ready` como conclusiones de vida,
-política o readiness. want_up, term_sent y TAI64N crudos quedan en source, sin
-convertirse a enablement, uptime ni hora Unix. TAI nanosegundos/PID/enum y
-coherencia down/run/PID inválidos hacen status UNKNOWN. Fuente sin record
-available, permiso denegado o inventario parcial/inestable -> status unknown;
-el Metric conserva el motivo/permiso. No se reutiliza el estado anterior.
+The status Metric is estimated, and its note explicitly identifies the source.
+`running`, `stopped`, `enabled`, and `ready` are not used as conclusions about
+liveness, policy, or readiness. Raw want_up, term_sent, and TAI64N remain in
+source without conversion to enablement, uptime, or Unix time. Invalid TAI
+nanoseconds, PID, enum, or inconsistent down/run/PID combinations leave status
+UNKNOWN. A source without an available record, denied permission, or a partial
+or unstable inventory also yields unknown status. The Metric preserves the
+reason or permission status. Previous state is not reused.
 
-**PID común ausente y main_pid UNKNOWN**, incluso si reported_pid es positivo:
-el formato informa un número en el namespace del supervisor, no una identidad
-del proceso en el host. El número original, incluido0 válido en down/finish,
-se conserva en source. No se busca /proc por nombre ni se usa el número para
-señales o terminar procesos. No se interpreta finish como daemon vivo.
+**The common PID is absent and main_pid is UNKNOWN**, even when reported_pid
+is positive. The format reports a number in the supervisor's namespace, not
+a host process identity. The original number, including valid zero in
+down/finish, remains in source. The provider does not search /proc by name or
+use that number to signal or terminate processes. Finish does not imply a live
+daemon.
 
-Descripción/group vacíos; description/slice/load_state/active_state/sub_state/
-unit_file_state UNKNOWN, group_kind vacío. Sin inventar descripción por nombre,
-metadatos de scripts, grupo por root ni propiedades de systemd/Windows.
-Support exterior describe coherencia del censo, no disponibilidad de todos los
-reportes. Una fila unmanaged puede ser UNKNOWN dentro de un censo completo.
+Description and group are empty. The description/slice/load_state/active_state/
+sub_state/unit_file_state metrics are UNKNOWN, and group_kind is empty. The
+provider does not invent descriptions from names, script metadata, groups
+from the root, or systemd/Windows properties. Outer Support describes inventory
+consistency, not the availability of every report. An unmanaged row can be
+UNKNOWN in a complete inventory.
 
-## I/O, alcance y acciones
+## I/O, scope, and actions
 
-Se reutiliza exactamente query_linux_runit_inventory: límite1..4096 filas,
-visitas16384/payload8MiB, endpoints fijados, comprobaciones de contexto/metadata
-y status20 bytes doble. El lector requiere un lector en supervise/ok; un fichero
-status solo no basta. Abrir el lado escritor de ok para comprobarlo NO autentica
-al peer ni comprueba el proceso reportado. No se escribe ningún byte de control.
-Sin nuevo worker/caché/persistencia/lectura de run/check/finish o deadline duro.
-No snapshot atómico ni garantía de identidad de un pathname después de la consulta.
+This reuses query_linux_runit_inventory unchanged: 1–4,096 rows, 16,384 visits,
+8 MiB payload, pinned endpoints, context and metadata checks, and two 20-byte
+status reads. The reader requires a reader on supervise/ok; a status file
+alone is not enough. Opening the write end of ok to check for a reader does
+NOT authenticate the peer or verify the reported process. No control bytes
+are written. There is no new worker, cache, persistence, read of run/check/finish,
+or hard deadline. There is no atomic snapshot or guarantee of pathname
+identity after the query.
 
-El proyector rechaza raíces/nombres/filas duplicadas/directorios incoherentes y
-payload excesivo, sin asociar por basename con otro árbol. Preserva evidencia;
-no mejora retroactivamente las garantías del inventario original.
+The projection rejects inconsistent roots, names, duplicate rows, or
+directories and oversized payloads. It does not match by basename across
+trees. It preserves evidence without retroactively improving the guarantees
+of the original inventory.
 
-La vista no contiene handles ni capability de control. Para una acción runit
-explícita se usa LinuxRunitService con su propio pin/consentimiento y contrato
-de entrega; NO se pasa este ID a las acciones systemd ni reported_pid a acciones
-de proceso. Refrescar y fijar la selección nueva; el pathname viejo no autoriza
-a actuar sobre cualquier reemplazo. Entrega y condición observada siguen sin
-equivaler a completed/readiness/causa. No se cambian esos contratos128/129.
+The view contains no control handle or capability. An explicit runit action
+uses [LinuxRunitService](LINUX_RUNIT.md) with its own pinned selection,
+consent, and delivery contract. Do NOT pass this ID to systemd actions or
+reported_pid to process actions. Refresh and pin a new selection; an old
+pathname does not authorize acting on any replacement. Delivery and observed
+state still do not imply completion, readiness, or causation. The revision
+128/129 contracts are unchanged.
 
-## Evidencia y siguiente unidad
+## Evidence and next unit
 
-tests/linux_runit_services.cpp: proyección pura portátil, estados/paused, PID
-siempre ausente en modelo común, flags/record conservados, rangos/enum inválidos,
-permisos/Support/partial, directorio fuera de scope/duplicados/IDs rawbytes/vacío.
-Linux privado: alias de directorio, status20 con lector ok, fila unmanaged,
-bound y fichero obsoleto sin lector ok, FIFO control sin bytes, sentinel de
-script nunca ejecutado y descriptores sin fuga. No runsv real ni servicios reales.
-MSVC solo proyección/argumentos/fallback; no prueba backend Linux. SDK separado
-incluye y enlaza el nuevo header/símbolo instalado.
+tests/linux_runit_services.cpp covers portable pure projection, states and
+paused, PID always absent in the common model, retained flags and records,
+invalid ranges and enums, permissions/Support/partial coverage, out-of-scope
+directories, duplicates, raw-byte IDs, and empty inventory. Private Linux
+tests cover a directory alias, a 20-byte status with an ok reader, an unmanaged
+row, bounds, a stale file without an ok reader, a control FIFO with no bytes
+written, a sentinel script never run, and no descriptor leaks. No real runsv
+or services are used. MSVC tests projection, arguments, and fallback only,
+not the Linux backend. A separate SDK consumer includes and links the installed
+header and symbol.
 
-Validación141: Linux167/167 +30 repeticiones runit, MSVC10 puro/fallback y dos
-consumidores SDK instalado exit0. Builds Linux inicial/final limpios. Logs
-work/runit-services-*. Pruebas locales, no CI remota ni aceptación runsv real.
+Revision 141 validation: Linux 167/167 plus 30 runit repetitions; 10 pure and
+fallback MSVC runs; two installed SDK consumers exited 0. Initial and final
+Linux builds were clean. Logs: work/runit-services-*. These were local tests,
+not remote CI or acceptance against a real runsv.
 
-K03 sigue E por otros proveedores, integración y aceptación con gestores reales.
-Siguiente unidad funcional: proyección explícita s6 al modelo común, sin convertir
-un archivo status persistente en prueba de supervisor/proceso vivo. OpenRC132 y
-controlscript SysV sin excepción autorizada; I07 observador intacto.
+K03 remains E for other providers, integration, and acceptance with real
+supervisors. The next functional unit is explicit s6 projection into the
+common model, without treating a persistent status file as proof of a live
+supervisor or process. At this checkpoint, OpenRC revision 132 and SysV script
+control had no authorized exception. The I07 observer is unchanged.

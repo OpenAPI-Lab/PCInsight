@@ -1,82 +1,97 @@
-# Motores DRM por cliente: lectura y muestreo explícitos
+# Per-client DRM engines: explicit reads and sampling
 
-API pública en pcinsight/linux_drm.hpp. El consumidor proporciona PID y número
-de descriptor del proceso objetivo; no se abre ese dispositivo GPU ni se crea
-un cliente. No modifica Monitor ni escanea todos los procesos automáticamente.
+The public API is in pcinsight/linux_drm.hpp. The consumer supplies the
+target process's PID and descriptor number. The library does not open
+that GPU device or create a client. It neither changes Monitor nor
+automatically scans all processes.
 
 ```cpp
 #include <pcinsight/linux_drm.hpp>
 pcinsight::LinuxDrmClientSampler client;
-auto first = client.sample(pid, fd); // contadores, aún sin porcentajes
-// Más tarde, desde el temporizador del consumidor:
+auto first = client.sample(pid, fd); // Counters, no percentages yet.
+// Later, from the consumer's timer:
 auto later = client.sample(pid, fd);
 if (later.value) {
     for (const auto& e : later.value->engines) {
-        // e.name es nativo; comprobar counter_kind antes de leer el contador.
-        // Mostrar e.utilization_percent solo cuando tenga value.
+        // e.name is native; check counter_kind before reading the counter.
+        // Display e.utilization_percent only when it has a value.
     }
 }
 ```
 
-read_linux_drm_client_usage ofrece el snapshot acumulado sin estado. El sampler
-retiene una sola identidad, no lanza threads ni duerme. reset descarta la base.
-No es thread-safe. sample_interval usa steady_clock y no es un intervalo atómico
-del hardware. Error de lectura elimina la base; después hace falta otra muestra.
+read_linux_drm_client_usage returns the cumulative snapshot without
+keeping state. The sampler retains one identity, starts no threads,
+and does not sleep. reset discards the baseline. It is not thread-safe.
+sample_interval uses steady_clock and is not an atomic hardware
+interval. A read error clears the baseline, so another sample is required.
 
-## Identidad y formato
+## Identity and format
 
-Solo procfs y sysfs de lectura. Exige proceso vivo con PID/start_ticks estables,
-descriptor character-device perteneciente al subsistema DRM, PCI sysfs válido
-y drm-pdev coincidente. Relee fdinfo para comprobar cliente/driver/PCI y vuelve
-a comprobar dispositivo y proceso. Cambios detectados, permiso denegado o
-identidad no probada no producen datos. No garantiza atomicidad frente a carreras.
-Los límites de tamaño no imponen un deadline a un kernel/driver bloqueado.
+The reader uses only read-only procfs and sysfs. It requires a live
+process with stable PID/start_ticks, a character-device descriptor in
+the DRM subsystem, a valid sysfs PCI identity, and matching drm-pdev.
+It rereads fdinfo to verify client, driver, and PCI, then rechecks device
+and process. Detected changes, permission denial, and unverified
+identity do not produce data. This does not guarantee atomicity
+against races. Size limits do not impose a deadline on a blocked
+kernel or driver.
 
-El parser acotado acepta drm-driver, drm-client-id y drm-pdev, y tiempos
-drm-engine-* en ns. Usa capacidad publicada o uno si falta. Conserva los nombres
-nativos y todos los motores observados, sin imponer dos compute. No transforma
-gfx/render en 3D exclusivo. Rechaza duplicados relevantes, unidades diferentes,
-signos, overflow uint64, capacidad cero/huérfana, registro >64KiB, línea >4096B,
-nombre >128B o más de128 motores. LINUX_DRM_CYCLES.md añade pares de ciclos/reloj
-GPU con base tipada separada; LINUX_DRM_MAXFREQ.md añade ciclos/frecuencia máxima.
+The bounded parser accepts drm-driver, drm-client-id, drm-pdev, and
+drm-engine-* times in ns. It uses reported capacity or one if absent.
+It preserves native names and every observed engine without imposing a
+two-compute-engine limit. It does not turn gfx/render into exclusive 3D.
+It rejects relevant duplicates, other units, signs, uint64 overflow,
+zero or orphaned capacity, records over 64 KiB, lines over 4,096 B,
+names over 128 B, and more than 128 engines. The
+[cycle provider](LINUX_DRM_CYCLES.md) adds GPU-clock cycle pairs with
+a separate typed basis; the [maximum-frequency provider](LINUX_DRM_MAXFREQ.md)
+adds cycles normalized by maximum frequency.
 
-Porcentaje: delta de tiempo activo dividido por intervalo y capacidad, por100.
-Se publica estimated: es la observación de ese cliente, no carga total de GPU.
-Primera lectura, identidad/capacidad/motor nuevos, reloj no avanzado o delta
-mayor que el intervalo/capacidad dejan porcentaje ausente, sin recortar a100.
-Un contador que retrocede conserva el máximo anterior en el estado interno y
-espera al driver; el snapshot sigue mostrando el contador raw realmente leído.
+The percentage is the active-time delta divided by interval and
+capacity, multiplied by 100. It is marked estimated: activity for
+this client, not total GPU load. A first read, new identity, capacity,
+or engine, clock without progress, or a delta above interval times
+capacity leaves the percentage absent without clipping to 100.
+A decreasing counter retains the previous internal high-water mark
+and waits for the driver to catch up. The snapshot still shows the
+raw counter actually read.
 
-## Cobertura y pendientes
+## Coverage and remaining work
 
-La interfaz es opcional del driver, no una garantía de cualquier kernel/distro.
-Sin interfaz/permisos/PCI: no hay valor; cero solo se publica si se midió delta0.
-Windows devuelve unsupported, sin cambiar su proveedor PDH.
+This is an optional driver interface, not a guarantee for every kernel
+or distribution. Without the interface, permission, or PCI evidence,
+there is no value. Zero is published only for a measured zero delta.
+Windows returns unsupported and retains its PDH provider.
 
-Los descriptores compartidos pueden representar el MISMO cliente. Para futuras
-agregaciones se deben deduplicar por PCI/client-id; no sumar filas por PID/fd.
-Un sampler mantiene base al cambiar a un descriptor duplicado del mismo proceso
-y cliente. Cambiar de proceso reinicia la base aunque comparta ese cliente.
-LINUX_DRM_AGGREGATE.md añade deduplicación y suma de tasas de clientes de un lote
-explícito. No proporciona descubrimiento automático de descriptores,
-porcentajes de GPU completos ni equivalencia con Task Manager. No crea la ventana
-de60s; el consumidor puede conservar sus muestras explícitas.
+Shared descriptors can represent the **same** client. Aggregation must
+deduplicate by PCI/client-id, not sum rows by PID/fd. A sampler keeps
+its baseline when switching to a duplicated descriptor of the same
+process and client. A different process resets the baseline even if
+it shares that client. [Explicit aggregation](LINUX_DRM_AGGREGATE.md)
+adds deduplication and client rate sums for an explicit batch. This
+reader does not automatically discover descriptors, report complete
+GPU percentages, or promise Task Manager equivalence. It does not
+create a 60-second window; consumers can retain explicit samples.
 
-LINUX_DRM_DISCOVERY.md añade el barrido automático limitado y explícito. Pendientes:
-otros drivers/clases y cobertura global; LINUX_DRM_CLASSES.md añade taxonomía
-AMDGPU/i915/Xe y LINUX_DRM_MONITOR.md implementa
-integración opt-in y asociación única al inventario GPU. También pendientes:
-NVIDIA propietario y validación física AMD/Intel/NVIDIA. WSL disponible no expone
-DRM físico. No se certifica hardware con datos sintéticos. Se leen descriptores
-existentes; no se abre una GPU para fabricar un caso positivo.
+[DRM discovery](LINUX_DRM_DISCOVERY.md) adds a bounded automatic
+sweep as an explicit call. Other drivers, classes, and global coverage
+remain open. [DRM engine classes](LINUX_DRM_CLASSES.md) adds
+AMDGPU/i915/Xe taxonomy, and [Monitor integration](LINUX_DRM_MONITOR.md)
+adds opt-in collection and unique matching to GPU inventory. Proprietary
+NVIDIA support and physical AMD/Intel/NVIDIA validation remain pending.
+The available WSL environment does not expose physical DRM. Synthetic
+data do not certify hardware. The reader uses existing descriptors;
+it does not open a GPU to manufacture a positive case.
 
-## Verificación
+## Verification
 
-Parser y estado: varias clases/compute, capacidad, delta/zero, high-water y
-recuperación, overflow, cambios de cliente/PID/start/driver/PCI/motor, descriptor
-duplicado, errores y reset. Reader API inyectada: proceso/dispositivo/cliente
-revalidados y permisos; consulta Linux nativa rechaza un pipe propio como no DRM.
-Linux Release43/43, Windows56/56; consumidores de paquetes instalados compilan
-y ejecutan la API pública. Positivo físico DRM/sysfs sigue pendiente.
+Parser and state tests cover multiple classes and compute engines,
+capacity, delta and zero, high-water handling and recovery, overflow,
+changes in client/PID/start/driver/PCI/engine, duplicated descriptors,
+errors, and reset. The injected reader API tests process, device, and
+client revalidation and permissions. A native Linux query rejects its
+own pipe as non-DRM. Linux Release passed 43/43 and Windows Release
+passed 56/56. Installed package consumers build and run the public API.
+Positive physical DRM/sysfs validation remains pending.
 
-Fuente: [interfaz DRM de estadísticas por cliente](https://www.kernel.org/doc/html/latest/gpu/drm-usage-stats.html).
+Source: [DRM per-client statistics interface](https://www.kernel.org/doc/html/latest/gpu/drm-usage-stats.html).

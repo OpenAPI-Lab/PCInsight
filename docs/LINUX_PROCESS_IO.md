@@ -1,47 +1,52 @@
-# E/S de disco por proceso Linux
+# Linux per-process disk I/O
 
-Actualización J04 parcial: [LINUX_USER_IO.md](LINUX_USER_IO.md) añade UID real
-observado alrededor de las lecturas y entre extremos del intervalo para atribuir
-la tasa al usuario. No cambia el cálculo D02 por proceso; una tasa puede seguir
-conocida mientras su atribución a usuario permanece desconocida.
+Partial J04 update: [user I/O](LINUX_USER_IO.md) adds a real UID observed
+around reads and at both interval endpoints to attribute rates to users.
+It does not change the D02 per-process calculation. A rate can remain
+known even when its user attribution is unknown.
 
-`ProcessInfo.disk_bytes_per_second` usa la suma de deltas separados de
-`read_bytes` y `write_bytes` de `/proc/PID/io`, dividida por el intervalo
-monotónico propio de ese proceso. Bytes/s enteros redondeados hacia abajo;
-`Support::estimated`, incluido cero observado. No son rchar/wchar ni porcentaje.
+`ProcessInfo.disk_bytes_per_second` uses the sum of separate deltas for
+`read_bytes` and `write_bytes` from `/proc/PID/io`, divided by that
+process's own monotonic interval. Results are integer bytes/s rounded
+down, with `Support::estimated` even for observed zero. They are not
+rchar/wchar or a percentage.
 
-Cada lectura fija el directorio con O_PATH y lee stat/io/stat mediante openat,
-sin seguir symlinks finales. PID y start_ticks deben coincidir con la identidad
-esperada antes y después. Archivos limitados a64KiB, io a10000líneas, enteros
-uint64 estrictos y campos seleccionados únicos. No programas externos.
+Each read pins the directory with O_PATH and reads stat/io/stat through
+openat without following final symlinks. PID and start_ticks must match
+the expected identity before and after. Files are limited to 64 KiB,
+io to 10,000 lines, values to strict uint64 integers, and selected fields
+must be unique. No external programs are run.
 
-Primera muestra, identidad distinta, contador individual decreciente, reloj
-sin avance, tasa fuera de uint64, lectura ausente o denegada: sin valor, nunca
-cero inventado. Una ausencia borra la referencia; omitir procesos/historial/
-usuarios también reinicia las referencias. Cada observación registra su reloj
-después de leer sus contadores, sin depender del reloj global ni ticks CPU.
-El tracker valida máximo100000 filas y rechaza PID0/duplicado reiniciando estado.
+The first sample, changed identity, decrease in an individual counter,
+clock without progress, rate outside uint64, or absent or denied read
+yields no value, never an invented zero. Absence clears the baseline.
+Omitting process, history, and user collection also resets baselines.
+Each observation records its own clock after reading counters, independent
+of the global clock or CPU ticks. The tracker accepts up to 100,000 rows
+and rejects PID 0 or duplicates while resetting state.
 
-## Semántica y límites
+## Semantics and limits
 
-La contabilidad del kernel no es throughput físico instantáneo del disco:
-write_bytes se carga al ensuciar páginas, puede diferir de escrituras completadas,
-y no se resta cancelled_write_bytes arbitrariamente. Compartición y contabilidad
-de hijos esperados limitan atribución. Lecturas no son transacciones atómicas;
-en32bits los contadores64bits pueden rasgarse. El token no identifica exec ni
-es global entre boots/namespaces y tiene resolución de ticks. No se promete
-coherencia de todos los campos de la fila, E/S por dispositivo ni red por app.
-Referencia: https://www.kernel.org/doc/html/latest/filesystems/proc.html
-sección3.3, /proc/PID/io.
+Kernel accounting is not instantaneous physical disk throughput.
+write_bytes is charged when pages are dirtied, can differ from completed
+writes, and does not arbitrarily subtract cancelled_write_bytes. Shared
+resources and accounting for waited-for children limit attribution.
+Reads are not atomic transactions. On 32-bit systems, 64-bit counters
+can tear. The token does not identify exec, is not global across boots or
+namespaces, and has tick resolution. There is no guarantee of consistency
+across all row fields, per-device I/O, or per-app networking.
+Reference: [kernel procfs documentation, section 3.3, /proc/PID/io](https://www.kernel.org/doc/html/latest/filesystems/proc.html).
 
-## Verificación 2026-10-15
+## Verification on 2026-10-15
 
-Fixtures: campos/unidades/duplicados/NUL/bounds, ceros, overflow, identidad,
-reinicios independientes aunque crezca la suma, pausas/permisos, reloj igual/
-inverso/extremos y validación de lotes. Prueba nativa WSL Linux: PID877,
-start_ticks7767, lectura delta0 y escritura delta131072B, tasa estimated
-66345749B/s durante una escritura/fsync de archivo privado. No benchmark físico.
-Monitor verifica primera/segunda muestra y reset opt-out. No cambios a procesos
-ajenos, caché global ni permisos. Denegación se valida sintéticamente.
-Suite Linux74/74 y Windows94/94 Release. Sin nuevo layout
-público; instalación/consumidores no repetidos en esta unidad.
+Fixtures cover fields, units, duplicates, NUL, bounds, zeros, overflow,
+identity, individual resets despite a growing sum, pauses and permissions,
+equal, backward, and extreme clock values, and batch validation. Native
+WSL Linux test: PID 877, start_ticks 7767, read delta 0, write delta
+131,072 B, and an estimated rate of 66,345,749 B/s during a write and
+fsync of a private file. This is not a physical benchmark. Monitor verifies
+the first and second samples and opt-out reset. No other processes,
+global cache, or permissions are changed. Denial is validated synthetically.
+Linux Release passed 74/74 and Windows Release passed 94/94. There is no
+new public layout; installation and consumer checks were not repeated
+for this work.

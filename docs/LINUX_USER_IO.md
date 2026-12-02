@@ -1,147 +1,166 @@
-# Disco por UID y cobertura de E/S de usuario (J04)
+# Disk rates by UID and user I/O coverage (J04)
 
-Revision101: la red ya se publica en el informe unico por UID del observador
-`linux_user_network`; ver [LINUX_USER_NETWORK.md](LINUX_USER_NETWORK.md). No se
-asocia a sesiones por nombre/UID aislado ni se duplica entre sesiones. El disco
-de revision23 descrito aqui conserva su API/semantica. J04 se verifica como
-disco por UID reportado + red independiente con dominio explicito, no como un
-total global por sesion. La red legacy de UserSession permanece ausente con
-una nota que dirige al nuevo informe; no es la API autoritativa de red.
+Revision 101: network data is now published in the observer's per-UID
+`linux_user_network` report; see [Linux user network](LINUX_USER_NETWORK.md).
+It is not joined to sessions by name or UID alone or duplicated across
+sessions. The revision 23 disk implementation described here keeps its API
+and semantics. J04 is verified as disk rates by reported UID plus a separate
+network report with an explicit domain, not a global per-session total.
+Legacy UserSession network data remains absent with a note directing
+consumers to the new report. It is not the authoritative network API.
 
-Actualización F03 anterior: [LINUX_TCP.md](LINUX_TCP.md) implementa un sampler
-TCP parcial por socket_uid, separado de este informe por UID real. No integra
-esa métrica parcial como red total de proceso/usuario ni completa J04/H04.
+Earlier F03 update: [Linux TCP](LINUX_TCP.md) implements a partial TCP
+sampler by socket_uid, separate from this real-UID report. It does not
+fold that partial metric into total process or user network traffic or
+complete J04/H04.
 
-La unidad J04 exige disco **y red** con identidad/cobertura explícitas. Esta
-implementación original corrigio disco y publico cobertura; la parte de red
-se completa desde revision101 con la proyeccion F03 citada arriba. No se
-convierten ausencias en cero ni se usan sockets/contadores de interfaces como
-si demostraran pertenencia exclusiva a una cuenta.
+J04 requires disk **and network** with explicit identity and coverage.
+The original implementation corrected disk rates and published coverage.
+The network portion is completed from revision 101 through the F03
+projection described above. Missing data is not turned into zero, and
+sockets or interface counters are not taken as proof of exclusive
+ownership by an account.
 
-## API de lectura
+## Read API
 
-`UserSession::linux_io_details` es un `Metric<LinuxUserIoDetails>` independiente
-del alcance CPU/RAM por username de J01. Contiene:
+`UserSession::linux_io_details` is a `Metric<LinuxUserIoDetails>` separate
+from J01's CPU/RAM grouping by username. It contains:
 
-- scope=`linux-visible-processes-by-reported-real-uid` y real_uid con soporte/nota.
-- input_processes: filas de procesos recibidas por la agregación, no todos los
-  candidatos /proc ni todos los procesos del host.
-- processes_without_uid: filas de entrada sin UID real conocido. Son globales
-  a esa entrada y no se atribuyen a ningún usuario por su nombre.
-- matching_processes: cantidad de filas con UID real igual al UID reportado de
-  la sesión. Ausente si falta un UID numérico de sesión; cero conocido si se
-  pudo comparar y no hubo coincidencias. Ninguno significa disco medido en cero.
-- disk_coverage: known/missing particionan las filas coincidentes;
-  permission_denied e identity_unverified son subconjuntos de missing y pueden
-  solaparse. overflow señala suma fuera de uint64, nunca saturación/wrap.
-- disk_bytes_per_second: suma estimada de tasas conocidas y atribuidas a ese
-  UID. Si hay lecturas ausentes conserva suma parcial y cobertura explícita,
-  sin extrapolar. Ninguna conocida -> ausencia (permiso si se observó denegación).
-- network_bytes_per_second: ausente; remite a linux_user_network, sin join de
-  dominio de sesion no verificado. No se agregan
-  valores de red sin un contrato de atribución del proveedor, incluso si un
-  ProcessInfo construido por un llamador contiene un número en ese campo.
+- scope=`linux-visible-processes-by-reported-real-uid` and real_uid with
+  support and note.
+- input_processes: process rows supplied to aggregation, not all /proc
+  candidates or all host processes.
+- processes_without_uid: input rows without a known real UID. This count
+  applies to the whole input and is not attributed to a user by name.
+- matching_processes: count of rows whose real UID matches the session's
+  reported UID. Absent without a numeric session UID; known zero when
+  comparison was possible but no rows matched. Neither means measured
+  zero disk activity.
+- disk_coverage: known and missing partition the matching rows.
+  permission_denied and identity_unverified are potentially overlapping
+  subsets of missing. overflow means the sum is outside uint64, never
+  saturation or wraparound.
+- disk_bytes_per_second: estimated sum of known rates attributed to that
+  UID. Missing reads leave a partial sum with explicit coverage, without
+  extrapolation. If none are known, the metric is absent, with permission
+  status if denial was observed.
+- network_bytes_per_second: absent. Use linux_user_network without
+  joining to an unverified session domain. Network values are not
+  aggregated without a provider attribution contract, even when a
+  caller-constructed ProcessInfo contains a number in that field.
 
-Los campos legacy de disco/red de UserSession reflejan los de este informe.
-Ya no publican una suma de disco por username como si fuese propiedad numérica.
-CPU/RAM conservan el alcance anterior descrito por resource_scope; no interpretar
-ese campo como el alcance de linux_io_details. Los backends no Linux dejan el
-nuevo informe ausente, no un informe Linux vacío.
+Legacy UserSession disk and network fields mirror this report. They no
+longer publish disk sums by username as if those established numeric
+ownership. CPU and RAM retain the prior scope described by resource_scope;
+do not interpret it as the scope of linux_io_details. Non-Linux backends
+leave the new report absent rather than returning an empty Linux report.
 
-## Identidad y tiempo del disco
+## Disk identity and timing
 
-El collector conserva los deltas y reloj propio de D02, sin cambiar su tasa por
-proceso. Añade una lectura de status después de los contadores, además de la
-anterior. Cada lectura de status y contadores comprueba PID/start_ticks según
-el contrato existente. Solo un UID real conocido coincidente antes/después
-califica esa observación para atribución de usuario. El tracker exige el mismo
-UID en las dos observaciones del intervalo y que exista una tasa D02 válida.
+The collector preserves D02 deltas and per-process timing without changing
+the process rate. It adds a status read after the counters as well as the
+earlier one. Every status and counter read checks PID/start_ticks under
+the existing contract. Only a known real UID that matches before and after
+qualifies that observation for user attribution. The tracker requires the
+same UID in both interval observations and a valid D02 rate.
 
-`ProcessInfo::linux_details.disk_rate_real_uid` publica esa atribución estimada.
-Primera muestra, cambio/ausencia/denegación de UID, identidad cambiada, contadores
-reiniciados, reloj inválido o tasa inválida no producen un UID atribuible. Tras
-una ausencia hacen falta dos observaciones consecutivas válidas. Cambiar UID no
-invalida necesariamente la tasa por proceso, pero sí impide sumarla al nuevo
-usuario durante el intervalo de transición. Reset/opt-out/errores de lote limpian
-las referencias de atribución junto con las de D02.
+`ProcessInfo::linux_details.disk_rate_real_uid` publishes that estimated
+attribution. The first sample, changed, absent, or denied UID, changed
+identity, reset counters, invalid clock, or invalid rate does not yield
+an attributable UID. Recovery after absence requires two consecutive
+valid observations. A UID change does not necessarily invalidate the
+per-process rate, but it prevents counting that rate for the new user
+during the transition. Reset, opt-out, and batch errors clear attribution
+baselines along with D02 baselines.
 
-La agregación exige UID real actual conocido, token start_ticks conocido y UID
-de tasa coincidente. Nunca usa username para compensar esos campos ausentes.
-UID0 es conocido y válido; no se confunde con nullopt. Nombres distintos con el
-mismo UID comparten total; un mismo nombre con UIDs diferentes no mezcla E/S.
-Una sesión utmp sin UID numérico queda sin E/S atribuida: no se inventa UID con
-NSS, PID del registro ni nombre posiblemente truncado. login1 usa el UID reportado
-por ListSessions, no prueba identidad actual/continua de una sesión viva.
+Aggregation requires a known current real UID, a known start_ticks token,
+and a matching rate UID. Username never substitutes for those fields.
+UID 0 is known and valid, not nullopt. Different names with the same UID
+share a total; the same name with different UIDs does not mix I/O. A utmp
+session without a numeric UID has no attributed I/O. The provider does
+not invent a UID from NSS, the record's PID, or a possibly truncated name.
+login1 uses the UID reported by ListSessions, not proof of a live session's
+current or continuous identity.
 
-Varias sesiones del mismo UID repiten el total del usuario, **no son sumandos**.
-Deduplicar por el UID y scope dentro del mismo entorno antes de dibujar totales.
-No combinar informes de muestras, hosts, boots ni namespaces distintos.
+Multiple sessions with the same UID repeat the user's total; **do not add
+them together**. Deduplicate by UID and scope within the same environment
+before charting totals. Do not combine reports from different samples,
+hosts, boots, or namespaces.
 
-## Límites que siguen vigentes
+## Remaining limits
 
-Es atribución **muestreada** de procesos visibles, no contabilidad causal exacta.
-UID antes/después no excluye un cambio A->B->A entre lecturas, ni identifica quién
-causó E/S diferida/compartida o de hijos esperados. UID real no es necesariamente
-euid/fsuid ni el propietario de sockets. Tokens de ticks no son globales ni
-inmutables. No se certifica compatibilidad de espacios de UID entre un bus de
-host externo y procfs de un contenedor: los números solo se interpretan en la
-vista local declarada, sin garantía global ni traducción automática.
+This is **sampled** attribution for visible processes, not exact causal
+accounting. Matching UIDs before and after a read does not rule out
+A-to-B-to-A changes or identify who caused deferred, shared, or waited-for
+child I/O. Real UID is not necessarily euid, fsuid, or socket owner.
+Tick tokens are neither global nor immutable. The provider does not
+certify UID-space compatibility between an external host bus and a
+container's procfs. Numbers are interpreted only in the declared local
+view, without a global guarantee or automatic translation.
 
-Las tasas por proceso pueden cubrir intervalos distintos; la suma no representa
-un intervalo atómico sincronizado. Es bytes/s de read_bytes+write_bytes, no active
-time ni throughput físico de un dispositivo. Permisos/hidepid, procesos omitidos,
-terminados y vida corta pueden dejar recursos fuera aunque toda fila coincidente
-sea conocida. input_processes y processes_without_uid no cuantifican lo oculto.
-Ver [LINUX_PROCESS_IO.md](LINUX_PROCESS_IO.md).
+Per-process rates can cover different intervals. The sum is not from one
+atomic synchronized interval. It is bytes/s from read_bytes+write_bytes,
+not active time or physical device throughput. Permissions and hidepid,
+omitted processes, exited processes, and short lifetimes can exclude
+resources even if every matching row is known. input_processes and
+processes_without_uid do not quantify hidden data.
+See [per-process disk I/O](LINUX_PROCESS_IO.md).
 
-Se mantienen límites de agregación10000sesiones,100000procesos y16MiB de
-identidades. PID0/duplicado y sesión duplicada contradictoria se rechazan. El
-collector puede omitir procesos desaparecidos/inaccesibles; no se declara total
-de todo el equipo. include_processes=false sigue recopilando recursos cuando
-include_user_sessions=true y oculta solo la lista de procesos entregada.
+Aggregation limits remain 10,000 sessions, 100,000 processes, and 16 MiB
+of identities. PID 0, duplicate PIDs, and conflicting duplicate sessions
+are rejected. The collector may omit exited or inaccessible processes;
+it does not claim a whole-machine total. With include_user_sessions=true,
+include_processes=false still collects resources and only hides the
+returned process list.
 
-Para red: /proc/PID/net informa sobre el namespace de red, no
-sobre tráfico exclusivo de ese PID. No repartir contadores del adaptador entre
-usuarios, no estimar tráfico a partir de cantidad de sockets ni usar rchar/wchar
-como bytes de red. La fuente nativa opcional F03 define unidades, identidad,
-ventanas, cobertura y privilegios; su proyeccion por usuario tiene un informe
-independiente, no se enlaza a esta fila de sesion sin comprobar el dominio.
+For network data, /proc/PID/net describes the network namespace, not
+traffic exclusive to that PID. Do not split adapter counters across users,
+infer traffic from socket counts, or use rchar/wchar as network bytes.
+The optional native F03 source defines units, identity, windows, coverage,
+and privileges. Its per-user projection has a separate report and is
+not joined to this session row without verifying the domain.
 
-API0.x amplía LinuxProcessDetails/ProcessInfo y UserSession/SystemSnapshot:
-recompilar biblioteca y TODOS los consumidores. No cambia ABI virtual de acciones
-ni almacenamiento de historial. No añade utilidades, paquetes ni acciones de
-control sobre cuentas/sesiones/procesos ajenos.
+The 0.x API expands LinuxProcessDetails/ProcessInfo and
+UserSession/SystemSnapshot. Rebuild the library and **all** consumers.
+It does not change the action virtual ABI or history storage, add
+utilities or packages, or perform control actions on other users'
+accounts, sessions, or processes.
 
-## Verificación
+## Verification
 
-Pruebas en tests/linux_user_io.cpp, tests/linux_process_io.cpp y tests/linux_users.cpp:
-UID0/cero medido, aliases/repetición por UID, mismo username con UID distinto,
-sin UID, token/UID de tasa ausente o incompatible, permisos, suma parcial,
-overflow, UID cambiado entre lecturas/intervalos, recuperación y reset. Verifican
-que red sin proveedor no se convierte en una suma positiva ni en cero.
-La integración Linux escribe/fsync solo un archivo temporal propio, comprueba
-atribución del proceso de prueba, agrega con etiquetas de sesión sintéticas y
-verifica el recorrido público con procesos ocultos. No crea ni modifica sesiones.
+Tests in tests/linux_user_io.cpp, tests/linux_process_io.cpp, and
+tests/linux_users.cpp cover UID 0 and measured zero, aliases and repeated
+UIDs, same username with different UIDs, absent UID, missing or mismatched
+token or rate UID, permissions, partial sums, overflow, UID changes
+within or between observations, recovery, and reset. They verify that
+network data without a provider does not become a positive sum or zero.
+Linux integration writes and fsyncs only its own temporary file, checks
+test-process attribution, aggregates with synthetic session labels, and
+verifies the public path with processes hidden. It does not create or
+modify sessions.
 
-2026-10-17: Release Linux92/92 y Windows109/109 aprobadas. Ambos consumidores
-externos instalados recompilados/relinkados/ejecutados exit0, con lectura de los
-nuevos campos y del informe público con procesos ocultos en Linux. Windows
-comprueba que sus procesos/sesiones dejan los campos Linux ausentes.
-Nativo WSL: proceso de prueba UID1000, tasa8779070B/s tras escribir/fsync131072B
-en archivo propio; suma visible del UID8779070B/s con4lecturas conocidas/2ausentes.
-No es benchmark físico ni tasa permanente. Etiquetas de sesión sintéticas para
-esa agregación; recorrido público real1informe de sesión con procesos ocultos.
-No se cambiaron usuarios, credenciales, sesiones ni servicios del host.
+On 2026-10-17, Linux Release passed 92/92 and Windows Release passed
+109/109. Both installed external consumers were rebuilt and relinked
+and exited 0. They read the new fields and, on Linux, the public report
+with processes hidden. Windows verifies its process and session rows
+leave Linux fields absent. Native WSL: test process UID 1000, 8,779,070 B/s
+after writing and fsyncing 131,072 B to its own file. The visible UID sum
+was 8,779,070 B/s, with four known and two missing reads. This is not a
+physical benchmark or a sustained rate. That aggregation used synthetic
+session labels; the real public path yielded one session report with
+processes hidden. Host users, credentials, sessions, and services were
+not changed.
 
 Logs: work/user-io-build-{linux,windows}.log,
 work/user-io-verified-build-{linux,windows}.log,
-work/user-io-focused-{linux,windows}.log, work/user-io-suite-{linux,windows}.log y
-work/user-io-native-linux.log. Builds iniciales registran clock skew transitorio
-MSFS en Linux y aviso NOMINMAX ya existente en test Windows; verificación
-incremental posterior sin avisos, sin alterar reloj ni ocultar logs iniciales.
-Riesgos históricos N03 no se consideran corregidos por estas ejecuciones.
-J04 P->E: disco/identidad/cobertura implementados, red pendiente F03. Sin cierre,
-IDs nuevos ni fracción de crédito:46/75=61,3% se conserva.
+work/user-io-focused-{linux,windows}.log, work/user-io-suite-{linux,windows}.log,
+and work/user-io-native-linux.log. Initial builds recorded transient MSFS
+clock skew on Linux and an existing NOMINMAX warning in a Windows test.
+Later incremental verification had no warnings; the clock was not changed
+and initial logs were retained. These runs do not resolve historical N03
+risks. At that checkpoint J04 moved from P to E: disk, identity, and coverage
+were implemented, with F03 network work pending. No closure, new IDs, or
+partial credit were recorded; the count remained 46/75 (61.3%).
 
-Referencias primarias: [procfs: Uid y contabilidad I/O](https://www.kernel.org/doc/html/latest/filesystems/proc.html),
-[proc_pid_net: ámbito de namespace](https://kernel.googlesource.com/pub/scm/docs/man-pages/man-pages/+/refs/tags/man-pages-6.11/man/man5/proc_pid_net.5).
+Primary references: [procfs Uid and I/O accounting](https://www.kernel.org/doc/html/latest/filesystems/proc.html)
+and [proc_pid_net namespace scope](https://kernel.googlesource.com/pub/scm/docs/man-pages/man-pages/+/refs/tags/man-pages-6.11/man/man5/proc_pid_net.5).

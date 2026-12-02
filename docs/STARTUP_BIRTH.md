@@ -1,16 +1,16 @@
 # Selected-creator birth-before-wake capture (internal)
 
-Update113: STARTUP_FIRST_EXEC.md documents opt-in first successful exec evidence
+Update113: [first exec](STARTUP_FIRST_EXEC.md) documents opt-in first successful exec evidence
 from birth-enrolled groups, no automatic app/desktop/startup attribution.
 
-Update112: STARTUP_BIRTH_OBSERVER.md exposes this sensor in the SDK through
+Update112: [birth observer](STARTUP_BIRTH_OBSERVER.md) exposes this sensor in the SDK through
 LinuxStartupBirthObserver with per-child explicit association; no app inference.
 
-Update111: STARTUP_BIRTH_PID.md adds optional, namespace-qualified local TGID at
+Update111: [birth pid](STARTUP_BIRTH_PID.md) adds optional, namespace-qualified local TGID at
 birth. Kernel TGID is still distinct; this is not app attribution/live selection.
 
 Update110: optional creator-reaped final counters now connect to these births
-without per-child userspace selection. STARTUP_CHILD_FINALS.md covers the scope,
+without per-child userspace selection. [child finals](STARTUP_CHILD_FINALS.md) covers the scope,
 matching, final publication and remaining limits. Birth-only is still default.
 The109 checkpoint below describes the original birth-only component.
 

@@ -1,125 +1,138 @@
-# OpenGL Windows: contexto actual atribuido al adaptador DXGI
+# Windows OpenGL: matching the current context to a DXGI adapter
 
-M04 parcial, revision52, 2026-10-21. Nuevo proveedor WGL integrado en Monitor
-mediante la opcion existente include_current_opengl_context=false. No se crea
-una ventana/contexto en la biblioteca, no hay draw/workload ni cambio de contexto,
-perfil, pixel format o configuracion. No ejecuta programas ni instala SDK/drivers.
+Partial M04, revision 52, 2026-10-21. The new WGL provider is integrated
+into Monitor through the existing include_current_opengl_context option
+(false by default). The library does not create a window or context, draw
+or run a workload, or change the context, profile, pixel format, or settings.
+It runs no programs and installs no SDKs or drivers.
 
 ```cpp
 pcinsight::SampleOptions options;
 options.include_gpus = true;
 options.include_current_opengl_context = true;
-// Invocar en el hilo que YA tiene el contexto desktop WGL actual del host.
+// Call on the thread that ALREADY has the host's current desktop WGL context.
 auto snapshot = monitor.sample(options);
 for (const auto& gpu : snapshot.gpus) {
     if (pcinsight::metric_is_known(gpu.opengl_version)) {
-        // Version del CONTEXTO asociada a este adaptador, no un maximo hardware.
+        // CONTEXT version associated with this adapter, not a hardware maximum.
     }
 }
 ```
 
-Sin contexto actual, contrato de identidad o correspondencia unica, el campo
-queda sin valor/unsupported, con motivo; no0 ni una version global del loader.
-La opcion desactivada no consulta WGL; include_gpus=false tampoco. El Sampler
-ejecuta en su propio hilo: no hereda el contexto actual del hilo GUI. No cambiar
-esa propiedad creando un contexto automaticamente dentro del colector.
+Without a current context, a valid identity contract, or a unique match, the
+field is absent/unsupported with a reason. It is not zero or a global loader
+version. Disabling the option skips WGL, as does include_gpus=false. Sampler
+runs on its own thread and does not inherit the GUI thread's current context.
+Do not change this behavior by creating a context automatically in the collector.
 
-## Atribucion y ambito
+## Attribution and scope
 
-Se exige contexto+DC actuales estables y GL_VERSION desktop valido/acotado.
-Las extensiones se enumeran por glGetStringi/GL_NUM_EXTENSIONS para GL>=3, sin
-usar GL_EXTENSIONS legacy en un perfil core. Contextos antiguos usan la lista
-legacy. Se exige un par exacto base+Win32 de EXT_memory_object o EXT_semaphore;
-prefijos/sufijos/duplicados/metadatos malformados no dan capacidad.
+A stable current context and DC and a valid, bounded desktop GL_VERSION
+are required. For GL >=3, extensions are enumerated through
+glGetStringi/GL_NUM_EXTENSIONS without using legacy GL_EXTENSIONS in a core
+profile. Older contexts use the legacy list. An exact base and Win32
+extension pair is required for either EXT_memory_object or EXT_semaphore;
+prefixes, suffixes, duplicates, and malformed metadata do not establish support.
 
-GetUnsignedBytevEXT(DEVICE_LUID_EXT) devuelve los8bytes que la especificacion
-asocia a IDXGIAdapter1. Se exige LUID coincidente con EXACTAMENTE una
-fila DXGI, no nombre/vendor/device ID/orden. Se repiten LUID, version y checks
-contexto/DC antes de publicar; cambios detectados descartan el resultado.
-Las dos salidas LUID parten de bytes distintos para detectar ausencia/escritura
-parcial; un LUID cero reportado consistentemente puede coincidir con una fila,
-no se trata el cero como fallo ni se inventa un indicador de validez.
-[Contrato de identidad EXT Win32](https://raw.githubusercontent.com/KhronosGroup/OpenGL-Registry/main/extensions/EXT/EXT_external_objects_win32.txt),
-[contrato base de funciones EXT](https://registry.khronos.org/OpenGL/extensions/EXT/EXT_external_objects.txt).
+GetUnsignedBytevEXT(DEVICE_LUID_EXT) returns the eight bytes the specification
+associates with IDXGIAdapter1. The LUID must match EXACTLY one DXGI row, not
+the name, vendor, device ID, or order. The LUID, version, and context/DC
+checks are repeated before publishing; detected changes discard the result.
+The two LUID output buffers start with different bytes to detect missing or
+partial writes. A consistently reported zero LUID can match a row; zero is
+not treated as failure, and no validity indicator is invented.
+[EXT Win32 identity contract](https://raw.githubusercontent.com/KhronosGroup/OpenGL-Registry/main/extensions/EXT/EXT_external_objects_win32.txt),
+[base EXT function contract](https://registry.khronos.org/OpenGL/extensions/EXT/EXT_external_objects.txt).
 
-El ambito de GpuInfo Windows es un ADAPTADOR DXGI. Se publica GL_VERSION del
-contexto asociado a ese adaptador: no version maxima/core/compat soportada, nivel
-DirectX, capacidad de una GPU fisica interna ni prueba de aceleracion hardware.
-La mascara de nodos no se consulta ni se deduce. No se reparte este contexto a
-otros adaptadores, y LUID duplicado en el inventario deja todas esas filas sin
-valor. El informe conserva el texto completo reportado, no una version comercial.
+Windows GpuInfo describes a DXGI ADAPTER. The provider publishes GL_VERSION
+from the context associated with that adapter, not its maximum supported
+version or core/compatibility capability, DirectX level, the capability of
+an internal physical GPU, or proof of hardware acceleration. The node mask
+is neither queried nor inferred. This context is not assigned to other
+adapters, and a duplicate LUID in the inventory leaves every affected row
+without a value. The report preserves the full returned string, not a
+marketing version.
 
-## Carga, limites y efectos
+## Loading, limits, and side effects
 
-opengl32.dll se carga SOLO desde System32 con referencia RAII, y se resuelven
-los entrypoints basicos. Funciones EXT se resuelven para el contexto actual,
-sin cache entre contextos; se rechazan NULL y sentinels1/2/3/-1. Falta de modulo/
-funciones deja unknown, denegacion Win32 observada al cargar conserva
-permission_required. Fallos GL sin codificacion de permisos no se reclasifican.
-[WGL y el hilo llamador](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-wglgetcurrentcontext),
-[resolucion por contexto](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-wglgetprocaddress).
+opengl32.dll is loaded ONLY from System32 with an RAII reference, and the
+basic entry points are resolved. EXT functions are resolved for the current
+context without caching between contexts. NULL and the 1/2/3/-1 sentinel
+values are rejected. A missing module or function leaves the value unknown;
+an observed Win32 access denial on load retains permission_required.
+GL failures without a permission code are not reclassified.
+[WGL and the calling thread](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-wglgetcurrentcontext),
+[context-specific function lookup](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-wglgetprocaddress).
 
-Limites:1024B para GL_VERSION (ASCII imprimible),65536B lista legacy,4096
-extensiones,256B por nombre indexado y128KiB de nombres indexados retenidos.
-Version numerica de2/3componentes, major>0, componentes<=65535, sufijo imprimible
-permitido; OpenGL ES no se atribuye como desktop GL. Datos fuera de limite o
-sin terminador se rechazan. Punteros del driver deben cumplir el contrato de
-la API: no hay aislamiento frente a un driver defectuoso/punteros invalidos.
+Limits: 1,024 B for printable ASCII GL_VERSION, 65,536 B for the legacy
+list, 4,096 extensions, 256 B per indexed name, and 128 KiB of retained
+indexed names. The numeric version must have two or three components,
+major >0, and components <=65535; a printable suffix is allowed. OpenGL ES
+is not reported as desktop GL. Out-of-limit or unterminated data is rejected.
+Driver pointers must satisfy the API contract: there is no isolation from a
+faulty driver or invalid pointers.
 
-La biblioteca NO llama glGetError ni consume errores previos. Como cualquier
-consulta GL, un driver que incumple su contrato puede generar errores nuevos;
-no se promete restaurar el estado de errores, ni se intenta hacerlo consumiendo
-los del host. Las consultas finales se verificaron aqui sin errores nuevos.
-Tampoco se impone timeout a un driver bloqueado. Las comprobaciones repetidas
-no son una transaccion/defensa frente a ABA o hotplug despues del retorno.
+The library does NOT call glGetError or consume previous errors. As with any
+GL query, a driver that violates its contract can generate new errors.
+There is no promise to restore error state, and the library does not try to
+do so by consuming the host's errors. The final queries were verified here
+without new errors. There is also no timeout for a blocked driver. Repeated
+checks are not transactional and do not protect against ABA changes or
+hotplug after the call returns.
 
-No cambia layout de SampleOptions/GpuInfo, firmas/vtables, formatos de historial
-ni version0.2. La opcion ANTES solo se aplicaba a Linux; cambio de comportamiento
-Windows opt-in: ahora realiza estas consultas en el hilo llamador. Recompilar y
-relinkar biblioteca/consumidores juntos. Linux conserva EGL/GLX sin cambios.
-El paquete no requiere enlazar opengl32 en el consumidor: carga dinamica. Solo
-el ejecutable de prueba enlaza OpenGL/GDI/User para crear su contexto privado.
+No changes to SampleOptions/GpuInfo layouts, signatures, vtables, history
+formats, or version 0.2. The option previously applied only to Linux. The
+Windows opt-in now runs these queries on the calling thread. Rebuild and
+relink the library and consumers together. Linux keeps EGL/GLX unchanged.
+The package does not require consumers to link opengl32 because it loads it
+dynamically. Only the test executable links OpenGL/GDI/User to create its
+private context.
 
-## Validacion y diagnostico nativo
+## Validation and native diagnostics
 
-La prueba crea SOLO su ventana oculta/contexto privados, restaura el par previo
-y elimina contexto/DC/ventana/clase. No usa SwapBuffers ni dibuja. CTest limita
-el proceso a40s. Comprueba fuente sin contexto, pares memory/semaphore, legacy/
-indexado, versiones invalidas/ES, limites, nombres duplicados, funciones ausentes/
-sentinels, LUID cero conocido/salida ausente o parcial/cambiante/ajena, DC/contexto/version cambiantes y filas DXGI
-duplicadas. No quedan versiones viejas ni cambian metricas ajenas. Monitor
-on/off y include_gpus=false verificados; consumidor instalado sin contexto no
-recibe version inventada ni abre un contexto.
+The test creates ONLY its own private hidden window and context, restores
+the previous pair, and removes its context, DC, window, and class. It does
+not call SwapBuffers or draw. CTest limits the process to 40 seconds.
+Coverage includes no context, memory/semaphore extension pairs, legacy and
+indexed extensions, invalid or ES versions, limits, duplicate names,
+missing functions and sentinels, a known zero LUID, missing/partial/changing/
+unrelated LUID output, changing DC/context/version, and duplicate DXGI rows.
+No stale versions are kept and unrelated metrics are unchanged. Monitor
+on/off and include_gpus=false were verified; an installed consumer with no
+context receives no fabricated version and opens no context.
 
-Diagnostico acotado en RX7900XT: el contexto privado reporto
-`4.6.0 Compatibility Profile Context 26.8.1.260810` y su LUID coincidiente con
-DXGI. La consulta adicional de nodo SOLO EN EL TEST devolvio GL_INVALID_ENUM
-(1280), sin escribir la salida. El primer prototipo, que exigia un nodo, quedaba
-unknown. El contrato requerido se reviso: para la version del contexto a nivel
-ADAPTADOR basta LUID, no hace falta atribucion fisica por nodo. Se retiro esa
-consulta innecesaria del proveedor, sin convertir -1/0 a un nodo valido ni
-afirmar una capacidad fisica. El diagnostico previo queda preservado en
-work/wgl-identity-diagnostic.log y wgl-final-native-mingw.log.
+Bounded RX 7900 XT diagnostic: the private context reported
+`4.6.0 Compatibility Profile Context 26.8.1.260810` and a LUID matching DXGI.
+An additional node query made ONLY IN THE TEST returned GL_INVALID_ENUM
+(1280) without writing its output. The first prototype, which required a
+node, returned unknown. The contract was revisited: a LUID is enough for
+the ADAPTER-level context version; attribution to a physical node is not
+needed. The unnecessary query was removed from the provider without
+converting -1/0 into a valid node or claiming physical capability. The
+earlier diagnostic is preserved in work/wgl-identity-diagnostic.log and
+wgl-final-native-mingw.log.
 
-Proveedor final nativo positivo en MinGW y MSVC: mismo LUID/version solo en la
-fila correcta, llamada directa e integracion Monitor, contexto/DC intactos.
-Se prueba con error previo sembrado (no consumido) y tambien sin error previo
-(sin error nuevo que pudiera quedar oculto por aquel). No se toma el renderer
-por nombre como prueba de identidad. Es una observacion del driver actual,
-no matriz multivendor/multiGPU/RDP/headless ni maxima version por adaptador.
+The final provider gave a positive native result in MinGW and MSVC: the
+same LUID/version only on the correct row, both through a direct call and
+through Monitor, with the context/DC unchanged. Tests seeded an existing
+error and verified it was not consumed, then ran without a prior error to
+check that no new error was masked by the old one. Renderer names are not
+accepted as proof of identity. This is an observation of the current driver,
+not a multi-vendor, multi-GPU, RDP, or headless test matrix or a maximum
+version per adapter.
 
-Suites Release finales: Windows128/128 MinGW y128/128 MSVC, Linux111/111.
-Repeticion20 del test WGL por toolchain Windows, consumidores instalados
-independientes de las3toolchains recompilados/relinkados/ejecutados exit0.
-Logs finales work/wgl-adapter-{build,native,suite}-{mingw,msvc}.log,
-wgl-final-{build,suite}-linux.log, wgl-install-* y wgl-consumer-*.
-Evidencia de entrega definitiva (incluye LUID cero conocido, HighPart negativo,
-salidas ausentes/parciales y diagnostico protegido frente a sentinels) en
-wgl-release-{build,suite,repeat,install,consumer}-{mingw,msvc}.log y
-wgl-release-{build,suite,install,consumer}-linux.log.20repeticiones finales por
-Windows toolchain; las repeticiones de prototipos anteriores se preservan, pero
-no se suman como si hubieran comprobado todos los ultimos casos.
-MSVC conserva D9025 intencional de /UNDEBUG en tests; no se desactivan warnings.
-Los logs iniciales/intermedios no sustituyen la evidencia del ambito final.
-M04 sigue abierta por el resto de su criterio y cobertura, sin nuevo cierre ni
-credito fraccionario; M05 permanece aplazada por decision del usuario.
+Final Release suites: Windows 128/128 MinGW and 128/128 MSVC, Linux 111/111.
+The WGL test was repeated 20 times per Windows toolchain. Independent
+installed consumers from all three toolchains were rebuilt, relinked, and
+run with exit code 0. Final logs: work/wgl-adapter-{build,native,suite}-{mingw,msvc}.log,
+wgl-final-{build,suite}-linux.log, wgl-install-*, and wgl-consumer-*.
+Final delivery evidence, including a known zero LUID, negative HighPart,
+absent/partial outputs, and sentinel-safe diagnostics, is in
+wgl-release-{build,suite,repeat,install,consumer}-{mingw,msvc}.log and
+wgl-release-{build,suite,install,consumer}-linux.log. Twenty final repetitions
+per Windows toolchain. Earlier prototype repetitions are retained, but not
+counted as coverage of every final case.
+MSVC retains the intentional D9025 from test /UNDEBUG; warnings are not
+disabled. Initial and intermediate logs do not replace evidence for the
+final scope. M04 remains open for its other criteria and coverage, with
+no new closure or fractional credit; M05 remains deferred by user decision.

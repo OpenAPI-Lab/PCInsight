@@ -1,88 +1,95 @@
-# Topología CPU Linux: conteos online sin fallbacks inventados
+# Linux CPU topology: online counts without fabricated fallbacks
 
-`CpuInfo.logical_processors`, `physical_cores` y `sockets` ahora usan un lector
-propio de sysfs. La implementación anterior contaba líneas de `/proc/cpuinfo`,
-reutilizaba un `physical id` entre registros y, ante faltantes, devolvía tantos
-núcleos como hilos y un socket. Esos fallbacks se retiraron. `/proc/cpuinfo`
-sigue proporcionando vendor/model; ya no decide estos tres conteos.
+`CpuInfo.logical_processors`, `physical_cores`, and `sockets` now use a
+built-in sysfs reader. The prior implementation counted `/proc/cpuinfo`
+lines, reused a `physical id` across records, and returned as many cores
+as threads plus one socket when data was missing. Those fallbacks were
+removed. `/proc/cpuinfo` still provides vendor and model but no longer
+determines these three counts.
 
-## Fuentes y semántica pública
+## Sources and public semantics
 
-- `logical_processors`: número de IDs distintos en
-  `/sys/devices/system/cpu/online`, no el ID máximo más uno.
-- `sockets`: grupos de package distintos representados por CPU online, con
-  `physical_package_id` no negativo y coherente en todos sus miembros online.
-  No es un inventario de conectores de placa ni incluye paquetes solo offline.
-- `physical_cores`: grupos de hermanos de núcleo distintos representados por
-  CPU online, completamente contenidos en los grupos de package validados.
-  No se deduce de los hilos ni de contar IDs numéricos de núcleo.
+- `logical_processors`: the number of distinct IDs in
+  `/sys/devices/system/cpu/online`, not the highest ID plus one.
+- `sockets`: distinct package groups represented by online CPUs, with a
+  nonnegative `physical_package_id` that agrees across their online members.
+  It is not an inventory of motherboard sockets and excludes packages
+  represented only by offline CPUs.
+- `physical_cores`: distinct core sibling groups represented by online
+  CPUs and fully contained within validated package groups. It is not
+  derived from thread counts or counts of numeric core IDs.
 
-Se prefieren `topology/package_cpus_list` y `topology/core_cpus_list`. Solo si el
-camino preferido no existe se usan `core_siblings_list` y `thread_siblings_list`,
-respectivamente. Un archivo moderno presente pero ilegible o malformado no se
-oculta con un alias antiguo. Los aliases antiguos no se consultan cuando el
-moderno es legible y válido. Los valores `core_id`/`die_id` no son claves: pueden
-repetirse sin colapsar grupos diferentes. El package ID puede ser disperso;
-no se usa su valor máximo como cantidad. ID desconocido/negativo no significa
-un socket medido. `0` sí puede ser un ID válido de un grupo, no un conteo cero.
+The reader prefers `topology/package_cpus_list` and
+`topology/core_cpus_list`. It uses `core_siblings_list` and
+`thread_siblings_list`, respectively, only when the preferred path is
+absent. An unreadable or malformed modern file is not hidden by a legacy
+alias. Legacy aliases are not read when the modern file is readable and
+valid. `core_id` and `die_id` are not keys; they can repeat without
+collapsing distinct groups. Package IDs can be sparse. The highest
+ID is not used as a count. An unknown or negative ID is not a measured
+socket. Zero can be a valid group ID, not a zero count.
 
-Los tres valores presentes son `Support::estimated` y llevan nota de alcance:
-son topología reportada por el kernel, no una auditoría física independiente.
-Un kernel puede exponer topología por defecto o una VM puede exponer una
-topología sintética; no se certifica SMT/hardware real a partir de ella.
-No son el total instalado, la afinidad de un proceso, cpuset, cuota cgroup ni
-garantía de disponibilidad efectiva de CPU para el llamador.
+All three present values are `Support::estimated` and carry scope notes:
+they are kernel-reported topology, not an independent physical audit.
+A kernel can expose default topology and a VM can expose synthetic
+topology. Neither certifies SMT or physical hardware. These values are not
+installed totals, process affinity, a cpuset, a cgroup quota, or guaranteed
+effective CPU availability for the caller.
 
-## Completitud, cambios y límites
+## Completeness, changes, and limits
 
-Cada grupo debe contener al CPU que lo reporta. Los grupos deben ser disjuntos
-y todos sus miembros online deben reportar el mismo grupo. Se rechazan también
-solapamientos entre grupos distintos a través de miembros offline. Esos miembros
-offline forman parte de la identidad, pero no se exige leer sus directorios.
-Package IDs y grupos deben tener correspondencia uno a uno. Un núcleo que
-cruza paquetes o queda fuera de su package no se publica como núcleo válido.
+Each group must contain the CPU that reports it. Groups must be disjoint
+and all their online members must report the same group. Overlap between
+distinct groups through offline members is also rejected. Offline members
+are part of group identity, but their directories do not have to be read.
+Package IDs and groups must map one-to-one. A core that crosses packages
+or falls outside its package is not published as valid.
 
-Si falla package, sockets y cores quedan ausentes. Si solo falla core, se
-conservan sockets válidos. Topología individual ausente/inválida no convierte
-la lista online válida en cero: logical puede seguir disponible. No se publican
-sumas parciales para sockets/cores. Cada aplicación del resultado reemplaza los
-tres campos y limpia valores anteriores si ya no se pueden validar.
+If package validation fails, sockets and cores are absent. If only core
+validation fails, valid sockets remain. Missing or invalid per-CPU topology
+does not turn a valid online list into zero; the logical count can still
+be available. Partial sums are not published for sockets or cores.
+Applying a result replaces all three fields and clears earlier values
+that can no longer be validated.
 
-Se comprueba `online` antes/después de cada lectura y se requieren dos
-inventarios completos coincidentes. Un cambio entre ellos deja los tres campos
-ausentes. No es una transacción del kernel: cambios y reversiones intermedios
-pueden escapar. No se promete snapshot atómico entre estos campos y otros
-proveedores CPU independientes, como utilización o cachés.
+`online` is checked before and after each read, and two complete matching
+inventories are required. A change between them leaves all three fields
+absent. This is not a kernel transaction: intermediate changes and
+reversions can go undetected. These fields are not guaranteed to form
+an atomic snapshot with independent CPU providers such as utilization
+or caches.
 
-Límites: 4096 IDs por lista, IDs uint32, texto 64 KiB por archivo, package ID
-int32 no negativo y como máximo 64 caracteres; hasta 1048576 referencias de
-miembros acumuladas por inventario. Se reutiliza el parser estricto de listas
-CPU de cachés (normalización, duplicados/rangos/overflow). La validación trabaja
-por grupos únicos para evitar comparar cada lista con cada lista de cada CPU.
-Superar límites produce ausencia, no truncamiento. No es timeout de syscalls.
+Limits: 4,096 IDs per list, uint32 IDs, 64 KiB of text per file, a
+nonnegative int32 package ID of at most 64 characters, and up to 1,048,576
+total member references per inventory. The reader reuses the strict cache
+CPU-list parser for normalization, duplicates, ranges, and overflow.
+Validation works on unique groups rather than comparing every CPU's lists
+against every other list. Exceeding limits yields absence, not truncation.
+These limits are not syscall timeouts.
 
-Sin subprocesos, paquetes adicionales, lectura de BIOS ni escrituras al kernel;
-no se modifica el layout público ni el backend Windows. Sysfs restringido o
-ausente no tiene un fallback que invente cantidades físicas.
+There are no subprocesses, extra packages, BIOS reads, or kernel writes.
+The public layout and Windows backend are unchanged. Restricted or
+missing sysfs does not trigger a fallback that invents physical counts.
 
-## Validación
+## Validation
 
-Fixtures portables: dos paquetes, SMT, núcleos con un hilo, IDs dispersos,
-CPU0 offline, subconjuntos online, filas desordenadas, IDs repetidos y grupos
-contradictorios/solapados incluso offline; cobertura incompleta, presupuestos,
-sentinelas, cambios entre lecturas y limpieza de resultados anteriores.
-Fixtures de archivos Linux comprueban caminos modernos y aliases antiguos,
-prioridad ante archivo moderno inválido, archivos ausentes/excesivos y CPU sin
-directorio de topología. No se hace hotplug ni se cambia afinidad.
+Portable fixtures cover two packages, SMT, single-thread cores, sparse IDs,
+offline CPU 0, online subsets, out-of-order rows, repeated IDs, contradictory
+or overlapping groups including offline overlap, incomplete coverage,
+budgets, sentinels, changes between reads, and clearing prior results.
+Linux file fixtures check modern paths and legacy aliases, precedence when
+a modern file is invalid, missing or oversized files, and CPUs without a
+topology directory. Tests do not perform hotplug or change affinity.
 
-Pasada final del 2026-10-15: Linux68/68 y Windows88/88 Release; instalación y
-consumidores externos exit0. Prueba focalizada Linux repetida con salida
-detallada: online=32, core groups=16, package groups=1 en inventario estable
-WSL, coincidente con `Monitor::sample`. Son datos expuestos por esa VM, no
-validación física independiente de sockets/núcleos del host. Las pruebas de
-cambios entre lecturas son fixtures, no un experimento nativo de hotplug.
+Final run on 2026-10-15: Linux Release passed 68/68 and Windows Release
+passed 88/88. Installation and external consumers exited 0. The focused
+Linux test was repeated with detailed output: online=32, core groups=16,
+and package groups=1 in a stable WSL inventory, matching `Monitor::sample`.
+These are values exposed by the VM, not independent physical validation
+of the host's sockets or cores. Changes between reads are covered by
+fixtures, not a native hotplug experiment.
 
-Referencias primarias: [topología CPU sysfs](https://www.kernel.org/doc/html/latest/admin-guide/cputopology.html)
-y [ABI estable de CPU](https://www.kernel.org/doc/Documentation/ABI/stable/sysfs-devices-system-cpu).
-Estos documentan las interfaces y sus valores por defecto; la política de
-completitud y las restricciones anteriores son decisiones de PCInsight.
+Primary references: [sysfs CPU topology](https://www.kernel.org/doc/html/latest/admin-guide/cputopology.html)
+and the [stable CPU ABI](https://www.kernel.org/doc/Documentation/ABI/stable/sysfs-devices-system-cpu).
+They describe the interfaces and their defaults. The completeness policy
+and restrictions above are PCInsight decisions.

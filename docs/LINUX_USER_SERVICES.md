@@ -1,112 +1,118 @@
-# Servicios del usuario y abrir detalles (K04)
+# User services and opening service details (K04)
 
-API adicional en `pcinsight/linux_services.hpp`. No cambia el layout existente
-de ServiceInfo/SystemSnapshot ni la ABI virtual de SystemActions. Recompilar y
-relinkar la biblioteca estática para usar los nuevos símbolos.
+Additional API in `pcinsight/linux_services.hpp`. It does not change existing
+ServiceInfo/SystemSnapshot layouts or the virtual ABI of SystemActions.
+Rebuild and relink the static library to use the new symbols.
 
 ```cpp
 #include <pcinsight/linux_services.hpp>
 using namespace pcinsight;
 auto inventory = query_linux_service_inventory(LinuxServiceScope::current_user);
 LinuxServiceTarget target{LinuxServiceScope::current_user, "example.service"};
-auto view = open_linux_service(target); // datos para el GUI propio, sin lanzarlo
-// Solo por una decisión explícita de la aplicación/usuario:
+auto view = open_linux_service(target); // Data for the caller's GUI; does not launch it.
+// Only after an explicit decision by the application or user:
 // auto result = control_linux_service(target, ServiceAction::restart);
 ```
 
-## Destino e identidad
+## Target and identity
 
-system y current_user son ámbitos separados incluso con el mismo nombre de
-unidad o de owner D-Bus (estos últimos son locales a cada bus). Inventario y
-vista conservan scope, user_uid y manager_owner. No deducir ámbito a partir
-de PID/nombre/descripción. user_uid es el UID **efectivo** actual, no el usuario
-de escritorio supuesto, el propietario de un proceso ni un UID arbitrario.
-En system queda ausente. Monitor include_services y SystemActions control_service
-conservan ámbito de sistema; esta API separada no mezcla filas en sus snapshots.
+system and current_user are separate scopes even when they share a unit name
+or D-Bus owner name; owner names are local to each bus. Inventory and detail
+views retain scope, user_uid, and manager_owner. Do not infer scope from a PID,
+name, or description. user_uid is the current **effective** UID, not a presumed
+desktop user, process owner, or arbitrary UID. It is absent in system scope.
+Monitor include_services and SystemActions control_service retain system scope;
+this separate API does not mix rows into their snapshots.
 
-current_user construye únicamente `unix:path=/run/user/<euid>/bus` con
-sd_bus_new/set_address/set_bus_client/start. No usa DBUS_SESSION_BUS_ADDRESS,
-XDG_RUNTIME_DIR, sd_bus_open_user, transporte remoto, shell ni autolaunch.
-Verifica SO_PEERCRED del socket contra euid y GetConnectionUnixUser del owner
-único de org.freedesktop.systemd1. Fija ese owner para propiedades/llamadas/
-señales y comprueba de nuevo su titularidad al terminar. Confía en el broker
-local y su registro: no certifica criptográficamente el ejecutable systemd ni
-protege de un broker/biblioteca maliciosos bajo el mismo usuario. Un bus no
-estándar o broker con otro UID se declara indisponible/denegado; no se adivina
-otro destino ni se cae al manager de sistema.
+current_user constructs only `unix:path=/run/user/<euid>/bus` using
+sd_bus_new/set_address/set_bus_client/start. It does not use
+DBUS_SESSION_BUS_ADDRESS, XDG_RUNTIME_DIR, sd_bus_open_user, remote transport,
+shell, or autolaunch. It checks the socket's SO_PEERCRED against euid and uses
+GetConnectionUnixUser to verify the unique owner of org.freedesktop.systemd1.
+It pins that owner for properties, calls, and signals, and verifies ownership
+again at the end. It trusts the local broker and its registry: it does not
+cryptographically authenticate the systemd executable or protect against a
+malicious broker or library under the same user. A nonstandard bus or broker
+with another UID is reported as unavailable or denied; no alternative target
+is guessed and there is no system-manager fallback.
 
-Es una observación, no un token duradero de autorización. Cada nueva llamada
-current_user selecciona el euid vigente en esa llamada. El llamador no debe
-cambiar credenciales concurrentemente ni usar una vista como identidad de un
-proceso; MainPID no es un pidfd ni un token checked para otras acciones.
+This is an observation, not a lasting authorization token. Each new
+current_user call selects the euid in effect for that call. The caller must
+not change credentials concurrently or treat a view as process identity.
+MainPID is not a pidfd or a checked token for other actions.
 
-## Inventario y abrir servicio
+## Inventory and opening a service
 
-Reutiliza las dos enumeraciones completas y verificaciones Unit.Id de K01.
-provider=systemd-user-manager distingue las filas; Slice sigue siendo agrupación
-nativa, no grupo Windows/Unix. Conserva MainPID0 conocido y disponibilidad por
-campo. No llama LoadUnit ni inicia servicios para resolver una vista.
+This reuses the two complete enumerations and Unit.Id checks from
+[K01](LINUX_SERVICE_METADATA.md). provider=systemd-user-manager identifies
+the rows; Slice remains native grouping, not a Windows or Unix group. Known
+MainPID zero and per-field availability are preserved. The API does not call
+LoadUnit or start services to resolve a view.
 
-open_linux_service valida nombre .service antes de abrir el bus y devuelve una
-copia de detalles para el GUI propio. No abre editor, archivo, URL ni aplicación
-externa. Solo resuelve nombres observados; un nombre no encontrado lleva nota,
-no prueba que nunca exista. Aliases/templates instalados no cargados permanecen
-sin resolver y con ejecución desconocida, no stopped.
+open_linux_service validates the .service name before opening the bus and
+returns a copy of details for the caller's GUI. It does not open an editor,
+file, URL, or external application. Only observed names are resolved. A missing
+name carries a note and does not prove it never exists. Installed, unloaded
+aliases and templates remain unresolved with unknown runtime state, not stopped.
 
-Metric separa inventario completado vacío de bus/manager ausente, permiso
-denegado o fallo de parsing/identidad. No hay scan de archivos sustituto. Los
-errores de esta API libre vuelven como ausencia con nota; el recorrido interno
-histórico de Monitor conserva propagación de errores posteriores a la apertura.
-No es snapshot atómico. Límites heredados:10000 entradas por enumeración,
-cadenas64KiB, payload16MiB, timeout5s por llamada, sin timeout global prometido.
+Metric distinguishes a completed empty inventory from an absent bus or manager,
+permission denial, or a parsing or identity failure. There is no fallback file
+scan. The free-function API returns errors as absence with a note; Monitor's
+historical internal path still propagates errors after opening the bus. This
+is not an atomic snapshot. Inherited limits: 10,000 entries per enumeration,
+64 KiB strings, 16 MiB payload, and a 5-second timeout per call, with no global
+timeout guarantee.
 
-## Control explícito
+## Explicit control
 
-control_linux_service(target,start/stop/restart) valida ámbito/nombre/enum antes
-del bus. system delega al controlador K02; current_user abre/verifica su destino
-y usa el mismo corredor de jobs con destino/filtro fijados al owner único.
-No hay elevación, autorización interactiva, sudo, UID remoto, fallback de ámbito
-ni arranque de un manager/broker ausente. Start de una unidad concreta sí puede
-cargarla, iniciar dependencias y sustituir jobs (`replace`): es acción mutante
-explícita, distinta de consultar/abrir detalles.
+control_linux_service(target,start/stop/restart) validates scope, name, and enum
+before opening the bus. system delegates to the [K02 controller](LINUX_SERVICE_ACTIONS.md);
+current_user opens and verifies its target and uses the same job broker with
+the destination and filter pinned to the unique owner. There is no elevation,
+interactive authorization, sudo, remote UID, scope fallback, or launch of a
+missing manager or broker. Starting a specific unit can load it, start
+dependencies, and replace jobs (`replace`). That is an explicit mutating
+action, distinct from querying or opening details.
 
-Registra JobRemoved antes de Subscribe y de solicitar el cambio. Espera el job
-path devuelto, incluidas señales tempranas. Solo result=done es éxito, no prueba
-de readiness ni running permanente. Denegación, NoSuchUnit y job fallido
-conservan categorías. Cambio de owner, job inválido, desconexión, límites o
-timeout tras intentar la acción pueden dejar **resultado desconocido**. No se
-cancela ni reintenta; restart puede haber detenido la aplicación aunque falle.
-Espera30s, llamadas5s, máximo100000 mensajes y1024 señales tempranas/campos1024
-bytes. Apertura/autenticación no tiene límite global estricto.
+The API registers for JobRemoved before Subscribe and before requesting the
+change. It waits for the returned job path, including early signals. Only
+result=done is success, not proof of readiness or permanent running state.
+Denial, NoSuchUnit, and job failure retain their categories. An owner change,
+invalid job, disconnect, limit, or timeout after attempting the action may
+leave an **unknown outcome**. The API neither cancels nor retries; a failed
+restart may already have stopped the application. Limits are a 30-second wait,
+5 seconds per call, 100,000 messages, 1,024 early signals, and 1,024 bytes per
+field. Opening and authenticating the bus have no strict global deadline.
 
-## Evidencia (2026-10-17)
+## Evidence (2026-10-17)
 
-- Release Linux91/91 y Windows108/108; consumidores externos instalados de ambos
-  sistemas recompilados/relinkados/ejecutados exit0 con el header/símbolos nuevos.
-- Portable: ámbitos incompatibles, identidad incompleta/duplicada, ausencia vs
-  denegación, nombre/enum inválidos y selección de detalles.
-- Loader Linux aislado: libsystemd simulada y socketpair local para credenciales;
-  verifica dirección fija, UID, cliente bus, timeout y autorización interactiva
-  desactivada; variables de entorno deliberadamente ajenas ignoradas. Inventario
-  vacío/con datos, manager ausente, UID incorrecto, denegación, parsing fallido y
-  cambio de owner. Control start/stop/restart, señal temprana/tardía, job failed,
-  NoSuchUnit, denegación, job inválido y desconexión. Comprueba destino y sender
-  únicos; nunca conecta al D-Bus del host.
-- Nativo WSL solo lectura: sistema199 unidades y usuario19, detalles abiertos en
-  ambos ámbitos y UID del usuario verificado. Owner :1.2 en cada bus no significa
-  identidad compartida. No se controló ningún servicio real. Positivos nuevos
-  de control son simulados; evidencia nativa histórica de sistema sigue en K02.
-  No se ejecutó --native-fixture en esta unidad.
+- Release: Linux 91/91 and Windows 108/108. Installed external consumers on both
+  systems were rebuilt, relinked, and run to exit 0 with the new header and symbols.
+- Portable checks: incompatible scopes, incomplete or duplicate identity,
+  absence versus denial, invalid names and enums, and detail selection.
+- Isolated Linux loader: simulated libsystemd and a local socketpair for
+  credentials. Checks fixed address, UID, bus-client mode, timeout, and disabled
+  interactive authorization. Deliberately unrelated environment variables are
+  ignored. Tests cover empty and populated inventory, missing manager, wrong
+  UID, denial, parse failure, and owner changes; start/stop/restart, early and
+  late signals, job failed, NoSuchUnit, denial, invalid jobs, and disconnect.
+  They verify unique destination and sender and never connect to the host's D-Bus.
+- Read-only native WSL: 199 system units and 19 user units, details opened in
+  both scopes, and user UID verified. Owner :1.2 on both buses does not mean
+  shared identity. No real service was controlled. New positive control tests
+  are simulated; historical native system evidence remains in K02.
+  --native-fixture was not run for this unit.
 - Logs: work/user-services-build-{linux,windows}.log,
-  work/user-services-suite-{linux,windows}.log y
-  work/user-services-native-linux.log. Builds sin avisos de compilación.
+  work/user-services-suite-{linux,windows}.log, and
+  work/user-services-native-linux.log. Builds had no compiler warnings.
 
-Cierra este proveedor systemd del usuario y abrir detalles, no otros init K03,
-todos los usuarios del host, gestor externo de servicios, helper L05, CI N01 ni
-validación universal de distros N02. Riesgos históricos CPU/historial N03 no se
-declaran corregidos por pasar esta suite. Sin nuevos IDs/créditos fraccionarios.
+This completes the systemd user provider and opening service details, not K03
+alternative init systems, all host users, an external service manager, the L05
+helper, N01 CI, or universal N02 distribution validation. Passing this suite
+does not resolve historical N03 CPU/history risks. No new IDs or fractional
+credit were added.
 
-Referencias primarias: [dirección sd-bus](https://www.freedesktop.org/software/systemd/man/253/sd_bus_set_address.html),
-[cliente de bus](https://www.freedesktop.org/software/systemd/man/253/sd_bus_set_server.html),
-[D-Bus e identidad Unix](https://dbus.freedesktop.org/doc/dbus-specification.html),
-[declaraciones sd-bus](https://github.com/systemd/systemd/blob/main/src/systemd/sd-bus.h).
+Primary references: [sd-bus address](https://www.freedesktop.org/software/systemd/man/253/sd_bus_set_address.html),
+[bus client](https://www.freedesktop.org/software/systemd/man/253/sd_bus_set_server.html),
+[D-Bus and Unix identity](https://dbus.freedesktop.org/doc/dbus-specification.html),
+[sd-bus declarations](https://github.com/systemd/systemd/blob/main/src/systemd/sd-bus.h).

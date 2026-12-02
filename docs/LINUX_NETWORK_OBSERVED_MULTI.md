@@ -1,117 +1,141 @@
-# Cookies observados: ventana comun interna multiactor
+# Observed cookies: internal common window for multiple actors
 
-Revision88: [consulta con compuerta](LINUX_NETWORK_QUERY_SESSION.md) PASA nativo17
-completo/tasas/limpieza. Sin productor compartido ni64actores reales certificados.
+Revision 88: the [gated query](LINUX_NETWORK_QUERY_SESSION.md) passed the
+full 17-actor native test, including rates and cleanup. This does not
+certify a shared producer or capture of 64 real actors.
 
-Revision87 (historica): [capacidad estructural64 y coste real](LINUX_NETWORK_CAPACITY64.md).
-El limite16/256 de procesos/filas citado debajo es historico; el limite16 cookies
-por actor NO cambia. Nativo17 falla por coste/vida acotada; NO captura escalable
-certificada. Se conserva la evidencia original de cada revision.
+Historical revision 87: [structural capacity for 64 and actual cost](LINUX_NETWORK_CAPACITY64.md).
+The limit of 16 processes and 256 rows cited below is historical. The
+16-cookie limit per actor does NOT change. The 17-actor native run failed
+because of cost and bounded target lifetimes; scalable capture was NOT
+certified. Each revision's original evidence is retained.
 
-Continuacion revision83: [proveedor publico observado](LINUX_PROCESS_NETWORK_OBSERVED.md)
-ya proyecta esta fuente con metadata de actores vacios/tasas/calidad. Monitor/
-Sampler observado sigue pendiente. Se conserva debajo contrato/evidencia revision82.
+Revision 83 follow-up: the [public observed provider](LINUX_PROCESS_NETWORK_OBSERVED.md)
+now projects this source, including metadata for actors without buckets,
+rates, and quality. Observed Monitor/Sampler integration was still pending
+at that checkpoint. The revision 82 contract and evidence follow.
 
-Revision82 extiende LinuxMultiNetworkSampler con una politica interna fija
-observed_cookies (quinto argumento del constructor). No cambia API/layout publico,
-LinuxProcessNetworkSampler, Monitor/Sampler ni formatos de historial. F03 sigue
-abierta: seleccion EXPLICITA de procesos no es descubrimiento general de apps.
+Revision 82 extends LinuxMultiNetworkSampler with a fixed internal
+observed_cookies policy (the fifth constructor argument). It does not
+change the public API/layout, LinuxProcessNetworkSampler, Monitor/Sampler,
+or history formats. F03 remains open: EXPLICIT process selection is not
+general app discovery.
 
-## Seleccion y consentimiento
+## Selection and consent
 
-Modo observado exige1..16 filas con pidfd/PID/start validos y socket_cookie=0.
-Rechaza cookies no cero, procesos duplicados y combinacion con namespace_buckets
-declarado; no ignora silenciosamente cookies ni cambia politica al detener/reiniciar.
-start y CADA update_selection requieren consentimiento explicito. Los modos
-anteriores conservan cookies declarados/default estricto. sample independiente no
-esta disponible en observado: usar sample_common.
+Observed mode requires 1–16 rows with valid pidfd/PID/start and
+socket_cookie=0. It rejects nonzero cookies, duplicate processes, and
+combination with declared namespace_buckets. It neither silently ignores
+cookies nor changes policy after stop/restart. Start and EVERY
+update_selection require explicit consent. Earlier modes retain declared
+cookies and the strict default. Independent sample is unavailable in
+observed mode; use sample_common.
 
-Cada actor conserva su pidfd propio y registro BPF de hasta16cookies observados,
-con filtros de identidad kernel y calidad sticky existentes. El llamador puede
-cerrar sus pidfds. No se enumeran otros procesos/sockets, no se ejecutan utilidades,
-no elevacion automatica, paquetes nuevos, captura global o configuracion permanente.
-Mismo contrato de serializacion/contextos/tablaFD que los samplers internos previos.
+Each actor retains its own pidfd and BPF registry for up to 16 observed
+cookies, with the existing kernel identity filters and sticky quality
+checks. The caller can close its pidfds. No enumeration of other processes
+or sockets, utility execution, automatic elevation, new packages, global
+capture, or permanent configuration. Earlier internal samplers' serialization,
+context, and FD-table rules apply.
 
-Updates retienen capturas de PID/start coincidentes, cierran retiradas ANTES de
-crear nuevas y revalidan todas las asociaciones retenidas/agregadas. Retenido
-conserva origen de contadores y registro; re-agregado empieza vacio, sin trafico
-del gap. Cada update exitoso cambia epoch y descarta TODOS los baselines/brackets,
-incluso al reordenar o repetir seleccion. Error de forma/consentimiento no muta;
-fallo runtime detiene todo, no deja una seleccion parcial ni reautoriza al actualizar.
+Updates retain captures with matching PID/start, close removed ones BEFORE
+creating new ones, and revalidate all retained and added associations.
+Retained captures preserve their counter origin and registry. Re-added
+captures start empty, without traffic from the gap. Every successful update
+changes the epoch and discards ALL baselines and brackets, even when
+reordering or repeating a selection. Invalid input shape or missing consent
+does not mutate capture. Runtime failure stops everything rather than
+leaving a partial selection or reauthorizing on update.
 
-## Barrido y resultado
+## Sweep and result
 
-Join pidfd/procfs de TODOS antes del barrido; exige boot/observer coherentes y
-actores kernel distintos sin alias ambiguos. Barre registros completos y validos,
-despues join de TODOS y verifica contextos por extremos/guard del proceso creador.
-Un solo bracket de contadores, disponible/ordenado/no solapado y hasta1s. NO snapshot
-atomico: filas se leen en instantes distintos, con finales nominales comunes.
+Run pidfd/procfs joins for ALL actors before the sweep. Require consistent
+boot and observer context and distinct kernel actors without ambiguous
+aliases. Sweep complete valid registries, then repeat the joins for ALL
+actors and verify endpoint contexts and the creator-process guard. One
+counter bracket must be available, ordered, nonoverlapping, and no longer
+than one second. This is NOT an atomic snapshot: rows are read at different
+times with common nominal endpoints.
 
-Coverage interna selected_observed_actor_set permite0..256filas, hasta16actores y
-16cookies por actor; no relaja limites de scopes antiguos. UID inicial consistente
-por identidad, cookies/filas unicas; reducer rechaza limites/identidades invalidas.
-Un actor sin actividad aun conserva entrada en observed con identidad/contexto,
-lista vacia y secuencia0. No inventa cookie0, fila de trafico, usuario ni tasa cero.
+Internal selected_observed_actor_set coverage allows 0–256 rows, up to 16
+actors and 16 cookies per actor; it does not relax limits for older scopes.
+Initial UID must be consistent per identity, and cookies and rows must be
+unique as applicable. The reducer rejects invalid limits or identities.
+An idle actor still has an entry in observed with identity and context,
+an empty list, and sequence zero. It does not invent cookie zero, a traffic
+or user row, or a zero rate.
 
-PrivateCommonNetworkWindow.observed contiene UN registro por proceso seleccionado,
-en orden de seleccion, con identidad kernel/contexto local, buckets y secuencia
-completed_updates del ACTOR completo. No sumar esa secuencia por cookie. El vector
-associations antiguo queda vacio en este modo; modos declarados hacen lo contrario.
-Accounting contiene filas ordenadas por clave actor/cookie y sumas UID parciales:
-buscar por clave, nunca por posicion entre vectores. Exclusiones permanecen por
-bucket, no son payload. El mismo cookie de dos actores NO fusiona sus contadores.
+PrivateCommonNetworkWindow.observed contains ONE record per selected process
+in selection order, with kernel identity, local context, buckets, and the
+whole ACTOR's completed_updates sequence. Do not sum that sequence per cookie.
+The old associations vector is empty in this mode; declared modes do the
+opposite. Accounting contains rows sorted by actor/cookie key and partial UID
+sums. Look up by key, not by position across vectors. Exclusions remain
+per bucket and are not payload. The same cookie on two actors does NOT merge
+their counters.
 
-Una nueva fila necesita dos muestras limpias propias antes de dar tasa, aunque
-otros actores ya tengan baseline. El registro vacio no es una baseline de cero.
-Tasas TCP/UDP send/receive son estimated: delta de payload de operaciones positivas
-instrumentadas dividido por intervalo entre finales nominales del grupo. No wire
-bytes, interfaz, ACKs, red total de proceso ni propietario exclusivo del socket.
-Sumas UID iniciales informan buckets conocidos/faltantes/overflow, no total usuario.
+A new row needs two clean samples of its own before it can have a rate,
+even if other actors already have baselines. An empty registry is not a zero
+baseline. TCP/UDP send/receive rates are estimated: payload deltas for positive
+instrumented operations divided by the interval between nominal group sweep
+endpoints. They are not wire bytes, interface data, ACKs, total process
+traffic, or exclusive socket ownership. Initial-UID sums report known/missing
+buckets and overflow, not total user traffic.
 
-Cualquier fallo de actor/lookup/calidad/join/reloj/contexto/fork/exception descarta
-TODOS los baselines y previous_read_bracket, sin devolver un grupo parcial. Registros
-de ultima muestra validada se conservan como guard de monotonicidad, aun tras error.
-Los nuevos registros solo se confirman despues de TODOS los reads/joins/reduccion,
-sin commits de captura del primer actor cuando el ultimo falla. Recuperacion toma
-nueva baseline. Stop cierra todos los recursos; fork cierra solo copia heredada.
+Any actor/lookup/quality/join/clock/context/fork failure or exception
+discards ALL baselines and previous_read_bracket without returning a partial
+group. The last validated registries are kept as monotonicity guards even
+after errors. New registries are committed only after ALL reads, joins, and
+reduction complete; the first actor's capture data is not committed when
+the last actor fails. Recovery takes a new baseline. Stop closes all
+resources; fork closes only the inherited copy.
 
-## Evidencia
+## Evidence
 
-linux-network-multi: consentimiento/forma/cookies/modos contradictorios, vacio con
-dos identidades, llegada escalonada de buckets A y B, mismo cookie en actores
-distintos y cookie adicional, cuatro tasas/suma UID conocida-faltante, modo
-independiente rechazado, update/reorden sin recrear capturas, retiro/readd sin
-registro previo, epoch/reset, stop/restart y fork simulado. Veinte fallos de lectura
-incluyen segundo actor fallando despues del primero, joins/deriva/UID/boot-contexto,
-lookup/exception/estimated, writer/flags/overflow, reloj e invariantes de registro/
-contadores; recuperacion sin intervalo oculto. Cinco fallos de inicio y fallo de
-adicion runtime limpian todo.32buckets de dos actores/UIDs y payload0 por actividad
-solo excluida; fixture del reducer acepta256filas(16x16) y rechaza17actores,
-17cookies por actor y UID inconsistente. No256buckets reales medidos.
+linux-network-multi covers consent, input shape, cookies, conflicting modes,
+empty results with two identities, staggered arrival of buckets A and B,
+the same cookie in distinct actors and an additional cookie, four rates
+and known/missing UID sums, independent-mode rejection, update/reorder
+without recreating captures, removal/re-addition without the old registry,
+epoch/reset, stop/restart, and simulated fork. Twenty read failures include
+the second actor failing after the first, joins/drift/UID/boot context,
+lookup/exception/estimated values, writers/flags/overflow, clock, and
+registry/counter invariants. Recovery does not span a hidden interval.
+Five startup failures and a runtime addition failure clean up everything.
+Fixtures cover 32 buckets across two actors/UIDs and zero payload from
+exclusion-only activity. The reducer accepts 256 rows (16×16) and rejects
+17 actors, 17 cookies per actor, and inconsistent UID. No real 256-bucket
+measurement was made.
 
-Manual --authorized-private-observed-multi, fuera de CTest: dos hijos privados
-propios autorizados, pidfds originales cerrados, SIN cookies de entrada. Vacio,
-primer actor/cookie sin tasa, segundo tardio sin tasa mientras primero mide0.
-Luego dos hilos concurrentes por actor: primero TCP12288/12288 UDP768/768 peek24
-acumulados, segundo el doble. Cuatro tasas por actor y suma UID contra oracle
-entero/intervalo comun. Trafico padre excluido; fork rechazado. Retiro/readd
-conserva contadores retenidos/borra registro del nuevo y excluye gap; nuevos epochs
-y TODOS baselines limpios. Salida de un hijo rechaza grupo dos veces, retirarlo
-recupera sin cruzar baseline. Ambos terminan normalmente, sin fugaFD.
+Manual `--authorized-private-observed-multi`, outside CTest: two authorized
+private children, original pidfds closed, and NO input cookies. The first
+result is empty, then the first actor/cookie has no rate. The later second
+actor has no rate while the first measures zero. Two concurrent threads per
+actor then produce cumulative TCP 12,288/12,288, UDP 768/768, and 24 peeks for
+the first actor, and twice that for the second. Four rates per actor and
+the UID sum are checked against an integer oracle with a common interval.
+Parent traffic is excluded and fork is rejected. Removal/re-addition
+preserves retained counters, clears the new capture's registry, excludes
+traffic during the gap, and starts new epochs with ALL baselines cleared.
+One child's exit causes group rejection twice. Removing it recovers without
+crossing the previous baseline. Both children exit normally with no FD leaks.
 
-SOLO UN namespace real compartido; SO_NETNS_COOKIE inicializa cookies de los hijos
-para oracle independiente. No prueba multiples netns reales, cookie sin inicializar,
-16procesos reales ni cobertura de todos caminos/kernel/distros. Watchdogs parent60s
-y child50s, no plazo duro de carga BPF. Ninguna captura de procesos no seleccionados.
+Only ONE real namespace was shared. SO_NETNS_COOKIE initializes the children's
+cookies for an independent oracle. This does not test multiple real namespaces,
+uninitialized cookies, 16 real processes, or coverage of all paths, kernels,
+or distributions. Parent/child watchdogs are 60 s/50 s, not hard BPF loading
+deadlines. No unselected processes are captured.
 
-Regresiones nativas common-window estricto y observed-window individual positivas.
-Linux126/126 Release sin skips,3tests20repeticiones cada uno, consumidor instalado
-reconstruido/enlazado/ejecutado exit0, build sin warnings. MSVC3/3 focalizadas de
-codigo compartido, sin nuevos C++ warnings (D9025 esperado asserts activos); no
-funcionalidad Windows nueva ni suite/consumidor Windows general validado. Fallo
-general revision75 sigue N03. Logs work/network-observed-multi-*.
+The native strict common-window and individual observed-window regressions
+passed. Linux Release 126/126 without skips, three tests repeated 20 times
+each, installed consumer rebuilt, linked, and exiting 0, and no build warnings.
+MSVC passed 3/3 focused shared-code tests without new C++ warnings; expected
+D9025 keeps assertions enabled. No new Windows functionality or validation
+of its full suite or general consumer. The revision 75 general consumer
+failure remains in N03. Logs: work/network-observed-multi-*.
 
-Siguiente: exponer politica observada opt-in en proveedor publico seleccionado,
-con identidades/registros vacios/limites/calidad/brackets bien representados,
-despues Monitor/Sampler; aun falta politica de seleccion general. F03/H04/J04
-siguen abiertas; sin persistencia/GUI nuevos ni credito parcial de progreso.
+Next at this checkpoint: expose opt-in observed policy in the public selected
+provider, preserving identities, empty registries, limits, quality, and
+brackets, then integrate Monitor/Sampler. General selection policy is still
+pending. F03/H04/J04 remain open, with no new persistence, GUI, or partial
+progress credit.

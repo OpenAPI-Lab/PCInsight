@@ -1,70 +1,80 @@
-# Uptime Linux: lectura acotada y conversión entera validada
+# Linux uptime: bounded reads and validated integer conversion
 
-`CpuInfo.uptime` sigue siendo `Metric<std::chrono::seconds>`, obtenido del primer
-campo de `/proc/uptime`. Se retiró `stod` seguido de conversión directa a entero:
-podía aceptar un prefijo incompleto, lanzar excepciones y convertir valores no
-finitos/fuera de rango sin una validación apropiada.
+`CpuInfo.uptime` remains a `Metric<std::chrono::seconds>` obtained from
+the first field of `/proc/uptime`. The previous `stod` followed by a direct
+integer conversion was removed. It could accept an incomplete numeric
+prefix, throw, or convert nonfinite or out-of-range values without proper
+validation.
 
-El nuevo proveedor no ejecuta `uptime`, `cat` u otras utilidades, no descarga
-paquetes y no modifica relojes. Lee como máximo 256 bytes y valida exactamente
-dos campos decimales no negativos con dos cifras fraccionarias, como los emite
-procfs. Se admite whitespace exterior/entre campos, pero no campos extra,
-signos, exponentes, NaN/Inf, NUL, decimales incompletos ni sufijos.
+The new provider does not run `uptime`, `cat`, or other utilities,
+download packages, or change clocks. It reads at most 256 bytes and
+validates exactly two nonnegative decimal fields with two fractional
+digits, as emitted by procfs. Whitespace around and between fields is
+allowed. Extra fields, signs, exponents, NaN/Inf, NUL, incomplete decimals,
+and suffixes are rejected.
 
-Cada parte entera se analiza como uint64; el primer campo además debe caber en
-`chrono::seconds::rep`. No se multiplica por cien/nanosegundos ni se pasa por
-double: el máximo representable y sus fracciones no sufren redondeo/overflow
-intermedio. La fracción se valida y descarta: 1.99 significa 1 segundo completo,
-no 2. `0.00` y `0.99` producen un cero válido con `Support::available`.
+Each integer part is parsed as uint64; the first must also fit in
+`chrono::seconds::rep`. There is no multiplication by 100 or conversion
+to nanoseconds or double, so the largest representable value and its
+fractions avoid intermediate rounding and overflow. The fraction is
+validated and discarded. 1.99 means 1 whole second, not 2. Both `0.00`
+and `0.99` produce a valid zero with `Support::available`.
 
-El segundo campo se valida, pero no se usa como uptime ni se resta del primero.
-Su idle acumulado entre CPU puede superar legítimamente el uptime; no se aplica
-una relación idle<=uptime ni se deriva un porcentaje de CPU de estos campos.
+The second field is validated but is not used as uptime or subtracted
+from the first. Idle time accumulated across CPUs can legitimately
+exceed uptime. No idle <= uptime constraint is imposed, and no CPU
+percentage is derived from these fields.
 
-Un archivo ausente/ilegible, lectura fallida, exceso de tamaño o formato/rango
-inválido deja el Metric sin valor y con nota. No se inventa cero ni se retiene
-el último valor de una muestra válida. La conversión no lanza excepciones por
-texto numérico inválido; esto no promete ausencia de excepciones de recursos
-como bad_alloc en todo el programa. No se adivina permission_required a partir
-de un error de stream sin un errno fiable.
+A missing or unreadable file, read failure, exceeded size, or invalid
+format or range leaves the Metric without a value and with a note.
+The provider neither invents zero nor retains the last valid sample.
+The conversion does not throw for invalid numeric text. This does not
+rule out resource exceptions such as bad_alloc elsewhere in the program.
+A stream error without a reliable errno is not enough to infer
+permission_required.
 
-## Alcance
+## Scope
 
-Es el boottime que expone el kernel a este entorno, incluyendo suspensión y
-posibles offsets de namespace temporal; no es la vida de Monitor, una sesión de
-usuario, un proceso ni una certificación del encendido físico del host fuera
-de una VM/contenedor. La API publica segundos completos, no centésimas ni una
-fecha/hora de arranque basada en el reloj civil. No se usa CLOCK_MONOTONIC como
-sustituto: su semántica de suspensión es distinta.
+This is the boot time duration the kernel exposes to the current
+environment, including suspend and possible time namespace offsets.
+It is not the lifetime of Monitor, a user session, or a process, and
+does not establish when the physical host outside a VM or container
+powered on. The API reports whole seconds, not hundredths or a civil
+boot date and time. CLOCK_MONOTONIC is not used as a substitute because
+its suspend semantics differ.
 
-El proveedor es stateless, así que no oculta un reinicio/cambio de vista
-forzando monotonía con un máximo histórico. La prueba de no retroceso corresponde
-a lecturas consecutivas en el mismo WSL estable, no una garantía entre reinicios,
-restauraciones de VM, cambios de namespace o fuentes procfs alteradas. Faltando
-procfs, no hay fallback implementado en esta unidad. La lectura es acotada en
-bytes, no tiene timeout de syscall. No cambia layout público ni backend Windows.
+The provider is stateless. It does not hide a reboot or change of view
+by forcing monotonicity with a historical maximum. The nondecreasing
+check covers consecutive reads in the same stable WSL environment, not
+a guarantee across reboots, VM restores, namespace changes, or altered
+procfs sources. No fallback is implemented here if procfs is absent.
+The read is bounded in bytes, not by a syscall timeout. The public
+layout and Windows backend are unchanged.
 
-## Verificación
+## Verification
 
-Fixtures portables: cero, truncación de fracciones, idle mayor que uptime,
-máximo de seconds::rep, overflow uint64, negativos, NaN/Inf, texto residual,
-truncaciones de un registro y límites de campo/archivo. Fixtures Linux: archivo
-privado ausente, directorio, vacío, inválido o excesivo, tamaño exacto aceptado
-y limpieza de valores anteriores. Release mantiene asserts.
+Portable fixtures cover zero, fractional truncation, idle greater than
+uptime, the seconds::rep maximum, uint64 overflow, negatives, NaN/Inf,
+trailing text, truncated records, and field and file limits. Linux
+fixtures cover a private file that is missing, a directory, empty,
+invalid, or oversized; an exact accepted size; and clearing prior
+values. Release keeps assertions enabled.
 
-La prueba nativa intercala `/proc/uptime`, dos muestras de Monitor y otra
-lectura procfs; con CLOCK_BOOTTIME disponible, una pareja de lecturas del reloj
-encierra la secuencia en segundos completos. Solo lectura: no se fuerza
-suspensión/reanudación, reinicio, cambio de namespace ni de reloj.
-El consumidor instalado comprueba uptime presente/no negativo en ambos hosts.
+The native test reads `/proc/uptime`, takes two Monitor samples, and
+reads procfs again. When CLOCK_BOOTTIME is available, a pair of clock
+reads brackets the sequence in whole seconds. This is read-only:
+it does not force suspend/resume, reboot, or namespace or clock changes.
+The installed consumer checks that uptime is present and nonnegative
+on both hosts.
 
-Pasada del 2026-10-15: Linux70/70 y Windows90/90 Release; instalación y consumidores
-externos exit0. Prueba focalizada Linux repetida con salida detallada: 52 segundos
-de uptime en WSL, dentro del intervalo CLOCK_BOOTTIME52..52; secuencia
-proc/Monitor/Monitor/proc no decreciente. Es el valor de esa pasada, no uptime
-actual ni una medición del encendido del equipo Windows anfitrión.
+Run on 2026-10-15: Linux Release passed 70/70 and Windows Release passed
+90/90; installation and external consumers exited 0. The focused Linux
+test was repeated with detailed output: 52 seconds of uptime in WSL,
+within the CLOCK_BOOTTIME range 52–52. The proc/Monitor/Monitor/proc
+sequence was nondecreasing. This is the value from that run, not current
+uptime or a measurement of when the Windows host powered on.
 
-Fuentes primarias: [implementación proc uptime del kernel](https://raw.githubusercontent.com/torvalds/linux/master/fs/proc/uptime.c),
-[documentación procfs](https://www.kernel.org/doc/html/latest/filesystems/proc.html)
-y [manual Linux clock_gettime](https://man7.org/linux/man-pages/man2/clock_gettime.2.html).
-La política de validación/límites es de PCInsight; no amplía garantías del kernel.
+Primary sources: the [kernel proc uptime implementation](https://raw.githubusercontent.com/torvalds/linux/master/fs/proc/uptime.c),
+[procfs documentation](https://www.kernel.org/doc/html/latest/filesystems/proc.html),
+and the [Linux clock_gettime manual](https://man7.org/linux/man-pages/man2/clock_gettime.2.html).
+Validation and limits are PCInsight policy, not extensions of kernel guarantees.

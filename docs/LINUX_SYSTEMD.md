@@ -1,18 +1,19 @@
-# Inventario real de servicios systemd
+# Live systemd service inventory
 
-Actualización K04: [LINUX_USER_SERVICES.md](LINUX_USER_SERVICES.md) añade API
-separada para manager del usuario efectivo, abrir detalles y control explícito.
-include_services conserva ámbito de sistema. Las exclusiones K04 que siguen
-en esta página describen la unidad histórica anterior.
+K04 update: [Linux user services](LINUX_USER_SERVICES.md) adds a separate API
+for the effective user's manager, opening details, and explicit control.
+include_services retains system scope. The K04 exclusions below describe
+the earlier historical unit.
 
-Actualización K01: [LINUX_SERVICE_METADATA.md](LINUX_SERVICE_METADATA.md) añade
-disponibilidad por campo, propietario D-Bus único, verificación Unit.Id y Slice
-como agrupación nativa. Sustituye group=systemd y añade fuente de inventario.
-La evidencia de2026-10-14 abajo es histórica, previa a esa actualización.
+K01 update: [Linux service metadata](LINUX_SERVICE_METADATA.md) adds per-field
+availability, a unique D-Bus owner, Unit.Id verification, and Slice as native
+grouping. It replaces group=systemd and adds an inventory source. The
+2026-10-14 evidence below predates that update.
 
-Unidad funcional terminada y verificada el 2026-10-14: inventario systemd de
-solo lectura con nombres, descripción, estados y MainPID. Se activa mediante
-`SampleOptions::include_services=true`. No cambia ni inicia/detiene servicios.
+Completed and verified on 2026-10-14: a read-only systemd inventory with
+names, descriptions, states, and MainPID. Enable it with
+`SampleOptions::include_services=true`. It does not change, start, or stop
+services.
 
 ```cpp
 pcinsight::SampleOptions options;
@@ -20,72 +21,75 @@ options.include_services = true;
 auto snapshot = monitor.sample(options);
 for (const auto& service : snapshot.services) {
     // service.status: running, active/exited, inactive/dead, failed/failed, ...
-    // service.pid: MainPID no nulo, si se pudo consultar.
-    // service.active_state/sub_state/load_state/unit_file_state: metadatos crudos.
+    // service.pid: Nonzero MainPID, if it could be queried.
+    // service.active_state/sub_state/load_state/unit_file_state: Raw metadata.
 }
 ```
 
-## Fuentes y significado
+## Sources and meaning
 
-El proveedor carga `libsystemd.so.0` y usa sd-bus por D-Bus. No requiere SDK para
-compilar ni ejecuta systemctl, ps u otra aplicación. Cuando systemd no es el
-manager activo (`/run/systemd/system` ausente), no está libsystemd o no se puede
-abrir el bus, se mantiene el inventario parcial de archivos del proveedor
-anterior. En ese fallback no se infiere running ni un PID principal desde cgroups.
+The provider loads `libsystemd.so.0` and uses sd-bus over D-Bus. It does not
+require an SDK to build or run systemctl, ps, or another application. If
+systemd is not the active manager (`/run/systemd/system` is absent),
+libsystemd is unavailable, or the bus cannot be opened, the previous
+provider's partial file inventory remains in use. This fallback does not
+infer running state or a main PID from cgroups.
 
-- `ListUnits`: unidades actualmente cargadas; se conservan las `.service`.
-  Incluye unidades transitorias y generadas aunque no tengan archivo instalado.
-- `ListUnitFiles`: archivos instalados, también templates, aliases y masked.
-  Se combinan por nombre de unidad. Un archivo no presente en ListUnits conserva
-  `status=unknown`, `load_state=not_loaded`, descripción vacía y PID ausente;
-  no se presenta como stopped por estar disabled. Un alias no cargado bajo ese
-  nombre no demuestra el estado del servicio al que apunta.
-- `status=running` únicamente cuando ActiveState=active y SubState=running.
-  Otras combinaciones se muestran sin perder información, por ejemplo
-  `active/exited`: un oneshot terminado puede seguir activo sin proceso vivo.
-- `pid` usa la propiedad `Service.MainPID`, no el primer proceso del cgroup.
-  Cero, propiedad inaccesible o unidad desaparecida producen ausencia.
-- Desde K01, group refleja Service.Slice conocida o vacío. El proveedor está
-  separado en linux_details.provider; Slice no equivale a grupo Windows o Unix.
-  Los nombres/descripciones son los reportados por el manager.
+- `ListUnits`: currently loaded units, retaining `.service` units.
+  This includes transient and generated units without installed files.
+- `ListUnitFiles`: installed files, including templates, aliases, and masked
+  units. Results are combined by unit name. A file not in ListUnits retains
+  `status=unknown`, `load_state=not_loaded`, an empty description, and an
+  absent PID. Disabled does not mean stopped. An alias not loaded under
+  that name does not establish the target service's state.
+- `status=running` only when ActiveState=active and SubState=running.
+  Other combinations are shown without losing information, such as
+  `active/exited`: a finished oneshot can remain active with no live process.
+- `pid` uses `Service.MainPID`, not the first process in the cgroup.
+  Zero, an inaccessible property, or a vanished unit yields absence.
+- Since K01, group reflects a known Service.Slice or is empty. The provider
+  is separate in linux_details.provider; Slice is not equivalent to a
+  Windows or Unix group. Names and descriptions are those reported by the
+  manager.
 
-Se exponen cuatro cadenas nuevas en ServiceInfo: load_state, active_state,
-sub_state y unit_file_state. Quedan vacías en otros proveedores cuando no están
-disponibles. Este cambio requiere reconstruir consumidores de la biblioteca
-estática 0.x; no se promete compatibilidad binaria con structs anteriores.
+ServiceInfo exposes four new strings: load_state, active_state, sub_state,
+and unit_file_state. Other providers leave them empty when unavailable.
+This change requires rebuilding consumers of the 0.x static library;
+binary compatibility with older structs is not promised.
 
-## Errores y límites
+## Errors and limits
 
-Las dos enumeraciones deben terminar antes de publicar el inventario; un fallo
-de D-Bus o parsing posterior a abrir el bus lanza una excepción y no devuelve
-un inventario parcial como completo. El Sampler captura esa excepción en
-last_error. Desde K01, fallos individuales de MainPID/Slice distinguen disponibilidad
-por campo; MainPID0 conocido se conserva tipado, nunca como PID legacy válido.
+Both enumerations must finish before publishing the inventory. A D-Bus or
+parsing failure after the bus opens throws an exception rather than reporting
+a partial inventory as complete. Sampler records it in last_error. Since K01,
+individual MainPID/Slice failures preserve per-field availability. A known
+MainPID of zero remains a typed value, never a valid legacy PID.
 
-Máximo de 10000 entradas por enumeración, cadenas de hasta 64 KiB y llamadas
-D-Bus con timeout de 5 segundos cada una. No es un timeout global: muchas
-consultas PID pueden extender el muestreo. Interfaces/mensajes se liberan con
-RAII. Los permisos son los del llamador; no hay elevación ni cambios de política.
-El snapshot no es atómico; estado, PID y archivos pueden cambiar entre consultas.
+Limits are 10,000 entries per enumeration, strings up to 64 KiB, and a
+5-second timeout per D-Bus call. This is not a global timeout: many PID
+queries can extend sampling. Interfaces and messages are released through
+RAII. The caller's permissions apply, with no elevation or policy changes.
+The snapshot is not atomic; state, PID, and files can change between queries.
 
-## Verificación de cierre
+## Completion evidence
 
-- Fixtures: running, oneshot active/exited, inactive, failed, activating,
-  templates, aliases, masked, PID cero/inaccesible, duplicados, contradicciones,
-  rutas/cadenas inválidas, límites y fallo de enumeración.
-- Integración real de solo lectura en Ubuntu WSL: 199 servicios, 12 running,
-  16 active/exited y 82 archivos no cargados. No se creó ni modificó un servicio.
-- Include_services false/true/false probado mediante Monitor.
-- Release Linux 10/10 y Windows 22/22. Windows valida la lógica portable, no
-  el acceso nativo a D-Bus Linux.
-- Paquetes instalados y consumidor CMake externo recompilado/ejecutado en Linux
-  y Windows con el nuevo ServiceInfo. No se mezclaron headers/objetos anteriores.
+- Fixtures cover running, oneshot active/exited, inactive, failed, activating,
+  templates, aliases, masked, zero/inaccessible PID, duplicates, contradictions,
+  invalid paths/strings, bounds, and enumeration failure.
+- Real read-only Ubuntu WSL integration: 199 services, 12 running, 16
+  active/exited, and 82 unloaded files. No service was created or modified.
+- include_services false/true/false was tested through Monitor.
+- Release: Linux 10/10 and Windows 22/22. Windows tests portable logic, not
+  native access to Linux D-Bus.
+- Packages were installed, and an external CMake consumer was rebuilt and run
+  on Linux and Windows with the new ServiceInfo. Old headers and objects were
+  not mixed with the new ones.
 
-Este cierre es **inventario/estado systemd**, no todos los servicios de todas
-las distros. Control start/stop/restart, autorización, init managers alternativos
-y sesiones/servicios del manager systemd del usuario quedan fuera de esta unidad.
-Tampoco convierte la tarea conjunta servicios/startup en completa.
+This closes **systemd inventory and state**, not all services across all
+distributions. Start/stop/restart control, authorization, alternative init
+managers, and sessions/services of the user's systemd manager are outside
+this unit. It does not complete the combined services/startup task.
 
-Referencias primarias: [API D-Bus systemd](https://wiki.freedesktop.org/www/Software/systemd/dbus/),
-[declaraciones sd-bus](https://github.com/systemd/systemd/blob/main/src/systemd/sd-bus.h),
-[ListUnitFiles en systemd](https://cgit.freedesktop.org/systemd/systemd/tree/src/systemctl/systemctl.c).
+Primary references: [systemd D-Bus API](https://wiki.freedesktop.org/www/Software/systemd/dbus/),
+[sd-bus declarations](https://github.com/systemd/systemd/blob/main/src/systemd/sd-bus.h),
+[ListUnitFiles in systemd](https://cgit.freedesktop.org/systemd/systemd/tree/src/systemctl/systemctl.c).

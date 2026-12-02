@@ -1,67 +1,77 @@
-# Vulkan Linux: versión por GPU
+# Vulkan on Linux: per-GPU version
 
-Corregida la asignación de `vkEnumerateInstanceVersion` a cada `GpuInfo`:
-describe el loader, no una tarjeta. `vulkan_version` ahora contiene la propiedad
-física `apiVersion` solo tras probar correspondencia PCI única en ambos
-inventarios. No hay fallback por nombre, vendor, orden ni versión del loader.
+The earlier assignment of `vkEnumerateInstanceVersion` to every
+`GpuInfo` was corrected: it describes the loader, not a graphics card.
+`vulkan_version` now contains the physical device's `apiVersion` only
+after a unique PCI match is verified in both inventories. There is no
+fallback based on name, vendor, order, or loader version.
 
-## Consulta
+## Query
 
-El proveedor se ejecuta después de combinar DRM y NVML. Usa ubicación física
-available: BDF completo con dominio de 4 u 8 dígitos hex, normalizado mediante
-el parser PCI de NVML. Ubicaciones estimadas, inválidas o duplicadas no reciben
-una versión. El dominio importa: dos tarjetas con mismo bus/device/function en
-dominios distintos se mantienen separadas.
+The provider runs after DRM and NVML are combined. It uses an available
+physical location: a full BDF with a four- or eight-digit hexadecimal
+domain, normalized with the NVML PCI parser. Estimated, invalid, or
+duplicate locations do not get a version. The domain matters: cards
+with identical bus/device/function in different domains remain distinct.
 
-Se abre libvulkan.so.1 con dlopen local y se resuelven todos los entrypoints antes
-de crear una instancia 1.1. No comandos externos, descargas, instalaciones,
-superficie, dispositivo lógico, colas ni workload. El driver puede inicializarse;
-no es coste cero. Sin capas/extensiones explícitas; las implícitas las controla
-el loader. Se comprueba VK_EXT_pci_bus_info por cada dispositivo antes de pedir
-VkPhysicalDevicePCIBusInfoPropertiesEXT. Se validan bus <=255, device <=31,
-function <=7 y dominio de 32 bits.
+The provider opens libvulkan.so.1 with local dlopen and resolves all entry
+points before creating a 1.1 instance. There are no external commands,
+downloads, installations, surfaces, logical devices, queues, or workloads.
+The driver can initialize, so the query is not free. No layers or
+extensions are explicitly enabled; the loader controls implicit ones.
+VK_EXT_pci_bus_info is checked per device before querying
+VkPhysicalDevicePCIBusInfoPropertiesEXT. Bus must be at most 255, device
+at most 31, function at most 7, and the domain must fit in 32 bits.
 
-Límites: 256 dispositivos, 4096 extensiones por dispositivo y tres intentos por
-VK_INCOMPLETE. Errores, buffers/counts incorrectos, handles nulos/duplicados y
-extensiones sin NUL descartan la muestra Vulkan. Solo se publican resultados
-tras validar la lista; no desaparecen las otras métricas. Dirección PCI repetida
-entre ICDs/dispositivos es ambigua incluso si sus versiones coinciden. CPU se
-omite. Versiones variante 0, major 1 se presentan major.minor.patch, sin limitar
-el dato físico a la versión solicitada por la instancia.
+Limits are 256 devices, 4,096 extensions per device, and three attempts on
+VK_INCOMPLETE. Errors, incorrect buffers or counts, null or duplicate
+handles, and extensions without NUL invalidate the Vulkan sample.
+Results are published only after the list is validated; other metrics
+are not removed. A PCI address repeated across ICDs or devices is
+ambiguous even if versions agree. CPU devices are skipped. Variant 0,
+major 1 versions are displayed as major.minor.patch, without capping
+the physical version at the version requested by the instance.
 
-Sin extensión/loader/API, identidad o versión válida: valor ausente con motivo,
-no cero ni prueba de ausencia de soporte hardware. Los errores Vulkan no permiten
-inferir siempre permisos. Instancia/biblioteca RAII, sin caché permanente ni
-worker. No transacción atómica frente a hotplug ni deadline para driver bloqueado.
+Missing extensions, loader, API, identity, or a valid version leave the
+value absent with a reason, not zero or proof of no hardware support.
+Vulkan errors do not always establish permission denial. The instance
+and library use RAII, with no permanent cache or worker. There is no
+atomic transaction against hotplug or deadline for a blocked driver.
 
-## Headers opcionales
+## Optional headers
 
-CMake busca PCINSIGHT_VULKAN_INCLUDE_DIR y comprueba estructuras/macros. Sin
-headers compatibles compila el resto y deja una nota `not built` en el campo.
-También admite PCINSIGHT_HAS_LINUX_VULKAN_HEADERS=OFF. No enlace a libvulkan ni
-headers Vulkan en la API pública; consumidor instalado sin esas dependencias.
-Aquí se reutilizaron headers ya presentes del SDK local, copiados a work; no se
-descargó ni instaló software. Sin headers, el dato global antiguo NO reaparece.
+CMake looks for PCINSIGHT_VULKAN_INCLUDE_DIR and checks structs and
+macros. Without compatible headers it builds the rest and leaves a
+`not built` note on the field. PCINSIGHT_HAS_LINUX_VULKAN_HEADERS=OFF is
+also supported. The library does not link to libvulkan or expose Vulkan
+headers in its public API; installed consumers do not need those
+dependencies. Headers already present in the local SDK were copied to
+work for this build. No software was downloaded or installed. The old
+global value does not reappear when headers are absent.
 
-Cambio semántico intencional: un campo antes rellenado globalmente puede quedar
-ahora sin valor si no se prueba identidad. Actualización OpenCL Linux:
-LINUX_GPU_OPENCL.md también retira primera plataforma y vincula versión por PCI;
-ambas implementaciones probadas, con validación física Linux pendiente.
+This is an intentional semantic change: a previously global field can
+now be absent if identity is not verified. The [Linux OpenCL update](LINUX_GPU_OPENCL.md)
+also removes the first-platform fallback and binds versions by PCI.
+Both implementations were tested; physical Linux validation remains open.
 
-## Verificación
+## Verification
 
-Linux Release 37/37 y Windows 51/51; paquetes instalados y consumidores externos
-ejecutados. Pruebas inyectadas: dos dominios PCI con versiones 1.3.123/1.4.123
-frente a loader1.4.500, BDF4/8 hex, identidad ausente/estimada/inválida, duplicados
-de ambos inventarios, extensión ausente/truncada, errores/límites, INCOMPLETE
-persistente/recuperado, CPU, versión inválida y limpieza. Fixture libvulkan.so.1
-prueba dlopen/dlsym y correspondencia real del proveedor con dos dispositivos
-sintéticos. Build separado sin headers opcionales y su prueba pasan.
+Linux Release passed 37/37 and Windows Release passed 51/51; packages
+were installed and external consumers ran. Injected tests cover two
+PCI domains with versions 1.3.123 and 1.4.123 versus loader 1.4.500;
+four- and eight-digit BDF domains; missing, estimated, and invalid
+identity; duplicates in both inventories; missing or truncated
+extensions; errors and bounds; persistent and recovered INCOMPLETE;
+CPU devices; invalid versions; and clearing stale values. A
+libvulkan.so.1 fixture tests dlopen/dlsym and actual provider matching
+against two synthetic devices. The separate build without optional
+headers and its test also passed.
 
-Loader nativo ejecutado en WSL: /sys/class/drm no expone tarjetas y no se obtuvo
-correspondencia PCI. **Validación física Linux con GPU DRM pendiente**. Ni la
-fixture ni AMD probado en Windows sustituyen esa validación. Otros buses o
-drivers sin VK_EXT_pci_bus_info permanecen no disponibles.
+The native loader ran in WSL, where /sys/class/drm did not expose
+cards and no PCI match was obtained. **Physical Linux validation
+with a DRM GPU remains pending.** Neither the fixture nor AMD testing
+on Windows substitutes for it. Other buses and drivers without
+VK_EXT_pci_bus_info remain unavailable.
 
-Fuentes: [extensión por dispositivo](https://docs.vulkan.org/refpages/latest/refpages/source/VK_EXT_pci_bus_info.html),
-[propiedades PCI](https://docs.vulkan.org/refpages/latest/refpages/source/VkPhysicalDevicePCIBusInfoPropertiesEXT.html).
+Sources: [per-device extension](https://docs.vulkan.org/refpages/latest/refpages/source/VK_EXT_pci_bus_info.html)
+and [PCI properties](https://docs.vulkan.org/refpages/latest/refpages/source/VkPhysicalDevicePCIBusInfoPropertiesEXT.html).

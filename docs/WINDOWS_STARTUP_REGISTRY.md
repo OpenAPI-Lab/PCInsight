@@ -1,84 +1,94 @@
-# Inicio Windows: inventario de registros Run
+# Windows startup: Run registry inventory
 
-Monitor llena startup_entries cuando include_startup_entries=true. Es opt-in,
-sin ejecutar comandos, procesos auxiliares, cambios en el registro ni elevación.
-Solo usa Advapi32 ya enlazada y APIs del sistema. No instala dependencias.
+Monitor populates startup_entries when include_startup_entries=true. This
+is opt-in and runs no commands or helper processes, changes no registry
+values, and does not elevate privileges. It uses only Advapi32, already
+linked, and system APIs. It installs no dependencies.
 
-## Cobertura de esta unidad
+## Coverage
 
-Se enumera Software\Microsoft\Windows\CurrentVersion\Run en HKCU del caller y
-HKLM. En Windows AMD64 se consulta HKCU compartido una vez y las vistas HKLM
-64/32 con flags WOW64 explícitos, sin concatenar Wow6432Node. En Windows x86
-nativo se consulta una sola vista de cada hive. ARM64/otras arquitecturas fallan
-con not_supported al solicitar este proveedor: no se afirma cobertura de sus
-vistas dependientes de arquitectura sin implementarlas/verificarlas.
+The provider enumerates Software\Microsoft\Windows\CurrentVersion\Run in
+the caller's HKCU and in HKLM. On AMD64 Windows it queries the shared HKCU
+view once and the 64- and 32-bit HKLM views with explicit WOW64 flags,
+without appending Wow6432Node. On native x86 Windows it queries a single
+view of each hive. On ARM64 and other architectures, requesting the
+provider fails with not_supported: the architecture-dependent views have
+not been implemented or verified there.
 
-Una fila por valor REG_SZ/REG_EXPAND_SZ no vacío y con nombre no vacío. name es
-el nombre del valor, command es el texto raw convertido de UTF-16 a UTF-8.
-No expande variables, resuelve ejecutables/atajos ni interpreta quoting o shell.
-Se conservan incluso textos que no podrían lanzarse; inventario no prueba validez
-del comando. source distingue hive/vista/tipo y advierte registration only.
-El id es winrun:HIVE:VIEW:HEX con el nombre UTF-8 completo codificado en hex,
-evitando colisiones por separadores dentro del nombre. Mismo nombre en vistas
-distintas se conserva como registros distintos, no se deduplica por nombre/app.
+There is one row per nonempty REG_SZ or REG_EXPAND_SZ value with a nonempty
+name. name is the registry value name; command is the raw text converted
+from UTF-16 to UTF-8. The provider does not expand variables, resolve
+executables or shortcuts, or interpret quoting or shell syntax. It retains
+even text that cannot be launched: inventory does not validate commands.
+source distinguishes hive, view, and type and marks the data as registration
+only. The ID is winrun:HIVE:VIEW:HEX, with the complete UTF-8 value name
+encoded in hex to avoid collisions with separators in the name. Identical
+names in different views remain separate registrations; entries are not
+deduplicated by name or app.
 
-status=unknown: estar en Run no certifica aprobación, habilitación efectiva,
-elegibilidad, ejecución ni éxito. No se interpreta StartupApproved mediante
-bytes privados ni se anuncia enabled/disabled basándose solo en presencia.
-publisher queda vacío (nombre de valor no prueba editor); impact=not_measured y
-las métricas observadas quedan ausentes. Los campos XDG siguen ausentes.
-WINDOWS_STARTUP_PUBLISHER.md añade opt-in separado de CompanyName estimado para
-EXE candidato explícito; no firma/autoría verificada ni inferencia desde el nombre.
+status=unknown: presence in Run does not establish approval, effective
+enablement, eligibility, execution, or success. The provider does not
+interpret private StartupApproved bytes or infer enabled/disabled from
+presence alone. publisher is empty (the value name does not establish
+the publisher), impact=not_measured, and observed metrics and XDG fields
+are absent. The [publisher guide](WINDOWS_STARTUP_PUBLISHER.md) adds a separate opt-in estimated
+CompanyName lookup for an explicit candidate EXE. It does not verify the
+signature or authorship or infer a publisher from the name.
 
-WINDOWS_STARTUP_FOLDERS.md añade inventario de archivos en carpetas Startup
-al Monitor combinado, sin resolver destinos de accesos directos. El lector Run
-aislado no incluye esas carpetas. Siguen pendientes RunOnce, resolución de accesos directos, tareas programadas,
-políticas, paquetes StartupTask ni otras hives de usuarios. No es inventario
-completo de autoruns ni de todos los usuarios. Enable/disable/reset/properties,
-aprobación, publisher verificado y medición de impacto Windows quedan pendientes. El id de
-lectura no concede permiso de modificación; las acciones Windows siguen sin
-proveedor para este tipo de entrada.
+The [Startup folders guide](WINDOWS_STARTUP_FOLDERS.md) describes the
+file inventory added to the combined Monitor, without resolving shortcut
+targets. The standalone Run reader does not include those folders.
+RunOnce, shortcut resolution, scheduled tasks, policies, packaged
+StartupTask entries, and other users' hives remain out of scope. This is
+not a complete autorun or all-user inventory. Effective approval,
+enable/disable/reset/properties, verified publisher, and Windows impact
+measurement remain pending. A read ID grants no permission to modify an
+entry; at this stage Windows actions had no provider for this entry type.
 
-## Errores y límites
+## Errors and limits
 
-Clave inexistente se omite. Otros fallos de apertura/enumeración (incluido acceso
-denegado o ERROR_MORE_DATA) propagan std::system_error Win32, sin devolver lista
-parcial como completa. Monitor propaga el fallo. No hay elevación/reintentos
-ocultos. Tipos no textuales, nombre por defecto vacío y comando vacío se omiten;
-lista vacía solo significa que estas claves no reportaron registros incluidos.
+A missing key is skipped. Other open or enumeration failures, including
+access denied and ERROR_MORE_DATA, propagate as a Win32 std::system_error
+through Monitor instead of returning a partial list as complete. There
+is no elevation or hidden retry. Non-text types, empty default names, and
+empty commands are skipped. An empty list only means that the queried keys
+reported no included registrations.
 
-Se aceptan textos no terminados usando la longitud en bytes explícita. Longitud
-impar, NUL incrustado, UTF-16 inválido, duplicado exacto de nombre durante el
-recorrido, buffers/longitudes inválidos y API incompleta fallan cerrados.
-Límites:10000 valores por clave (también ignorados),16383 unidades UTF-16 por
-nombre,65536 bytes por dato,16MiB acumulados raw y16MiB de salida. El límite
-raw incluye valores ignorados, evitando crecimiento ilimitado del set de nombres.
-Los comandos largos son texto observado, no una promesa de soporte al ejecutarlos.
+Unterminated text is accepted using its explicit byte length. Odd lengths,
+embedded NUL, invalid UTF-16, an exact duplicate name during enumeration,
+invalid buffers or lengths, and incomplete APIs fail closed. Limits:
+10,000 values per key including ignored entries, 16,383 UTF-16 code units
+per name, 65,536 bytes per value, 16 MiB of cumulative raw input, and
+16 MiB of output. The raw budget includes ignored values, bounding the
+name set. Long commands are observed text, not a promise that they can
+be executed.
 
-Todos los handles se cierran incluso en excepciones. La lectura no es atómica:
-modificaciones concurrentes pueden omitir/cambiar registros; el chequeo de
-duplicados no detecta todas las carreras ni prueba consistencia de todo el hive.
-Los límites no imponen timeout a una API del registro bloqueada. Cadenas devueltas
-pueden contener rutas/argumentos sensibles; el consumidor decide su exposición.
+All handles close even on exceptions. Reads are not atomic: concurrent
+changes can omit or alter registrations, and duplicate checks cannot
+detect every race or establish consistency across an entire hive. The
+limits do not impose a timeout on a blocked registry API. Returned
+strings may contain sensitive paths or arguments; consumers decide what
+to expose.
 
-## Verificación
+## Verification
 
-Fixtures de usuario/sistema, AMD64 dos vistas/x86 una, Unicode/nombres con
-separadores, REG_EXPAND_SZ sin expansión, tipos ignorados, datos no terminados,
-duplicados, truncamientos/unidades UTF-16 inválidas, API incompleta, permisos,
-límites por registro/inventario/payload, clave ausente y limpieza en fallo tardío.
-La primera pasada detectó nombres duplicados accidentales en la fixture válida;
-se corrigieron los datos de prueba conservando el rechazo de duplicados real.
-Prueba nativa de solo lectura y Monitor opt-in/opt-out; no se crea, borra, cambia
-ni ejecuta ninguna entrada real. La prueba no exige que existan registros.
-MSVC, Windows x86 nativo y otros equipos siguen sin validación nativa; la selección
-de vistas x86 se prueba con API inyectada, no se certifica con un build AMD64.
+Fixtures cover user and machine hives, two AMD64 views and one x86 view,
+Unicode and names with separators, unexpanded REG_EXPAND_SZ, ignored types,
+unterminated data, duplicates, truncated or invalid UTF-16, incomplete APIs,
+permissions, registration/inventory/payload limits, missing keys, and
+cleanup on late failure. The first run found accidental duplicate names
+in the valid fixture; test data was corrected without weakening duplicate
+rejection. Native read-only and Monitor opt-in/opt-out tests do not create,
+delete, change, or run any real entry and do not require registrations to
+exist. MSVC, native x86 Windows, and other machines still lack native
+validation in this revision. The x86 view selection is tested by injection,
+not certified by an AMD64 build.
 
-Resultado Release: Windows65/65 y Linux50/50; paquetes instalados y consumidores
-externos reconstruidos/ejecutados en ambos. El consumidor Windows también recorre
-Monitor con include_startup_entries. Linux verifica regresiones, no el registro
-Windows; no se afirma cobertura nativa Windows mediante un build Linux.
+Release: Windows 65/65 and Linux 50/50. Installed packages and external
+consumers were rebuilt and run on both. The Windows consumer also exercises
+Monitor with include_startup_entries. Linux checks regressions, not the
+Windows registry; a Linux build does not establish native Windows coverage.
 
-Fuentes oficiales: [Run/RunOnce](https://learn.microsoft.com/en-us/windows/win32/setupapi/run-and-runonce-registry-keys),
+Official sources: [Run and RunOnce](https://learn.microsoft.com/en-us/windows/win32/setupapi/run-and-runonce-registry-keys),
 [RegEnumValueW](https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regenumvaluew),
-[claves compartidas y redirigidas WOW64](https://learn.microsoft.com/en-us/windows/win32/winprog64/shared-registry-keys).
+[shared and redirected WOW64 keys](https://learn.microsoft.com/en-us/windows/win32/winprog64/shared-registry-keys).

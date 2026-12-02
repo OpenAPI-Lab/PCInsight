@@ -1,205 +1,221 @@
-# Control explicito de archivos Startup Windows
+# Explicit Windows Startup file control
 
-Revision44, 2026-10-19. Proveedor con retirada/restauracion **nativa positiva**
-en archivos privados, fuera del Startup real. Independiente del proveedor Run/KTM,
-que sigue rechazado con6801 en este host. M05 permanece abierta por aprobacion
-efectiva, HKLM/common, integracion de respaldos y otras acciones pendientes.
-El listado explicito de respaldos se completa en revision44; no depende de IDs
-retenidos por el host ni se inserta silenciosamente en el inventario legacy.
-Revision45 agrega [informe Monitor/Sampler opt-in](WINDOWS_STARTUP_FILE_MONITOR.md),
-independiente del inventario y de las acciones. Se requiere recompilar consumidores
-por campos nuevos en SystemSnapshot/SampleOptions0.x; ver el contrato enlazado.
-Revision46 integra la [accion explicita en SystemActions/AuditedActions](WINDOWS_STARTUP_FILE_AUDIT.md).
-La funcion libre no genera eventos por si sola. Nuevo virtual0.x: recompilar
-biblioteca, consumidores y backends personalizados; no usar vtables anteriores.
-Revision47 agrega [alcance common explicito](WINDOWS_COMMON_STARTUP_FILE_CONTROL.md):
-lectura/accion por prefijo user/common y listado comun separado, con permisos
-existentes y aviso TODOS LOS USUARIOS. No es HKLM ni aprobacion de Windows.
+Revision 44, 2026-10-19. The provider successfully removed and restored
+private files **using native operations**, outside real Startup. This is
+independent of the Run/KTM provider, which still returns 6801 on this host.
+At this revision M05 remained open for effective approval, HKLM/common
+scope, backup integration, and other actions. Revision 44 completes the
+explicit backup listing; it does not rely on IDs retained by the host or
+silently add backups to legacy inventory.
+Revision 45 adds a separate [opt-in Monitor/Sampler report](WINDOWS_STARTUP_FILE_MONITOR.md),
+independent of inventory and actions. The new 0.x SystemSnapshot and
+SampleOptions fields require rebuilding consumers; see the linked contract.
+Revision 46 adds the [explicit SystemActions/AuditedActions action](WINDOWS_STARTUP_FILE_AUDIT.md).
+The free function does not emit events on its own. A new 0.x virtual method
+requires rebuilding the library, consumers, and custom backends without
+using older vtables.
+Revision 47 adds [explicit common scope](WINDOWS_COMMON_STARTUP_FILE_CONTROL.md):
+reads and actions by user/common prefix and a separate common listing,
+using existing permissions and an ALL USERS warning. This is not HKLM
+or Windows approval.
 
-## Uso y significado
+## Usage and meaning
 
-API adicional en `pcinsight/windows_startup_file_control.hpp`:
+Additional API in `pcinsight/windows_startup_file_control.hpp`:
 
 ```cpp
 auto observed = pcinsight::read_windows_startup_file_registration(entry.id);
-// Mostrar estado, limites y pedir consentimiento explicito al usuario.
-// Si esta registered, retirar ese archivo de las entradas directas:
+// Show the state and limitations, and obtain explicit user consent.
+// If registered, remove that file from the direct Startup entries:
 // auto result = pcinsight::set_windows_startup_file_registered(*observed.value, false);
-// Reconsultar por el MISMO ID conservado antes de ofrecer restauracion (true).
+// Query the SAME retained ID again before offering restoration (true).
 ```
 
-IDs `winfolder:user:`/`winfolder:common:` del inventario, en la carpeta conocida
-correspondiente. Acepta rutas de unidad local normales/extendidas; rechaza UNC, unidades
-de red mapeadas, otras cuentas, nombres no directos, streams, metadatos
-desktop.ini y el nombre reservado del almacen. No permite crear un comando nuevo.
-No modifica el registro, StartupApproved, asociaciones, permisos, procesos ni
-el destino de un acceso directo. No ejecuta ni resuelve archivos. No se conecta
-automaticamente al boton generico enable/disable; la auditoria es opt-in via
-AuditedActions desde revision46. Monitor/Sampler
-solo consultan respaldos si el host activa la opcion explicita de revision45.
-El GUI debe rotular «Retirar/restaurar archivo Startup mediante PCInsight».
-No presentarlo como aprobacion efectiva de Windows ni como bloqueo de ejecucion.
+Accepts inventory IDs `winfolder:user:` and `winfolder:common:` in their
+respective known folders. Ordinary and extended local-drive paths are
+accepted. UNC, mapped network drives, other accounts, non-direct names,
+streams, desktop.ini metadata, and the reserved store name are rejected.
+The API cannot create a new command. It does not change the registry,
+StartupApproved, associations, permissions, processes, or shortcut targets.
+It neither runs nor resolves files. It is not automatically wired to generic
+enable/disable; since revision 46, auditing is opt-in through AuditedActions.
+Monitor/Sampler read backups only if the host enables the explicit
+revision 45 option. The GUI should say “Remove or restore a Startup file
+through PCInsight,” not present this as effective Windows approval or an
+execution block.
 
-Estados: absent, registered (solo archivo directo), retained_by_pcinsight (solo
-archivo en respaldo), conflict (ambos). Conflicto/ausencia no contienen identidad
-de archivo seleccionada. La presencia en el respaldo NO autentica quien lo creo.
-El estado se lee sin crear directorios, con Support::estimated: no es snapshot
-atomico ni prueba de elegibilidad, confianza o lanzamiento. Ausencia en esta
-fuente no significa que el programa no pueda iniciarse por otro mecanismo.
+States: absent, registered (direct file only), retained_by_pcinsight
+(backup file only), and conflict (both). Conflict and absence have no
+selected file identity. Presence in backup does NOT authenticate who
+created it. Reads do not create directories and report Support::estimated.
+The result is not an atomic snapshot or evidence of eligibility, trust, or
+launch. Absence here does not prevent the program from starting another way.
 
-false mueve el archivo a `Startup/PCInsight.Disabled.v1/<mismo nombre>`; true lo
-restaura al nivel directo de Startup. Se conserva el archivo, no se copia su
-contenido ni se eliminan objetos. La subcarpeta queda incluso vacia. Se crea
-solo si hace falta despues de validar la observacion; si el rename falla puede
-quedar vacia. No existe limpieza automatica ni rollback destructivo. Los archivos
-retirados no aparecen en el inventario directo habitual. El host puede conservar
-el ID para reconsulta/restauracion o descubrirlos con el nuevo listado siguiente.
-No hay persistencia automatica de IDs en el GUI. No borrar/mover manualmente esa subcarpeta si se
-quiere conservar la recuperacion mediante esta API.
+false moves the file to `Startup/PCInsight.Disabled.v1/<same name>`; true
+restores it directly under Startup. The file is preserved; contents are
+not copied and objects are not deleted. The subfolder stays even when
+empty. It is created only if needed after validating the observation and
+can remain empty if rename fails. There is no automatic cleanup or
+destructive rollback. Removed files disappear from ordinary direct
+inventory. The host can retain the ID for requery/restoration or discover
+it through the listing below. The GUI does not automatically persist IDs.
+Do not manually delete or move that subfolder if recovery through this
+API is needed.
 
-## Descubrimiento despues de reiniciar el consumidor
+## Discovery after restarting the consumer
 
 ```cpp
 auto backups = pcinsight::list_windows_startup_file_backups();
 if (backups.value) {
     for (const auto& item : *backups.value) {
         const auto& row = item.registration;
-        // Mostrar item.name (UTF-8 exacto), entry_id y estado; no restaurar automaticamente.
-        // retained_by_pcinsight permite ofrecer restauracion tras consentimiento.
-        // conflict exige resolver el conflicto fuera de una sobrescritura implicita.
+        // Show item.name (exact UTF-8), entry_id, and state; do not restore automatically.
+        // retained_by_pcinsight allows offering restoration after consent.
+        // Resolve a conflict without implicitly overwriting anything.
         // auto result = pcinsight::set_windows_startup_file_registered(row, true);
     }
 }
 ```
 
-Solo enumera archivos regulares directos en PCInsight.Disabled.v1, no entradas
-activas sin respaldo ni otros mecanismos de inicio. Emite el ID original de la
-entrada directa (no la ruta de respaldo) y estados retained_by_pcinsight/conflict.
-Un archivo de0bytes tiene tamano conocido0. Conflictos no seleccionan identidad
-de archivo ni autorizan restauracion. La lista no autentica autores del respaldo.
-El host puede reconsultar un ID antes de ofrecer una accion; esta ultima vuelve
-a comprobar la identidad, por lo que una fila vieja no autoriza un archivo nuevo.
+The listing enumerates only direct regular files in PCInsight.Disabled.v1,
+not active entries without backups or other startup mechanisms. It emits
+the original direct entry ID, not the backup path, with
+retained_by_pcinsight or conflict. A zero-byte file has known size zero.
+Conflict rows select no file identity and do not authorize restoration.
+The listing does not authenticate backup authors. The host can requery an
+ID before offering an action. The action checks identity again, so an old
+row does not authorize a new file.
 
-GetFileInformationByHandleEx enumera por handle del respaldo fijado, con
-FileIdBothDirectoryRestartInfo/FileIdBothDirectoryInfo. No utiliza FindFirstFile
-por una ruta que pudiera apuntar a otra carpeta. Dos enumeraciones deben coincidir
-en nombres e identidades/tamanos; se abren archivos relativos al mismo handle para
-comparar la identidad enumerada y detectar conflictos con archivos directos, y se
-reobserva su presencia. Se revalida la raiz Known Folder al terminar. Cambios
-detectados dejan Metric sin valor, no una lista truncada o vacia inventada.
-Dos observaciones iguales no prueban snapshot atomico, ausencia de ABA ni que el
-estado no cambie despues del retorno; siempre Support::estimated.
+GetFileInformationByHandleEx enumerates the pinned backup handle with
+FileIdBothDirectoryRestartInfo/FileIdBothDirectoryInfo. It does not use
+FindFirstFile on a path that could point to another folder. Two passes
+must match in names, identities, and sizes. Files are opened relative to
+the same handle to check enumerated identity, detect direct-file conflicts,
+and check presence again. The Known Folder root is revalidated at the end.
+Detected changes leave the Metric without a value, not a truncated or
+fabricated empty list. Two matching observations do not prove an atomic
+snapshot, rule out ABA changes, or guarantee stability after return.
+Support is always Support::estimated.
 
-Sin respaldo existente: lista vacia conocida tras comprobacion, sin crearlo.
-Raiz inexistente/denegada, tipo de respaldo incompatible o fallo de enumeracion:
-sin valor, con nota y permission_required si corresponde. Se ignoran '.', '..',
-desktop.ini, directorios, devices y entradas reparse; no se recorre ni sigue su
-contenido. Lista vacia significa ausencia de archivos regulares elegibles en este
-almacen, no ausencia de todas las aplicaciones de inicio o de objetos ignorados.
+If no backup exists, a known empty list is returned after checking,
+without creating it. A missing or denied root, incompatible backup
+type, or enumeration failure leaves no value, with a note and
+permission_required when applicable. '.', '..', desktop.ini, directories,
+devices, and reparse entries are skipped without traversing or following
+their contents. An empty list means no eligible regular files in this
+store, not that there are no startup apps or ignored objects.
 
-Acotacion: buffer64KiB,10000 registros por pasada incluidos ignorados,10001 llamadas
-maximas por pasada y16MiB de texto (IDs+nombres) de salida. Nombres hasta255 unidades UTF-16,
-conversion estricta; offsets y longitudes de records comprobados antes de leer,
-duplicados exactos rechazados. Los limites no son truncamiento: toda la consulta
-falla sin resultado parcial. El orden es determinista por nombre UTF-16 exacto,
-no localizacion ni identidad comercial. No instala dependencias, escribe archivos,
-inicia transacciones ni ejecuta programas.
+Limits: a 64 KiB buffer, 10,000 records per pass including skipped
+entries, at most 10,001 calls per pass, and 16 MiB of output text (IDs and
+names). Names are limited to 255 UTF-16 units and converted strictly.
+Record offsets and lengths are checked before reading, and exact duplicates
+are rejected. Exceeding a limit fails the entire query rather than
+truncating it. Order is deterministic by exact UTF-16 name, not locale
+or product identity. Listing installs no dependencies, writes no files,
+starts no transactions, and runs no programs.
 
-## Comprobacion y operacion
+## Validation and operation
 
-La observacion retiene volumen/indice/creacion de la carpeta y volumen/indice/
-creacion/ultima escritura/tamano del archivo. En la accion se abren de nuevo y
-se comparan, con estado coherente para la direccion solicitada. Timestamps/tamano
-de la carpeta no identifican el objeto: cambian al mover archivos. Son tokens
-de filesystem, no hashes, SID, autorizacion, firmas ni identidades eternas; no
-se acepta un indice de objeto cero como identidad comprobable. No se fuerza
-OBJ_CASE_INSENSITIVE al abrir entradas en directorios sensibles a mayusculas.
-Los tokens no
-protegen contra recreacion deliberada que reproduzca todos los campos. Usar en
-el mismo contexto de usuario/volumen, reconsultar tras cambios y no reutilizar
-observaciones antiguas ni transferirlas a otra cuenta.
+The observation retains the folder's volume, index, and creation time,
+and the file's volume, index, creation time, last-write time, and size.
+The action reopens and compares them and requires a state consistent
+with the requested direction. Folder size and modification timestamps
+are not object identifiers: moving files can change them. These are
+filesystem tokens, not hashes, SIDs, authorization, signatures, or
+permanent identities. A zero object index is not accepted as verifiable
+identity. OBJ_CASE_INSENSITIVE is not forced when opening entries in
+case-sensitive directories. These tokens do not protect against deliberate
+recreation with all the same fields. Stay in the same user and volume
+context, requery after changes, and do not reuse old observations or
+transfer them to another account.
 
-Se fija la carpeta conocida mediante handle; entradas y subcarpeta se abren con
-NtCreateFile relativo a ese handle. Los objetos finales reparse/device y tipos
-incompatibles se rechazan. No se sigue un junction de respaldo ni un enlace final
-de archivo. Componentes anteriores a la raiz conocida pueden estar redirigidos;
-no se afirma que toda la ruta este libre de junctions ni que sea un limite de
-seguridad frente a un atacante con permisos equivalentes. La accion exige la
-identidad observada de la raiz. Durante la operacion no se comparte borrado de
-directorios; el archivo seleccionado tampoco comparte escritura/borrado.
+The known folder is pinned by handle; entries and the subfolder are opened
+with NtCreateFile relative to that handle. Final reparse points, devices,
+and incompatible types are rejected. A backup junction or final file link
+is not followed. Components preceding the known root can be redirected.
+This does not establish that the entire path is junction-free or is a
+security boundary against someone with equivalent permissions. The action
+requires the observed root identity. During the operation, directory
+handles do not share delete access and the selected file does not share
+write or delete access.
 
-El commit es **un rename sin reemplazo del handle de archivo**, usando
-NtSetInformationFile/FileRenameInformation y RootDirectory fijado al directorio
-destino. No se vuelve a resolver una ruta absoluta al confirmar. Un destino
-existente se rechaza, no se sobrescribe aunque los datos coincidan. No hay copia
-entre volumenes, segundo intento oculto, transaccion KTM, borrado ni fallback a
-MoveFile por ruta. Se conservan bytes/atributos por ser el mismo archivo; no se
-promete flush durable ante perdida de energia, exclusion de todas las escrituras
-por mappings previos ni proteccion ante modificaciones posteriores al retorno.
+The commit is **one rename without replacement using the file handle**,
+through NtSetInformationFile/FileRenameInformation with RootDirectory
+pinned to the destination directory. No absolute path is resolved again
+at commit. An existing destination is rejected, even if its data matches.
+There is no cross-volume copy, hidden second attempt, KTM transaction,
+deletion, or path-based MoveFile fallback. Bytes and attributes are
+preserved because it is the same file. This does not promise a durable
+flush on power loss, exclusion of all writes through existing mappings,
+or protection against later changes.
 
-Usa funciones del ntdll existente cargadas por GetProcAddress, Win32 y Known
-Folders del sistema. No instala herramientas, lanza comandos, carga un driver,
-solicita UAC ni ignora ACL. Funciones ausentes o filesystem que no permita la
-operacion producen fallo; no se fuerza disponibilidad. Errores conservan codigo
-Win32 traducido de NTSTATUS; permisos se distinguen de no encontrado/conflicto.
-Tras cualquier error reconsultar, no asumir que una operacion de filesystem o
-el estado externo siguen inalterados. El host es responsable de consentimiento
-y auditoria: la funcion libre no registra por si sola una accion sensible.
+The provider uses functions resolved from existing ntdll with
+GetProcAddress, plus Win32 and system Known Folders. It does not install
+tools, launch commands, load a driver, request UAC, or bypass ACLs.
+Missing functions or an unsupported filesystem cause failure;
+availability is not forced. Errors retain the Win32 code translated from
+NTSTATUS, and permission issues are distinguished from not found and
+conflict. Requery after errors rather than assuming the filesystem operation
+or external state is unchanged. The host handles consent and auditing:
+the free function does not record sensitive actions on its own.
 
-## Verificacion
+## Verification
 
-`tests/windows_startup_file_control.cpp`: redireccion interna unicamente de la
-raiz Known Folder a una carpeta temporal unica; operaciones de archivos/rename
-son **reales**, no un modelo inyectado. No escribe en el inicio automatico real.
-Retirada/restauracion positiva, bytes e identidad preservados, consulta fresca
-de respaldo, conflictos sin sobrescribir, tokens de archivo/carpeta incorrectos,
-archivo/respaldo cambiado, sharing incompatible, readonly conservado, backup
-reemplazado por archivo, entrada convertida en directorio, ausencia, Unicode,
-IDs/rutas/tamanos invalidos y prefijo extendido. Pruebas de ACL arbitrarias,
-junction nativo, FAT/exFAT/ReFS, MSVC/ARM64/x86 y equipos distintos quedan sin
-validacion nativa en esta unidad. No se presume esa cobertura por el chequeo de
-atributos del codigo. Sin garantia de timeout duro de las llamadas nativas.
+`tests/windows_startup_file_control.cpp` redirects only the Known Folder
+root to a unique temporary folder; file and rename operations are
+**native**, not an injected model. It does not write to actual Startup.
+Tests cover successful removal/restoration, preserved bytes and identity,
+fresh backup reads, conflicts without overwrite, mismatched file/folder
+tokens, changed file or backup, incompatible sharing, preserved readonly,
+a backup folder replaced with a file, an entry becoming a directory,
+absence, Unicode, invalid IDs/paths/sizes, and extended prefixes. Arbitrary
+ACLs, native junctions, FAT/exFAT/ReFS, MSVC/ARM64/x86, and other machines
+lacked native validation in this component. Attribute checks alone do not
+establish coverage. No hard timeout is guaranteed for native calls.
 
-La primera expectativa de test «readonly impide rename» era incorrecta en este
-host. Se comprobo que la operacion conserva readonly al retirar/restaurar;
-no se cambio la biblioteca para fingir un error de permisos. Las dos carpetas
-de esas pruebas abortadas se inspeccionaron y limpiaron por sus nombres exactos,
-sin borrado recursivo; las ejecuciones finales limpian su propia fixture.
-Avisos iniciales de casts de GetProcAddress/indentacion corregidos; log inicial
-conservado. Logs finales `work/startup-file-control-*-windows.log`, regresiones
-Linux y consumidores en `work/startup-file-control-*-linux.log`.
+The first test incorrectly expected readonly to prevent rename on this
+host. Removal/restoration preserved readonly; the library was not changed
+to fabricate a permission error. The two folders from those aborted
+tests were inspected and cleaned by exact name without recursive deletion.
+Final runs clean their own fixture. Initial GetProcAddress cast and
+indentation warnings were fixed, and the original log was retained.
+Final logs: `work/startup-file-control-*-windows.log`; Linux regressions
+and consumers: `work/startup-file-control-*-linux.log`.
 
-Resultado final Release: Windows123/123 y Linux108/108,20repeticiones de la
-prueba nueva Windows, ambos consumidores instalados recompilados/relinkados y
-ejecutados exit0. Builds finales sin warnings. Linux verifica el stub no soportado
-y regresiones propias, no el proveedor NT. Nueva API adicional, sin modificar
-layouts existentes/ABI virtual/serializacion de historial. No equivale a CI remota.
+Final Release: Windows 123/123 and Linux 108/108, 20 repetitions of the
+new Windows test, and both installed consumers rebuilt, relinked, and
+run with exit code 0. Final builds had no warnings. Linux tests the
+unsupported stub and its own regressions, not the NT provider. The
+additional API changes no existing layouts, virtual ABI, or history
+serialization. This is not remote CI.
 
-Revision44: pruebas del listado agregadas a windows-startup-file-control. Positivos
-nativos de descubrimiento sin IDs guardados, restauracion desde fila descubierta,
-conflictos, varios archivos/Unicode, tamano0, orden y exclusiones de metadata/
-subcarpeta. Consulta sin respaldo no lo crea. API de enumeracion inyectada solo
-para fallos: permisos inicial/tardio, longitud impar, offset fuera de buffer,
-UTF-16 invalido, exito sin record valido, limite10000, API nula; todos sin lista
-parcial. Se modifica un respaldo privado entre pasadas para verificar rechazo,
-y se simula cambio de contexto Known Folder. No se generaliza esa inyeccion a
-validacion fisica de otros filesystems. Logs work/startup-backup-listing-*.log.
+Revision 44 adds listing cases to windows-startup-file-control. Native
+successes include discovery without retained IDs, restoration from a
+discovered row, conflicts, multiple files and Unicode, zero size, order,
+and metadata/subfolder exclusions. A query without a backup does not
+create it. The enumeration API is injected only for failures: initial
+and late permission denial, odd length, out-of-buffer offsets, invalid
+UTF-16, success without a valid record, the 10,000 limit, and a missing
+API. None yields a partial list. A private backup is changed between
+passes to verify rejection, and a Known Folder context change is simulated.
+Those injections do not validate other physical filesystems. Logs:
+work/startup-backup-listing-*.log.
 
-Fuentes del contrato nativo:
-[NtCreateFile y RootDirectory](https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntcreatefile),
+Native contract sources:
+[NtCreateFile and RootDirectory](https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntcreatefile),
 [FILE_RENAME_INFORMATION](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/ns-ntifs-_file_rename_information).
 
-Listado: [GetFileInformationByHandleEx](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-getfileinformationbyhandleex),
+Listing: [GetFileInformationByHandleEx](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-getfileinformationbyhandleex),
 [FILE_ID_BOTH_DIR_INFO](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_id_both_dir_info).
 
-## Actualizacion de compatibilidad MSVC (revision51)
+## MSVC compatibility update (revision 51)
 
-MSVC19.51/SDK26100 x64 ahora compila y verifica el mismo proveedor con una
-declaracion ABI interna documentada de NtSetInformationFile/RenameInformation,
-sin requerir WDK ni cambiar a operaciones por ruta. Retiro/restauracion en
-fixture privada positivos,20repeticiones de control (80totales junto con otros
-tests focalizados) y suite127/127; no Startup
-real modificado. Ver [evidencia y limites](MSVC_VALIDATION.md). La mencion
-historica MSVC pendiente mas arriba no representa esta validacion posterior;
-ARM64/x86, otros filesystems y hardware conservan sus limites.
-
+MSVC 19.51/SDK 26100 x64 now builds and verifies the same provider using
+a documented internal ABI declaration for NtSetInformationFile/
+RenameInformation, without requiring the WDK or switching to path-based
+operations. Native removal and restoration succeeded in a private fixture,
+with 20 control repetitions (80 total including other focused tests) and
+a 127/127 suite. Real Startup was not changed. See the [evidence and
+limits](MSVC_VALIDATION.md). The historical MSVC gap above does not
+reflect this later validation. ARM64/x86, other filesystems, and other
+hardware retain their limits.

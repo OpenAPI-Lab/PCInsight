@@ -1,76 +1,91 @@
-# Impacto observado en el inventario para GUI
+# Observed impact in the GUI inventory
 
-Unidad terminada: apply_startup_impact_observations, API en startup_overlay.hpp.
-Integra observaciones aceptadas explícitamente con SystemSnapshot.startup_entries,
-por ID EXACTO, sin native I/O, threads, auto registro ni side effects del SO.
-Funciona sobre datos portables; no implica un lector nativo Windows nuevo.
+Completed work: apply_startup_impact_observations in startup_overlay.hpp.
+It integrates explicitly accepted observations into
+SystemSnapshot.startup_entries by **exact ID**, without native I/O,
+threads, automatic registration, or OS side effects. It operates on
+portable data and does not imply a new native Windows reader.
 
 ```cpp
-auto view = monitor.sample(options); // startup_entries activado, snapshot fresco
+auto view = monitor.sample(options); // startup_entries enabled; fresh snapshot.
 auto rows = observer.observations();
 auto result = pcinsight::apply_startup_impact_observations(view, rows, accepted_run_context);
-// GUI: usar observed_startup_impact.value/support/note + impact_scope.
-// CPU/E/S/intervalo: observed_startup_cpu_time/disk_bytes/interval.
+// GUI: use observed_startup_impact.value/support/note and impact_scope.
+// CPU, I/O, and interval: observed_startup_cpu_time/disk_bytes/interval.
 ```
 
-expected_native_context viene de la fase aceptada (baseline.native_context), no
-de una etiqueta de usuario elegida como autenticación. StartupImpactObservation
-ahora incluye native_context. Se rechazan lotes mezclados entre contextos; no se
-consulta el boot actual ni se autentica el caller. No persistir timepoints como
-identidades universales. Caller elige fase/contexto válidos y sincroniza el snapshot.
+expected_native_context comes from the accepted phase
+(baseline.native_context), not a user-selected label used as
+authentication. StartupImpactObservation now contains native_context.
+Batches mixing contexts are rejected. The API does not query the
+current boot or authenticate the caller. Do not persist timepoints as
+universal identities. The caller selects a valid phase and context and
+synchronizes the snapshot.
 
-Un registro: copia deltas CPU/E/S y duración real, sin sumar veces previas.
-Los valores con soporte available/estimated se etiquetan estimated en el GUI;
-valores con unsupported/permission_required no se publican como números, aunque
-un proveedor externo los haya puesto en value. Baseline solo -> unknown/sin delta.
-Low/medium solo con ventana closed/complete, sin gap y evidencia suficiente.
-High conocido puede sobrevivir ventana parcial como límite inferior observado.
-No se inventa none por disabled/zero ni cambia status/configuración.
+For one record, copy CPU and I/O deltas and the actual duration without
+adding earlier runs. Values with available or estimated support are
+labeled estimated in the GUI. Unsupported or permission_required values
+are not published as numbers even when an external provider supplied a
+value. A baseline alone means unknown with no delta. Low and medium
+require a closed, complete, gap-free window and sufficient evidence.
+Known high can remain an observed lower bound for a partial window.
+The overlay does not infer none from disabled or zero or change
+status or configuration.
 
-Varios procesos de un ID: no suma CPU/disco/windows ni toma máximo de medium/low.
-Si alguno tiene high conocido, aplica high estimated como límite inferior; de
-otro modo impacto unknown. Totales/intervalo agregados permanecen unknown: una
-política de agregación debe resolver contabilidad de hijos/overlap explícitamente.
-El campo legacy entry.impact es shorthand del resultado conocido o not_measured;
-**no mostrarlo solo** como si fuese impacto completo/certificado del arranque.
-impact_scope declara asociación del caller, scope single/multiple y origen
-automático NOT certified. Ningún marcador GIO prueba por sí solo esa causa.
+For multiple processes under one ID, it neither adds CPU, disk, or
+windows nor takes the maximum of medium or low. If any has known high,
+it applies estimated high as a lower bound; otherwise impact is unknown.
+Aggregate totals and interval stay unknown. An aggregation policy must
+explicitly resolve child accounting and overlap. Legacy entry.impact is
+shorthand for the known result or not_measured. **Do not display it alone**
+as if it were complete or certified startup impact. impact_scope states
+the caller association, single or multiple scope, and that automatic
+origin is not certified. A GIO marker does not establish that cause.
 
-IDs de entry no presentes se cuentan y se ignoran, no se relabelan por basename.
-Entradas sin observaciones permanecen intactas. Usar snapshot fresco por phase/
-refresh; reutilizar una vista vieja sin obs no purga overlays viejos automáticamente.
-Name/command/publisher/status/condiciones no se modifican. Mismo lote repetido
-reemplaza datos, no incrementa counters ni suma historias. ID exacto no certifica
-que el contenido .desktop no cambió después del lanzamiento.
+Entry IDs not present are counted and ignored, not relabeled by basename.
+Entries without observations stay intact. Use a fresh snapshot per phase
+or refresh. Reusing an old view without observations does not automatically
+purge old overlays. Name, command, publisher, status, and conditions
+are unchanged. Reapplying a batch replaces values; it neither increments
+counters nor sums histories. Exact ID does not prove that .desktop
+contents stayed unchanged after launch.
 
-Se validan IDs/counters/identity/contexto/sample_count/interval positivo, coherencia
-measurement-observation, flags window y clasificación soportada por contadores.
-Una identidad PID/start_ticks no se acepta dos veces ni para dos apps. No se
-recalcula la policy original (no viene en la fila) ni se autentican datos fabricados
-por el consumidor. Contexto distinto -> stale_target; resto inválido ->
-invalid_argument. Validación completa y staging antes de noexcept commit:
-errores de validación no dejan un snapshot parcialmente modificado. No hay logs
-de datos/argumentos privados ni mensajes de exceptions del proveedor.
+Validation covers IDs, counters, identity, context, sample_count,
+positive interval, measurement-to-observation consistency, window flags,
+and a classification supported by counters. A PID/start_ticks identity
+cannot be accepted twice or for two apps. The original policy is not
+recomputed because the row does not contain it. Caller-fabricated data
+are not authenticated. A different context yields stale_target; other
+invalid input yields invalid_argument. Full validation and staging
+precede a noexcept commit so invalid input cannot partly modify the
+snapshot. Private data and arguments, and provider exception messages,
+are not logged.
 
-Límites:4096 observations,100000 entries, contexto1024 bytes/ID32KiB/nota4096,
-8MiB de IDs/notas/contextos de entrada validados (más overhead/staging acotado).
-Errores de asignación pueden propagarse antes del commit sin mutar datos. No
-sincroniza escrituras de terceros al mismo snapshot; caller coordina acceso.
-Structs/API públicas0.x ampliadas: reconstruir biblioteca y consumidores juntos.
+Limits are 4,096 observations, 100,000 entries, 1,024 B context, 32 KiB
+ID, 4,096 B note, and 8 MiB of validated input IDs, notes, and contexts,
+plus bounded overhead and staging. Allocation errors can propagate
+before commit without changing data. Writes from other parties to the
+same snapshot are not synchronized by the API; the caller coordinates
+access. Expanded public 0.x structs and APIs require rebuilding the
+library and consumers together.
 
-Verificado 2026-10-14: Linux31/31 y Windows42/42 Release, instalación y consumidores
-externos ejecutados. Tests portable: medium/low parcial/high límite inferior,
-multi-process sin sumas, no delta/permiso/unsupported values, idempotencia, entradas
-intactas/ignoradas, contexto/identidad/metadata inválidos y rollback de validación.
-Pipeline Linux real: XDG /tmp propio + Monitor + baseline del proceso de test +
-observer + overlay; métricas GUI disponibles estimated y flags intactos. Monitor
-nuevo sin apply conserva not_measured, prueba de que no hay overlay oculto.
-No app/Exec real de startup ejecutado ni archivo/servicio real modificado.
+Verified on 2026-10-14: Linux Release passed 31/31 and Windows Release
+passed 42/42, with installation and external consumers run. Portable tests
+cover partial medium and low, high lower bounds, multiple processes without
+sums, absent deltas, permissions and unsupported values, idempotence,
+unchanged or ignored entries, invalid context/identity/metadata, and
+rollback on validation failure. The real Linux pipeline uses its own
+XDG /tmp, Monitor, a baseline from the test process, observer, and overlay.
+GUI metrics are available as estimated and flags stay intact. A new
+Monitor without apply retains not_measured, demonstrating there is no
+hidden overlay. No real startup app or Exec was run and no real file
+or service was changed.
 
-Esta unidad cierra el ENLACE explícito de medidas con inventario. Falta la captura
-temprana automática con causa confiable, vida corta/descendientes, agregación y
-persistencia. No cerrar startup impact completo por este enlace.
+This closes **explicit linking** of measurements to inventory. Reliable
+automatic early capture, short-lived processes and descendants,
+aggregation, and persistence remain open at this checkpoint. This link
+does not complete startup impact.
 
-Actualización posterior: STARTUP_STORE.md implementa la persistencia explícita
-de capturas cerradas. No aplica archivos cargados automáticamente al inventario
-ni los convierte en datos actuales del boot o de procesos vivos.
+Later update: [startup store](STARTUP_STORE.md) implements explicit
+persistence of closed captures. Loaded files are not automatically
+applied to inventory or presented as current boot or live-process data.

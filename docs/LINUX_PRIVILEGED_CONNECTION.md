@@ -1,118 +1,137 @@
-# L05 — ancla absoluta y conexión nativa propia
+# L05 — absolute anchor and owned native connection
 
-Revision152, 2026-11-02. Unidad interna implementada y probada. NO certifica
-bootstrap seguro del proceso/cargador ni instala o activa un helper. L05 sigue E.
+Revision 152, 2026-11-02. Internal unit implemented and tested. This does
+NOT certify secure process or loader bootstrap or install or activate a
+helper. L05 remains E.
 
-src/linux_privileged_connection.hpp/.cpp añade PrivilegedDirectory y
-PrivilegedBusConnection con propiedad RAII y un receptor unido a esa conexión.
-No se invoca ningún programa externo, no se eleva UID ni se toma una dirección
-D-Bus del entorno, un bus por defecto o una conexión heredada del consumidor.
+src/linux_privileged_connection.hpp/.cpp adds PrivilegedDirectory and
+PrivilegedBusConnection with RAII ownership and a receiver bound to that
+connection. It does not invoke external programs, elevate UID, or obtain a
+D-Bus address from the environment, a default bus, or a connection inherited
+from the caller.
 
-## Ancla de configuración
+## Configuration anchor
 
-open_privileged_directory abre desde `/`, componente a componente, con
-O_DIRECTORY/O_NOFOLLOW/O_CLOEXEC. Ruta absoluta lexical, hasta4096 bytes y32
-componentes ASCII cerrados; no `.`/`..`, componentes vacíos, slash final, espacios,
-symlinks o expansiones. Conserva cada descriptor y coteja dispositivo/inodo,
-UID/GID/modo y vínculo al padre. Antecesores solo root o UID confiable configurado;
-directorio final del UID configurado, sin escritura grupo/otros ni bits especiales.
+open_privileged_directory opens from `/` one component at a time using
+O_DIRECTORY/O_NOFOLLOW/O_CLOEXEC. It accepts a lexical absolute path up to
+4,096 bytes and 32 components from a restricted ASCII set. It rejects
+`.`/`..`, empty components, trailing slash, spaces, symlinks, and expansions.
+It retains every descriptor and checks device/inode, UID/GID/mode, and
+the link to the parent. Ancestors must belong to root or the configured
+trusted UID. The final directory must belong to the configured UID, without
+group/other write bits or special bits.
 
-Por defecto rechaza antecesores escribibles incluso con sticky bit. Las pruebas
-en /tmp activan explícitamente allow_sticky_ancestors: permite sticky en un
-antecesor de dueño confiable, nunca en el directorio final protegido. NO activar
-esa excepción implícitamente en despliegue. No se cambia ningún permiso del host.
-El lector151 puede usar el FD prestado del ancla; no debe cerrarlo el consumidor.
+Writable ancestors are rejected by default even with the sticky bit. Tests
+under /tmp explicitly set allow_sticky_ancestors, allowing sticky on a
+trusted owner's ancestor, never on the final protected directory. Do NOT
+enable that exception implicitly in deployment. No host permission changes.
+The [revision 151 reader](LINUX_PRIVILEGED_POLICY.md) can borrow the
+anchor FD; the caller must not close it.
 
-Fija PID/EUID y los inodos de namespaces mount/user del HILO actual mediante
-/proc/thread-self/ns; revalida al usarla. No usa /proc/self/ns, que podría observar
-el líder en vez del hilo. Procfs/namespaces ausentes => rechazo, no suposición de
-contexto. No se ejecutó unshare/setns ni se validaron transiciones reales de
-namespace en esta unidad. No es una transacción contra root/filesystem adversarios.
+The anchor records PID/EUID and mount/user namespace inodes of the current
+THREAD through /proc/thread-self/ns and revalidates them on use. It does not
+use /proc/self/ns, which could observe the leader instead. Missing procfs or
+namespaces causes rejection, not assumed context. This unit did not run
+unshare/setns or verify real namespace transitions. It is not a transaction
+against hostile root or filesystem behavior.
 
-## Conexión explícita
+## Explicit connection
 
-Endpoint cerrado: ancla, nombre de socket simple, UID esperado del nodo, UID de
-SO_PEERCRED esperado y timeout no nulo <=5s. Los dos UID son distintos conceptos:
-el dueño del nodo no tiene que ser el UID capturado por el kernel para el peer.
-No se descubren ni se aceptan desde el payload. Socket regular de namespace
-filesystem, S_ISSOCK, dueño y único enlace verificados; sin sockets abstractos,
-symlinks o sintaxis de inyección de dirección. Path Unix completo hasta107 bytes.
-Los permisos conectables del socket pueden ser amplios (como666); la protección
-de la ruta viene de los directorios y la del interlocutor de las credenciales.
+The endpoint is restricted to an anchor, a simple socket name, an expected
+socket-node UID, an expected SO_PEERCRED UID, and a nonzero timeout of at most
+five seconds. The two UIDs mean different things: the node owner need not
+be the UID recorded by the kernel for the peer. Neither is discovered or
+accepted from the payload. It requires a filesystem-namespace socket with
+S_ISSOCK, verified ownership, and one link. Abstract sockets, symlinks, and
+address-injection syntax are rejected. The full Unix path is at most 107
+bytes. The socket mode may allow broad connection access (for example, 666);
+directories protect the path, and credentials authenticate the peer.
 
-Crea sd_bus NUEVO con dirección exacta unix:path, cliente, anonymous0,
-negotiate_fds0, interactive_authorization0, exit_on_disconnect0, timeout explícito.
-Completa Hello, exige ready/nombre único, socket stream Unix, peer PID válido y
-UID configurado/SO_PEERCRED, pathname real y descriptor CLOEXEC. Revalida ruta y
-proceso antes de publicar. Sin búsqueda/autolanzamiento de broker/Authority,
-solicitud de nombre de helper, registro, bucle permanente o reconexión automática.
+The connector creates a NEW sd_bus with the exact unix:path address, client
+mode, anonymous=0, negotiate_fds=0, interactive_authorization=0,
+exit_on_disconnect=0, and an explicit timeout. It completes Hello and
+requires ready state and a unique name, a Unix stream socket, valid peer PID
+and configured UID through SO_PEERCRED, the actual pathname, and a CLOEXEC
+descriptor. It revalidates the path and process before publishing. There is
+no broker or Authority discovery or autolaunch, helper name request,
+registration, permanent loop, or automatic reconnect.
 
-Cada conexión exitosa obtiene generación monotónica por proceso, sin wrap. Cierre
-explícito/destructor: close+unref sin flush; fallo de creación también limpia.
-No se publica handle si cambian proceso/EUID/namespaces/ancla/nodo o readiness:
-la conexión queda revocada de forma persistente, aunque luego restauren permisos.
-Se requiere un objeto nuevo para reconectar. identity_config deriva endpoint,
-peer UID y generación de la conexión; generación de política proviene del store151.
+Each successful connection gets a monotonically increasing per-process
+generation without wrap. Explicit close and destruction use close+unref
+without flushing; creation failure also cleans up. A change to process,
+EUID, namespaces, anchor, socket node, or readiness prevents publishing a
+handle and persistently revokes the connection, even if permissions are later
+restored. Reconnecting requires a new object. identity_config derives the
+endpoint, peer UID, and connection generation; the policy generation comes
+from the revision 151 store.
 
-receive_owned_privileged_request exige que el mensaje pertenezca exactamente a
-esa conexión, delega al receptor gestionado151 y vuelve a cotejar conexión/ancla/
-generación antes de devolver la observación. Cambio detectado => UNKNOWN/stale,
-aun si Authority respondió positivo. No ticket ni ejecutor: sigue faltando la
-revalidación/serialización inmediatamente anterior a una futura acción.
+receive_owned_privileged_request requires that the message belong to exactly
+that connection. It delegates to the managed revision 151 receiver and checks
+connection, anchor, and generation again before returning the observation.
+A detected change yields UNKNOWN/stale even if Authority replied positively.
+This is not a ticket or executor. Revalidation and serialization immediately
+before a future action are still needed.
 
-Usos de conexión, getters, handler, bucle y cierre deben serializarse. NO cerrar
-con un handler/operación pendiente ni conservar el raw pointer más allá de su
-propietario. Objetos y handles no se reutilizan tras fork/exec; un hijo de fork
-debe ir a exec/_exit sin destruir buses heredados. Las guardas de PID no convierten
-un bus compartido tras fork en seguro. No promesa de defensa contra código C++
-privilegiado malicioso dentro del mismo proceso.
+Serialize connection use, getters, handlers, the loop, and close. Do NOT close
+with a pending handler or operation or retain a raw pointer beyond its
+owner. Do not reuse objects or handles after fork/exec. A forked child
+must go to exec/_exit without destroying inherited buses. PID guards do not
+make a bus shared after fork safe. This does not promise protection against
+malicious privileged C++ code in the same process.
 
-## Pruebas152
+## Revision 152 tests
 
-tests/linux_privileged_connection.cpp verifica rutas/propietario/modo/FD_CLOEXEC,
-rechazo sticky por defecto, permiso sticky explícito solo para antecesores en
-pruebas, rechazo symlink, reemplazo de directorio detectado, nodo no-socket,
-inyección de dirección/timeout inválido, pérdida y recuperación de ancla y FD
-sin fuga. MSVC solo argumentos/fallback, no simulación de syscalls Linux.
+tests/linux_privileged_connection.cpp checks paths, ownership, mode,
+FD_CLOEXEC, default sticky rejection, explicit sticky allowance for test
+ancestors only, symlink rejection, detected directory replacement, a
+non-socket node, address injection, invalid timeout, anchor loss and recovery,
+and no FD leaks. MSVC covers arguments and fallback only, without simulating
+Linux syscalls.
 
-tests/linux_privileged_receiver.cpp usa ahora el conector propio para el receptor
-REAL, no su constructor sd-bus de prueba. Broker/libsystemd privados REALES,
-Authority SIMULADA. Verifica segunda conexión con generación mayor, cierre con
-handle/generación inválidos, UID de nodo y peer erróneos rechazados, fds0/interactive0/
-exitdisconnect0. Mantiene21 casos151 y añade cambio de permisos del directorio
-durante respuesta positiva: reporte UNKNOWN/stale y conexión revocada aun después
-de restaurar permisos.22solicitudes/9checks por recorrido. El padre retira broker
-y archivos privados; no bus del host/polkitd/servicios reales/privilegios nuevos.
+tests/linux_privileged_receiver.cpp now uses the owned connector for the REAL
+receiver rather than its test sd-bus constructor. The private broker and
+libsystemd are REAL; Authority is SIMULATED. It checks a second connection
+with a higher generation, close invalidating the handle and generation,
+rejection of incorrect node and peer UIDs, and disabled FD negotiation,
+interaction, and exit-on-disconnect. It retains all 21 revision 151 cases
+and adds a directory permission change during a positive reply: the result
+is UNKNOWN/stale and the connection remains revoked after permissions are
+restored. Each run has 22 requests and nine checks. The parent removes the
+broker and private files. No host bus, polkitd, real services, or new privileges.
 
-Linux180/180 +100 ejecuciones focales L05 (10tests repetidos10,10brokers), MSVC20
-argumentos/fallback, dos consumidores SDK reinstalados/relinkados exit0. FD y
-cleanup privados correctos. Dos avisos iniciales de indentación corregidos,
-preservados en work/privileged-connection-build.log; compilación verificada y final
-limpias. Resto work/privileged-connection-*. Sin API pública/layout/formatos nuevos.
+Linux 180/180 plus 100 focused L05 runs (ten tests repeated ten times,
+including ten broker runs); 20 MSVC argument/fallback runs; and two
+reinstalled and relinked SDK consumers exiting 0. Private FD checks and
+cleanup passed. Two initial indentation warnings were fixed and preserved in
+work/privileged-connection-build.log. Verified and final builds were clean.
+Other logs: work/privileged-connection-*. No new public API, layout, or format.
 
-## Alcance restante
+## Remaining scope
 
-Actualización153: [ejecución cerrada](LINUX_PRIVILEGED_EXECUTION.md) interna OFF
-por defecto, nuevo método ControlSystemService separado de auth-only, pruebas con
-Manager simulado. Números152 anteriores históricos. No aceptación ni despliegue
-reales; incertidumbre tras envío y falta de atomicidad se documentan explícitamente.
+Update 153: internal [restricted execution](LINUX_PRIVILEGED_EXECUTION.md)
+is OFF by default, with a new ControlSystemService method separate from
+authorization-only, and tests with a simulated Manager. The revision 152
+results above are historical. No real acceptance or deployment. Uncertainty
+after dispatch and lack of atomicity are documented explicitly.
 
-Proceso/ejecutable, entorno y cargador/dependencias deben ser confiables ANTES
-de usar este código. dlopen(libsystemd.so.0) no es un cargador endurecido ni sanea
-LD_PRELOAD/LD_LIBRARY_PATH ya procesados. Los UID/rutas siguen siendo configuración
-del mecanismo, no un instalador seguro ni política polkit real. No hay watcher,
-deadline agregado de handshake/consulta/IO, límites globales de cola/tamaño o
-cancelación remota garantizada. No aceptación root/helper/polkit real/consentimiento
-humano, ejecutor, instalación, activación, elevación ni CI remota en esta unidad.
+The process and executable, environment, loader, and dependencies must be
+trusted BEFORE using this code. dlopen(libsystemd.so.0) is not a hardened
+loader and does not sanitize LD_PRELOAD/LD_LIBRARY_PATH already processed.
+UIDs and paths remain mechanism configuration, not a secure installer or
+real polkit policy. No watcher, aggregate handshake/query/I/O deadline,
+global queue or size limits, or guaranteed remote cancellation. This unit
+does not establish real root/helper/polkit acceptance or human consent,
+or include an executor, installation, activation, elevation, or remote CI.
 
-Siguiente: límites y flujo de ejecución cerrado/despliegue endurecido antes de
-aceptación real; no instalar/activar/elevar sin autorización específica. OpenRC148
-solo control explícito intacto; SysV/K03/I07/UAC conservados.
-Conteo oficial C60/E10/P3/B2,3X excluidas:60/75=80%,15/75=20% abiertas.
+Next at this checkpoint: bounds, a restricted execution flow, and hardened
+deployment before real acceptance. Do not install, activate, or elevate
+without specific authorization. OpenRC revision 148 stays limited to explicit
+control; SysV/K03/I07/UAC are unchanged. Official count: C60/E10/P3/B2, with
+three X excluded; 60/75 = 80% closed and 15/75 = 20% open.
 
-Fuentes primarias: [sd-bus ABI](https://raw.githubusercontent.com/systemd/systemd/main/src/systemd/sd-bus.h),
-[sockets Unix](https://man7.org/linux/man-pages/man7/unix.7.html),
+Primary sources: [sd-bus ABI](https://raw.githubusercontent.com/systemd/systemd/main/src/systemd/sd-bus.h),
+[Unix sockets](https://man7.org/linux/man-pages/man7/unix.7.html),
 [sticky/unlink](https://man7.org/linux/man-pages/man2/unlink.2.html),
 [namespace identity](https://man7.org/linux/man-pages/man7/namespaces.7.html),
-[proc/thread-self](https://man7.org/linux/man-pages/man5/proc_thread-self.5.html).
-Restricciones, generaciones y revocación son contratos PCInsight.
+and [proc/thread-self](https://man7.org/linux/man-pages/man5/proc_thread-self.5.html).
+Restrictions, generations, and revocation are PCInsight contracts.

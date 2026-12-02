@@ -1,84 +1,94 @@
-# Directorios y overrides efectivos de startup XDG
+# XDG startup directories and effective overrides
 
-Unidad funcional terminada el 2026-10-14: resolver directorios XDG y elegir
-una entrada por nombre de archivo, con precedencia del contexto del proceso.
-`Monitor::sample(include_startup_entries=true)` usa este resolver nativo Linux.
+Completed on 2026-10-14: resolve XDG directories and choose one entry
+per filename according to precedence in the process's context.
+`Monitor::sample(include_startup_entries=true)` uses this native Linux
+resolver.
 
-## Contexto y precedencia
+## Context and precedence
 
-Se consulta el entorno del llamador: XDG_CONFIG_HOME para configuración personal
-y XDG_CONFIG_DIRS para directorios del sistema, en orden. Solo se usan paths
-absolutos; componentes relativos/vacíos se ignoran. Si no hay config home válido,
-se usa HOME/.config; HOME inválido/ausente tiene fallback al home de geteuid vía
-passwd/NSS. Sin directorio system válido, se usa /etc/xdg. Se agrega /autostart.
-Paths duplicados se eliminan sin cambiar la prioridad.
+The resolver reads the caller's environment: XDG_CONFIG_HOME for personal
+configuration and XDG_CONFIG_DIRS for system directories, in order.
+Only absolute paths are used; relative or empty components are ignored.
+Without a valid configuration home, it uses HOME/.config. If HOME is
+invalid or missing, it falls back to the home for geteuid through
+passwd/NSS. With no valid system directory, it uses /etc/xdg.
+It appends /autostart and removes duplicate paths without changing priority.
 
-La primera entrada con un nombre `.desktop` gana. Una copia personal Hidden=true
-enmascara las copias del sistema: estas no reaparecen como enabled. Un archivo
-ganador inaccesible o malformado queda unknown; no se vuelve a una copia inferior
-como si el override no existiera. Los nombres son case-sensitive en Linux;
-no se deduplica por Name ni por comando Exec.
+The first entry with a given `.desktop` filename wins. A personal copy
+with Hidden=true masks system copies, which do not reappear as enabled.
+An inaccessible or malformed winning file remains unknown; the resolver
+does not fall back to a lower-priority copy as if the override did not
+exist. Linux filenames are case-sensitive. Entries are not deduplicated
+by Name or Exec command.
 
-`StartupEntry.id` sigue siendo el path seleccionado, compatible con la acción
-que edita un archivo específico. `source` indica personal/system efectivo y
-agrega un diagnóstico si no se puede demostrar precedencia/lectura.
-El orden de salida es estable por nombre de archivo.
+`StartupEntry.id` remains the selected path, compatible with the action
+that edits a specific file. `source` indicates whether the effective
+entry is personal or system and adds a diagnostic when precedence or
+readability cannot be established. Output order is stable by filename.
 
-**Cambio de alcance:** ya no se mezclan indiscriminadamente todos los perfiles
-del sistema. Es el contexto XDG de este proceso, no el entorno supuesto de cada
-usuario ni necesariamente el de la sesión gráfica si el monitor corre en un
-helper elevado. El consumidor debe ejecutarlo en el contexto que desea consultar.
-No se captura ni modifica el entorno de otras sesiones. El host debe coordinar
-modificaciones concurrentes de su propio environ; no cambiarlo mientras se lee.
+**Scope change:** system profiles are no longer mixed indiscriminately.
+The result describes this process's XDG context, not the assumed
+environment of every user or necessarily the graphical session if
+Monitor runs in an elevated helper. The consumer must run it in the
+context it wants to inspect. Other sessions' environments are neither
+captured nor changed. The host must coordinate updates to its own
+environ and avoid changing it while it is being read.
 
-## Errores y límites
+## Errors and limits
 
-Un directorio inexistente no impide resolver los siguientes. Otros errores de
-enumeración invalidan la confianza en las entradas inferiores: unknown en vez
-de enabled. Las entradas ganadoras de directorios superiores que ya se leyeron
-siguen siendo válidas. Se conservan diagnósticos internos de enumeración.
+A missing directory does not stop the resolver from checking later
+directories. Other enumeration errors invalidate confidence in
+lower-priority entries, leaving them unknown rather than enabled.
+Winning entries already read from higher-priority directories remain
+valid. Internal enumeration diagnostics are retained.
 
-Directorios/FIFO/otros objetos no regulares no son entradas de aplicaciones.
-La lectura Linux usa O_NONBLOCK y comprueba el tipo del descriptor para evitar
-bloqueos si un path cambia a FIFO. Symlinks a archivos regulares se pueden leer;
-symlinks rotos conservan una entrada desconocida y no activan una copia inferior.
-Esto no constituye un sandbox para leer paths manipulados en un helper privilegiado.
+Directories, FIFOs, and other nonregular objects are not app entries.
+Linux reads use O_NONBLOCK and verify the descriptor type to avoid
+blocking if a path changes to a FIFO. Symlinks to regular files can
+be read. Broken symlinks keep an unknown entry and do not activate a
+lower-priority copy. This is not a sandbox for reading manipulated
+paths from a privileged helper.
 
-Hasta 64 directorios, paths de 32 KiB, 100000 entradas inspeccionadas y archivos
-de 1 MiB. Metadata de salida limitada a 64 MiB de bytes de cadenas (no límite
-RSS): si se excede se lanza error, sin publicar un payload ilimitado. Environment
-de directorios excesivo también produce error. El Sampler captura esas excepciones.
-El snapshot del filesystem no es atómico.
+Limits are 64 directories, 32 KiB paths, 100,000 inspected entries,
+and 1 MiB files. Output metadata is capped at 64 MiB of string bytes,
+not RSS. Exceeding the limit raises an error instead of publishing
+an unbounded payload. Oversized directory environment settings also
+raise errors. Sampler catches these exceptions. The filesystem
+snapshot is not atomic.
 
-`XdgStartupInventory.complete` es interno y solo indica enumeración, no validez
-de todos los archivos. El API público actual no expone un diagnóstico global si
-ningún directorio puede enumerarse; una lista vacía no prueba cobertura completa.
-Los estados de las entradas que sí se devuelven conservan la incertidumbre.
+`XdgStartupInventory.complete` is internal and reports only enumeration,
+not validity of every file. The current public API exposes no global
+diagnostic if no directory can be listed. An empty list does not prove
+complete coverage. Returned entries preserve uncertainty in their states.
 
-## Criterio de cierre y evidencia
+## Completion criteria and evidence
 
-Release Linux 14/14 y Windows 26/26. Fixtures verifican defaults/personalización,
-paths relativos, duplicados, prioridad entre directorios system, Hidden personal,
-override malformado/inaccesible, directorio inexistente/no-directory, límites,
-permisos de directory/file, symlink roto y FIFO sin bloquear.
+Linux Release passed 14/14 and Windows Release passed 26/26. Fixtures
+cover defaults and customization, relative paths, duplicates, priority
+among system directories, personal Hidden entries, malformed or
+inaccessible overrides, missing or nondirectory paths, limits,
+directory and file permissions, broken symlinks, and nonblocking FIFOs.
 
-Integración Linux normal: 3 entradas efectivas nativas, sin duplicados por nombre.
-Otra prueba cambia **solo** XDG_CONFIG_HOME/XDG_CONFIG_DIRS del proceso de prueba
-a directorios temporales propios: Monitor devuelve únicamente el override
-personal disabled y oculta la copia system. Se restaura ese entorno al terminar.
-No se editaron archivos de autostart reales ni configuración del sistema.
-Opciones include_startup_entries false/true/false verificadas.
-Paquetes instalados y consumidor CMake externo ejecutados correctamente en
-Linux y Windows después de los cambios finales.
+Normal Linux integration found three effective native entries without
+duplicate filenames. Another test changes **only** the test process's
+XDG_CONFIG_HOME and XDG_CONFIG_DIRS to its own temporary directories.
+Monitor returns only the disabled personal override and hides the
+system copy. The environment is restored afterward. No real autostart
+files or system configuration were edited. The false/true/false sequence
+for include_startup_entries was verified. Packages were installed and
+an external CMake consumer ran successfully on both systems after the
+final changes.
 
-Este cierre no evalúa OnlyShowIn/NotShowIn/TryExec, condiciones específicas del
-escritorio, publisher/startup impact ni creación de overrides personales desde
-la acción enable/disable. Status sigue siendo configuración de flags, no prueba
-de que la app vaya a ejecutarse en el siguiente login.
+This completion does not evaluate OnlyShowIn, NotShowIn, TryExec,
+desktop-specific conditions, publisher, startup impact, or personal
+override creation through enable/disable. Status describes flag
+configuration, not proof that the app will run at the next login.
 
-Actualización posterior: OnlyShowIn/NotShowIn/TryExec se implementaron como campo
-separado en [XDG_ELIGIBILITY.md](XDG_ELIGIBILITY.md). Condiciones específicas,
-publisher/impact y creación de overrides continúan pendientes.
+Later update: OnlyShowIn, NotShowIn, and TryExec were implemented as a
+separate field in [XDG eligibility](XDG_ELIGIBILITY.md).
+Desktop-specific conditions, publisher, impact, and override creation
+were still pending at that checkpoint.
 
-Referencias primarias: [precedencia Autostart XDG](https://specifications.freedesktop.org/autostart/latest/),
-[variables/directorios base XDG](https://specifications.freedesktop.org/basedir/latest/).
+Primary references: [XDG Autostart precedence](https://specifications.freedesktop.org/autostart/latest/)
+and [XDG base directories and variables](https://specifications.freedesktop.org/basedir/latest/).

@@ -1,118 +1,124 @@
-# Procesos Windows: implementación inicial
+# Windows processes: initial implementation
 
-Revision60: [decoder ETW y prueba de disco privada](WINDOWS_DISK_EVENTS.md).
-Positivo controlado de un hilo propio, NO recolector general por PID ni nueva
-metrica de Monitor. Disco/red de ProcessInfo siguen pendientes de ese proveedor.
+Revision 60: [ETW decoder and private disk test](WINDOWS_DISK_EVENTS.md).
+A controlled positive result for one thread owned by the test, NOT a general
+per-PID collector or new Monitor metric. ProcessInfo disk and network data
+still require their own providers.
 
-Revision57: [E/S general por proceso](WINDOWS_PROCESS_IO.md) completa
-ProcessInfo.windows_io con seis contadores acumulados y tres tasas, con
-identidad/intervalo propio. No sustituye disco/red especificos pendientes.
-Nuevo layout ProcessInfo0.x: reconstruir todos los consumidores. La captura
-interna compartida puede continuar por usuarios/historial aun sin exponer
-filas de procesos; las afirmaciones historicas de desactivacion se leen con
-esa condicion. No hay E/S agregada nueva por usuario/app en esta revision.
+Revision 57: [general per-process I/O](WINDOWS_PROCESS_IO.md) completes
+ProcessInfo.windows_io with six cumulative counters and three rates, with
+its own identity and interval. It does not replace the pending disk- and
+network-specific metrics. The 0.x ProcessInfo layout changed: rebuild every
+consumer. Shared internal collection can continue for user or history reports
+without exposing process rows; read the historical statements about disabling
+collection with that qualification. This revision adds no per-user or per-app
+I/O aggregation.
 
-Actualizado 2026-10-13. Enumeración nativa mediante Toolhelp, sin subprocess,
-instalaciones adicionales, terminación de procesos ni cambios de privilegios.
+Updated 2026-10-13. Native Toolhelp enumeration without subprocesses,
+additional installation, process termination, or privilege changes.
 
-## Datos disponibles
+## Available data
 
-- PID, PID padre, nombre y cantidad de threads del snapshot Toolhelp.
-- windows_session_id: ID Terminal Services del token primario, opcional y sin
-  fallback por PID; se usa junto a cuenta/creación para sumas visibles por sesión.
-  Ver WINDOWS_USER_RESOURCES.md; no es identidad persistente para acciones.
-- Lectura de política EcoQoS disponible/solicitada, cuando Windows permite
-  consultarla; ver WINDOWS_EFFICIENCY.md para la semántica y la acción.
-- `windows_creation_time_100ns`: fecha nativa de creación si GetProcessTimes
-  es accesible y el proceso no nació después del inicio del snapshot. Conservar
-  junto al PID para `terminate_process_checked`; nunca redondear ni convertir
-  a Unix antes de pasarlo a esa API. Sin dato no se ofrece cierre verificado.
-- Ruta del ejecutable y arquitectura mediante APIs de Windows. Si
-  `IsWow64Process2` no existe o no reconoce el tipo, la arquitectura queda vacía.
-- Descripción desde el recurso VERSIONINFO `FileDescription`, convertida a UTF-8.
-  Se recorren los idiomas/codificaciones declarados hasta encontrar una cadena
-  válida; no se garantiza preferencia por el idioma del GUI. Ausencia, archivo
-  inaccesible o recurso inválido dejan el campo vacío. Es metadato no verificado,
-  no prueba de firma, editor o identidad legítima del programa.
-- Usuario en formato dominio/nombre desde el token del proceso. La resolución
-  de cuentas de dominio puede depender de conectividad y no tiene un plazo
-  máximo propio en esta implementación.
-- Memoria residente (working set), incluidas páginas compartidas. No equivale
-  al working set privado ni se puede sumar entre procesos sin doble conteo.
-- CPU: delta de tiempo kernel+usuario dividido entre tiempo monotónico y todos
-  los procesadores lógicos. Primera muestra, contador regresivo, cambio de
-  cantidad de CPUs o PID reutilizado no producen porcentaje. Un delta cero
-  válido sí produce 0%. No es utilidad ponderada por frecuencia.
+- PID, parent PID, name, and thread count from the Toolhelp snapshot.
+- windows_session_id: optional Terminal Services ID from the primary token,
+  with no PID-based fallback. It is used with account and creation time for
+  visible per-session sums. See [user resource usage](WINDOWS_USER_RESOURCES.md).
+  It is not a persistent identity for actions.
+- Whether EcoQoS policy is available and requested, when Windows permits
+  querying it. See [EcoQoS efficiency control](WINDOWS_EFFICIENCY.md) for
+  semantics and the action.
+- `windows_creation_time_100ns`: native creation timestamp when GetProcessTimes
+  is accessible and the process did not start after the snapshot began.
+  Keep it with the PID for `terminate_process_checked`. Do not round it or
+  convert it to Unix time before passing it to that API. Without it, verified
+  termination is unavailable.
+- Executable path and architecture through Windows APIs. If `IsWow64Process2`
+  is absent or does not recognize the type, architecture is empty.
+- Description from the VERSIONINFO `FileDescription` resource, converted to
+  UTF-8. The reader checks declared languages and encodings until it finds a
+  valid string; preference for the GUI language is not guaranteed. An absent
+  or invalid resource or inaccessible file leaves the field empty. This is
+  unverified metadata, not proof of signature, publisher, or program identity.
+- User in domain/name form from the process token. Domain-account resolution
+  can depend on connectivity and has no separate maximum duration here.
+- Resident memory (working set), including shared pages. It is not the private
+  working set and cannot be summed across processes without double counting.
+- CPU: kernel plus user time delta divided by monotonic elapsed time and the
+  number of logical processors. A first sample, counter regression, CPU-count
+  change, or reused PID yields no percentage. A valid zero delta yields 0%.
+  This is not frequency-weighted utility.
 
-El estado `active` significa que el proceso no había terminado al consultar
-sus tiempos; no certifica que sus threads estén ejecutándose en ese instante.
-También se pueden obtener `exited` y `unknown`. No se detecta aún suspensión
-ni falta de respuesta del GUI.
+`active` means the process had not exited when its times were queried. It
+does not establish that its threads were executing at that moment. Other
+results are `exited` and `unknown`. Suspension and an unresponsive GUI are
+not yet detected.
 
-## Consistencia y errores
+## Consistency and errors
 
-Cada delta exige el mismo PID y fecha de creación. Se descartan mediciones si
-el proceso abierto nació después del inicio del snapshot, evitando mezclar
-metadatos anteriores con un PID recién reutilizado. Los snapshots no son una
-transacción atómica: los procesos pueden terminar durante la lectura.
+Every delta requires the same PID and creation timestamp. Measurements are
+discarded if the opened process started after the snapshot began, avoiding
+mixing old metadata with a newly reused PID. Snapshots are not atomic:
+processes can exit during reads.
 
-Los procesos inaccesibles conservan el inventario básico, con métricas sin
-valor y `permission_required` cuando Windows devuelve acceso denegado. Las
-cadenas de metadatos no disponibles quedan vacías; la API pública actual no
-incluye un estado por cada cadena. No se adivina SYSTEM por el PID.
+Inaccessible processes remain in the basic inventory, with absent metrics
+and `permission_required` when Windows reports access denied. Unavailable
+metadata strings are empty; the public API does not expose per-string status.
+SYSTEM is not inferred from a PID.
 
-Un fallo global de Toolhelp lanza `std::system_error`, no una lista vacía o
-parcial presentada como exitosa. El consumidor de `Monitor` debe gestionar la
-excepción; `Sampler` ya dispone de captura de errores. La enumeración termina
-completa antes de abrir procesos individuales. Valida tamaño del registro,
-terminación NUL del nombre y unicidad de PID; admite hasta 100000 registros.
-Un registro inválido, exceso del límite o fallo intermedio descarta la lista
-entera y reinicia cachés/deltas. El snapshot se cierra antes de leer métricas.
+A global Toolhelp failure throws `std::system_error`, rather than reporting
+an empty or partial list as successful. The `Monitor` caller must handle
+the exception; `Sampler` already catches errors. Enumeration finishes before
+individual processes are opened. It validates record size, NUL termination
+of names, and PID uniqueness, with a limit of 100,000 records. An invalid
+record, excess count, or intermediate failure discards the whole list and
+resets caches and deltas. The snapshot closes before metric reads.
 
-Pruebas Toolhelp inyectadas cubren error al crear/leer primero/leer siguiente,
-snapshot vacío, handle nulo, registros malformados, nombres sin NUL, PID
-duplicado, límite exacto/excedido, cierre de handles y recuperación posterior.
-Estas pruebas no abren, modifican ni terminan procesos reales. Las consultas
-de metadatos y métricas posteriores aún necesitan ampliar inyección de fallos.
+Injected Toolhelp tests cover creation, first-read and next-read failures,
+empty snapshots, null handles, malformed records, names without NUL, duplicate
+PIDs, exact and exceeded limits, handle closure, and subsequent recovery.
+These tests do not open, modify, or terminate real processes. Later metadata
+and metric queries still need broader failure injection.
 
-`include_processes=false` evita la enumeración y borra sus deltas. Al volver
-a activarlo hay que esperar otra muestra antes de obtener porcentajes. Se
-eliminan de la caché los PIDs desaparecidos o inaccesibles.
+In the original implementation, `include_processes=false` skips enumeration
+and clears process deltas, subject to the shared collection qualification
+above. Re-enabling requires another sample before percentages are available.
+Disappeared or inaccessible PIDs are removed from the cache.
 
-Las descripciones se conservan por ruta mientras esa ruta siga presente entre
-procesos accesibles. Esto evita releer el recurso en cada muestra, pero puede
-retener metadatos anteriores si se reemplaza el archivo en disco. Recrear el
-monitor o desactivar/reactivar procesos invalida la caché. Solo se aceptan
-rutas absolutas, recursos de hasta 4 MiB y textos de hasta 32768 caracteres.
-No se carga ni ejecuta el programa descrito.
+Descriptions are cached by path while that path still appears among accessible
+processes. This avoids rereading resources every sample but can retain old
+metadata after replacement on disk. Recreating Monitor or disabling and
+re-enabling processes invalidates the cache. Only absolute paths, resources
+up to 4 MiB, and text up to 32,768 characters are accepted. The described
+program is not loaded or executed.
 
-## Pendiente
+## Pending
 
-Estado detallado de threads/suspensión,
-prioridad combinada del modo de eficiencia, E/S de disco y red atribuida por proceso. EcoQoS
-está implementado como componente energético. No se usan contadores
-genéricos de E/S como sustituto de disco: pueden incluir otros dispositivos.
-Run new task está implementado mediante CreateProcessW, con pruebas inyectadas;
-ver WINDOWS_LAUNCH.md para rutas, argumentos y límites. End task forzado está
-implementado con pruebas inyectadas; ver WINDOWS_TERMINATE.md. La variante
-checked compara PID+fecha; la antigua solo por PID mantiene su riesgo de
-reutilización. Cierre cooperativo sigue pendiente.
+Detailed thread and suspension state, combined efficiency-mode priority,
+and process-attributed disk and network I/O. EcoQoS implements the energy
+component. Generic I/O counters are not a substitute for disk because they
+can include other devices. Run new task uses CreateProcessW with injected
+tests; see [Windows launch](WINDOWS_LAUNCH.md) for paths, arguments, and limits.
+Forced End task is implemented and tested with injection; see
+[Windows termination](WINDOWS_TERMINATE.md). The checked variant compares
+PID and creation time; the older PID-only variant retains reuse risk.
+Cooperative shutdown is still pending.
 
-## Verificación
+## Verification
 
-Recurso VERSIONINFO compilado dentro del ejecutable de prueba: primer idioma
-sin descripción y segundo con una descripción acentuada. Se comprueba selección
-del segundo idioma, conversión UTF-8, estabilidad entre muestras y rechazo de
-rutas vacías, relativas o inexistentes. Suite actual Windows 19/19 y Linux WSL 6/6; instalación
-CMake y consumidor externo verificados con la dependencia nativa `version`.
+A VERSIONINFO resource compiled into the test executable has no description
+in the first language and an accented description in the second. Tests check
+selection of the second language, UTF-8 conversion, stability across samples,
+and rejection of empty, relative, and nonexistent paths. At this checkpoint,
+Windows passed 19/19 and Linux WSL 6/6. CMake installation and an external
+consumer were verified with the native `version` dependency.
 
-La integración encuentra el propio proceso de prueba y comprueba identidad,
-usuario, ejecutable, memoria, threads, CPU posterior y desactivación/reactivación.
-Fixtures de deltas cubren PID reutilizado, topología cambiada, tiempo no positivo,
-contadores regresivos, cero válido, >100% y CPU desconocida. No se modifica ni
-finaliza ningún proceso real. Falta ampliar validación a procesos protegidos,
-dominios, MSVC y otras arquitecturas.
+Integration finds the test process itself and checks identity, user, executable,
+memory, threads, subsequent CPU data, and disabling and re-enabling collection.
+Delta fixtures cover PID reuse, topology changes, nonpositive time, counter
+regression, valid zero, values above 100%, and unknown CPU. No real process
+is modified or terminated. Validation of protected processes, domains, MSVC,
+and other architectures remained pending in this original test record.
 
-Referencias: [enumeración de procesos](https://learn.microsoft.com/en-us/windows/win32/procthread/process-enumeration),
-[working set](https://learn.microsoft.com/en-us/windows/win32/procthread/process-working-set)
-y [funciones nativas de procesos](https://learn.microsoft.com/en-us/windows/win32/procthread/process-and-thread-functions).
+References: [process enumeration](https://learn.microsoft.com/en-us/windows/win32/procthread/process-enumeration),
+[working set](https://learn.microsoft.com/en-us/windows/win32/procthread/process-working-set),
+and [native process functions](https://learn.microsoft.com/en-us/windows/win32/procthread/process-and-thread-functions).

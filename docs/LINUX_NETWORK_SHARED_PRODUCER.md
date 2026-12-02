@@ -1,117 +1,137 @@
-# Productor de red compartido: seleccion fija, contadores internos
+# Shared network producer: fixed selection and internal counters
 
-Revision93: [backend publico observado](LINUX_NETWORK_SHARED_PUBLIC.md) ya
-activa captura/updates compartidos en standalone/Monitor/Sampler/owner.
-Pendientes de activacion89..92 siguientes conservados solo como historia.
+Revision 93: the [public observed backend](LINUX_NETWORK_SHARED_PUBLIC.md)
+now enables shared capture and updates in standalone, Monitor, Sampler,
+and owner paths. Pending activation notes for revisions 89–92 below are
+retained only as history.
 
-Revision92: [updates autenticados por lotes](LINUX_NETWORK_SHARED_UPDATES.md)
-ya conservan retenidos y admiten/reincorporan con captura fresca. Activacion
-publica pendiente. Los pendientes de revisiones89..91 debajo son historicos.
+Revision 92: [authenticated batch updates](LINUX_NETWORK_SHARED_UPDATES.md)
+preserve retained actors and admit or readmit actors with fresh capture.
+Public activation was still pending. The remaining work below for revisions
+89–91 is historical.
 
-Revision91: [retirada segura](LINUX_NETWORK_SHARED_RETENTION.md) ya admite
-subconjuntos sin reiniciar retenidos ni reciclar slots. Altas/reincorporaciones
-y transicion autenticada completa siguen pendientes; descripcion89 debajo
-es historica (HASH ahora admite borrados, nunca reasignaciones).
+Revision 91: [safe removal](LINUX_NETWORK_SHARED_RETENTION.md) supports
+subsets without restarting retained actors or recycling slots. Additions,
+readmission, and the complete authenticated transition were still pending.
+The revision 89 description below is historical: the HASH now supports
+deletion, never reassignment.
 
-Continuacion revision90: [ventanas autenticadas compartidas](LINUX_NETWORK_SHARED_WINDOWS.md)
-ya integran pidfds propios, joins por extremos, tasas/UID y proyeccion validada
-en una seleccion FIJA interna. Siguen pendientes updates con origen retenido
-y activacion del backend publico. El estado revision89 se conserva debajo.
+Revision 90 follow-up: [authenticated shared windows](LINUX_NETWORK_SHARED_WINDOWS.md)
+integrate owned pidfds, joins at both endpoints, rates and UID sums, and
+validated projection for a FIXED internal selection. Updates that preserve
+counter origins and public backend activation were still pending. The
+revision 89 state follows.
 
-Revision89, 2026-10-22. Unidad interna F03 terminada. LinuxSharedNetworkSession
-NO es todavia el backend de LinuxProcessNetworkSampler/Monitor/Sampler: faltan
-sus joins continuos por pidfd, ventanas, tasas y cambios de seleccion reteniendo
-origen de contadores. F03/H04/J04 siguen abiertas.
+Revision 89, 2026-10-22. This internal F03 unit is complete. At this checkpoint
+LinuxSharedNetworkSession is NOT yet the backend for LinuxProcessNetworkSampler,
+Monitor, or Sampler. It still needs continuous pidfd joins, windows, rates,
+and selection changes that preserve counter origins. F03/H04/J04 remain open.
 
-## Un conjunto explicito, tres sondas de trafico
+## One explicit set, three traffic probes
 
-Start requiere consentimiento y1..64 tokens kernel distintos (TGID/UID real/
-leader start_boottime). Son tokens declarados, NO una autenticacion publica de
-PID/procfs ni garantia de vida futura. No enumera procesos ni admite otros
-automaticamente. Se mantienen exactamente tres programas/links de trafico:
-inet_sendmsg, inet6_sendmsg y sock_recvmsg. No hay un programa/registro por CPU
-ni un grupo de sondas por cada proceso.
+Start requires consent and 1–64 distinct kernel identity tokens (TGID, real
+UID, and leader start_boottime). These are declared tokens, NOT public
+PID/procfs authentication or a guarantee of future liveness. The session
+does not enumerate processes or admit others automatically. It uses exactly
+three traffic programs and links: inet_sendmsg, inet6_sendmsg, and
+sock_recvmsg. There is no program or registry per CPU and no probe group
+per process.
 
-Los TGID no seleccionados salen por lookup HASH ausente, ANTES de leer contexto
-de red o contadores. Los seleccionados comprueban inicio/UID actuales antes de
-los bytes. El namespace es el del socket, no el namespace actual de la tarea.
-Cada actor conserva hasta16 cookies observadas con CAS, cuatro lanes TCP/UDP
-send/receive y exclusiones PEEK/TRUNC/ERRQUEUE. No se inspecciona contenido.
-No se evictan cookies: lleno, identidad incorrecta, lectura fallida o overflow
-dejan calidad sticky y la lectura completa se rechaza, sin parcial ni falso0.
+Unselected TGIDs exit on a HASH lookup miss BEFORE reading network context
+or counters. Selected actors' current start/UID are checked before bytes
+are counted. The namespace comes from the socket, not the task's current
+namespace. Each actor retains up to 16 observed cookies using CAS, four
+TCP/UDP send/receive lanes, and PEEK/TRUNC/ERRQUEUE exclusions. Payload is
+not inspected. Cookies are not evicted: a full registry, incorrect identity,
+failed read, or overflow sets a sticky quality failure. The entire read is
+rejected rather than returning partial data or an invented zero.
 
-| Mapa propio | Disposicion |
+| Owned map | Layout |
 |---|---|
-| HASH u32->u64 | TGID kernel -> slot+1; inmutable durante la sesion, capacidad del conjunto exacto |
-| ARRAY u32->u64 | Prefijo9 global y N registros: UID/inicio + ARRAY105 anterior por actor |
+| HASH u32 → u64 | Kernel TGID → slot+1; immutable for the session in revision 89, with capacity equal to the selection size |
+| ARRAY u32 → u64 | Nine-cell global prefix and N records: UID/start plus the earlier 105-cell ARRAY per actor |
 
-El HASH no es LRU: no usa desalojo automatico. El tipo y su limite max_entries
-estan documentados por el [kernel Linux](https://docs.kernel.org/bpf/map_hash.html).
-Se crean y actualizan por syscall BPF directo, sin libbpf, SDK, herramientas
-auxiliares ni procesos de recoleccion. El ARRAY maximo es6857 valores u64
-(54856 bytes de valores; no incluye overhead del kernel ni el HASH).
+The HASH is not LRU and does not evict entries automatically. Its type and
+max_entries limit are documented by the [Linux kernel](https://docs.kernel.org/bpf/map_hash.html).
+Both maps are created and updated through direct BPF syscalls, with no
+libbpf, SDK, external tools, or collection processes. The maximum ARRAY
+holds 6,857 u64 values (54,856 bytes of values, excluding kernel overhead
+and the HASH).
 
-## Inicio, coherencia y recursos
+## Startup, consistency, and resources
 
-La captura permanece deshabilitada hasta inicializar ambas tablas y adjuntar
-las tres sondas. Fallo en cualquier paso retira todos los recursos propios.
-La seleccion es fija: reemplazarla exige stop/start, NO conserva contadores.
-Todavia no sustituye update_selection del proveedor publico.
+Capture remains disabled until both tables are initialized and all three
+probes are attached. Failure at any step releases all owned resources.
+The selection is fixed in this revision: replacing it requires stop/start
+and does NOT retain counters. It does not yet replace the public provider's
+update_selection.
 
-Un writer/sequence GLOBAL encierra todas las actualizaciones de actor/cookie,
-ademas de las guardas individuales. Errores del indice tambien usan la guarda
-global y un flag sticky. Read barre todo el conjunto y revalida tabla, metadatos,
-registros y suma de secuencias de actores contra la secuencia global. Reintenta
-hasta8 veces si hay writer/sequence concurrentes; nunca entrega medio conjunto.
-El reloj debe ser positivo/monotonic y el bracket no exceder1s; no es un deadline
-duro para syscalls. Ultima lectura valida preservada para rechazar regresiones
-de secuencias, bytes, exclusiones, desaparicion o sustitucion de slots/cookies.
-Un fallo no borra esa referencia ni permite disimular una regresion posterior.
+A GLOBAL writer/sequence guard brackets all actor and cookie updates in
+addition to the individual guards. Index errors also use the global guard
+and a sticky flag. Read sweeps the full selection and revalidates the table,
+metadata, registries, and the sum of actor sequences against the global
+sequence. It retries up to eight times when concurrent writes or sequence
+changes are detected, never returning part of the set. The clock must be
+positive and monotonic, and the bracket must not exceed one second. This
+is not a hard syscall deadline. The last valid read is kept to reject
+decreasing sequences, bytes, or exclusions, or disappearing or replaced
+slots/cookies. Failure does not erase that reference or hide a later regression.
 
-Start/read requieren la misma tabla de FDs, llamadas serializadas y contexto de
-source vivo. Fork rechaza read y cierra solo referencias heredadas, sin escribir
-mapas del padre. Stop/destructor cierra links, programas y mapas; sin pinning,
-configuracion permanente, privilegios adquiridos automaticamente ni daemon.
-Fuera de Linux se conserva ausencia motivada; las fixtures siguen ejecutables.
+Start/read require the same FD table, serialized calls, and a live source
+context. A forked copy rejects reads and closes only inherited references
+without writing to the parent's maps. Stop and destruction close links,
+programs, and maps. There is no pinning, permanent configuration, automatic
+privilege acquisition, or daemon. Non-Linux reports absence with a reason;
+fixtures remain runnable.
 
-## Evidencia
+## Evidence
 
-- tests/linux_network_shared.cpp: interprete del subconjunto de bytecode,
-  64 actores/16cookies cada uno (1024 buckets), aislamiento por actor/UID/inicio,
-  IPv4/IPv6/TCP/UDP/cuatro lanes, no seleccionado sin contexto/contadores,
-  gate inicial, tabla invalida, errores de lectura/identidad/overflow y cookie17
-  del ultimo actor rechaza TODO. Exactamente3 cargas/links para64 actores.
-- Inicio: denegaciones/excepciones en cada operacion con rollback completo;
-  lectura: calidad/cambios metadata/tabla/clock/writer/errores/fork/reservados,
-  regresion de bytes/cookies/sequence/registro y recuperacion sin lavar referencia.
-- WSL manual privado --authorized-private-shared-capacity17 en el ejecutable
-  pcinsight-linux-network-capacity-native (fuera de CTest):17 hijos obtenidos por
-  owner, tokens asociados por join pidfd/procfs ANTES del start. Captura posee
-  exactamente8 FDs (2mapas/3programas/3links) despues de liberar owner/query.
-  UDP64..80B IPv4 dos veces/IPv6 una, TCP IPv4/IPv6 cuatro veces64..80B por
-  direccion, oracles de cuatro lanes/cookie/secuencias por actor/globales;
-  registros vacios, trafico TCP/UDP padre excluido, fork rechazado/padre intacto,
-  stop/restart vacio/fresco, todos hijos salida normal, censo FD limpio.
-  Preparado19ms, start532ms, medido548ms, stop tras restart1765ms desde inicio;
-  fases incluyen IPC/trafico/joins, NO benchmark ni garantia universal.
-  SOLO1namespace real compartido, SO_NETNS_COOKIE inicializado por oracle.
-  64/1024 son fixtures, no64actores reales certificados.
-- Regresion nativa proveedor PUBLICO anterior17actores: PASA cuatro tasas/UID
-  parcial y limpieza; NO se conecta al productor compartido en esta revision.
-- Linux129/129 Release sin skips, tres tests20veces=60 ejecuciones focales,
-  consumidor externo instalado reconstruido/ejecutado exit0. MSVC3/3 focales,
-  sin warnings C++ nuevos/D9025 esperado; N03 consumidor Windows75 sigue abierto.
-  Logs work/network-shared-*. Native y regresion privados, sin capturar otros PIDs.
+- tests/linux_network_shared.cpp: bytecode subset interpreter, 64 actors
+  with 16 cookies each (1,024 buckets), isolation by actor/UID/start,
+  IPv4/IPv6/TCP/UDP and all four lanes, no context or counter access for
+  unselected actors, startup gate, invalid table, and read/identity/overflow
+  failures. A 17th cookie for the last actor rejects EVERYTHING. Exactly
+  three loads and links for 64 actors.
+- Startup: denials and exceptions at each operation with full rollback.
+  Reads: quality, metadata/table/clock/writer changes, errors, fork,
+  reserved fields, decreases or regressions in bytes/cookies/sequence/registry,
+  and recovery without clearing the validation reference.
+- Private manual WSL run: `--authorized-private-shared-capacity17` in
+  pcinsight-linux-network-capacity-native, outside CTest. The owner prepares
+  17 children and their tokens are associated by pidfd/procfs join BEFORE
+  start. Capture owns exactly eight FDs (two maps, three programs, three
+  links) after owner and query release their resources. UDP uses 64–80 B
+  payloads, twice on IPv4 and once on IPv6; TCP uses IPv4/IPv6, four times
+  64–80 B per direction. The run checks four lanes, cookies, per-actor and
+  global sequences, empty registries, parent TCP/UDP exclusion, fork
+  rejection without affecting the parent, and fresh empty stop/restart.
+  All children exit normally and FD counts return to baseline. From
+  harness startup: prepared at 19 ms, start at 532 ms, measured at 548 ms,
+  and stop after restart at 1,765 ms. Phases include IPC, traffic, and joins;
+  this is NOT a benchmark or universal guarantee. Only ONE real namespace
+  was shared. SO_NETNS_COOKIE was initialized for the oracle. The 64-actor
+  and 1,024-bucket cases are fixtures, not certification of 64 real actors.
+- The earlier PUBLIC provider's 17-actor native regression passes four
+  rates, partial UID sums, and cleanup. It is NOT connected to the shared
+  producer in this revision.
+- Linux Release 129/129 without skips; three tests repeated 20 times each
+  (60 focused runs); installed external consumer rebuilt and exiting 0.
+  MSVC passed 3/3 focused tests with no new C++ warnings; D9025 is expected.
+  The Windows revision 75 consumer failure remains open in N03.
+  Logs: work/network-shared-*. Native tests and regressions are private and
+  capture no other PIDs.
 
-## Pendiente inmediato
+## Next step at this checkpoint
 
-Integrar este productor con una coleccion de selecciones autenticadas: pidfds
-propios, joins antes/despues, calidad, baselines y cuatro tasas/UID parciales,
-sin perder el contrato de update_selection/origen retenido. Despues proveedor
-publico/Monitor/Sampler y admision/retiro automaticos con cobertura explicita.
-No publicar estos contadores como red total de ProcessInfo/UserSession/apps.
-No cubre todo I/O asincrono, actores kernel, bytes de enlace, retransmisiones,
-todos los kernels/controladores ni multiples namespaces reales validados.
+Integrate the producer with authenticated selections: owned pidfds, joins
+before and after, quality checks, baselines, four rates, and partial UID
+sums, without losing the update_selection and retained-counter-origin
+contract. Next come the public provider, Monitor, Sampler, and automatic
+admission/removal with explicit coverage. Do not publish these counters
+as total network usage for ProcessInfo, UserSession, or apps. This does
+not cover all asynchronous I/O, kernel actors, link-layer bytes, or
+retransmissions, or validate all kernels, drivers, or multiple real namespaces.
 
-Sin cambio de API/layout publico/GUI/persistencia/dependencias/CLI nuevos.
-Control oficial sin credito parcial:57/75=76,0% cerrado,18/75=24,0% abierto.
+No new public API/layout, GUI, persistence, dependencies, or CLI.
+Official count without partial credit: 57/75 = 76.0% closed,
+18/75 = 24.0% open.

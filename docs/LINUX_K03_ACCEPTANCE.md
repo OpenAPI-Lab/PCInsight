@@ -1,25 +1,48 @@
-# K03: aceptación privada de supervisores Linux
+# K03: private acceptance testing for Linux supervisors
 
-Esta comprobación está separada de las pruebas de protocolo existentes. No instalar ni activar un init, usar servicios personales, invocar el gestor del host o ejecutar scripts SysV para completar esta lista. Si no hay runtime ni entorno adecuado, registrar «no ejecutado» y pasar a otra subtarea.
+This check is separate from the existing protocol tests. Do not install or
+activate an init system, use personal services, invoke the host's manager, or
+run SysV scripts to complete this list. If the runtime or a suitable environment
+is unavailable, record “not run” and move to another subtask.
 
-## Preparación y límites
+## Setup and limits
 
-1. Usar un entorno de prueba que ya tenga el runtime. Registrar distribución, versión del supervisor y cómo se aisló. Para runit/s6, usar un directorio privado nuevo y un solo supervisor hijo de la prueba, no el árbol de servicios de la máquina. Para OpenRC, usar una instancia desechable con catálogo y estado propios y un servicio sintético; no apuntar al OpenRC del host. No reutilizar rutas de pruebas previas.
-2. El servicio sintético debe permanecer activo hasta que lo detengan, sin red ni acceso a datos del usuario. Conservar control independiente del hijo lanzado para limpiar con tiempo límite aunque falle la biblioteca. No señalar PIDs obtenidos del inventario. Si no se puede garantizar aislamiento y limpieza, no ejecutar.
-3. Consultar inventario y estado por la biblioteca; contrastar con el ciclo de vida observado del servicio de prueba. Registrar separadamente la entrega de cada solicitud, el estado posterior y, cuando proceda, la nueva identidad del proceso. Una entrega satisfactoria sin transición no cuenta como aceptación.
+1. Use a test environment that already has the runtime. Record the distribution,
+   supervisor version, and isolation method. For runit/s6, use a new private
+   directory and a single supervisor that is a child of the test, not the
+   machine's service tree. For OpenRC, use a disposable instance with its own
+   catalog and state and a synthetic service; do not target the host's OpenRC.
+   Do not reuse paths from previous tests.
+2. The synthetic service must stay active until stopped, with no network or
+   access to user data. Keep independent control of the child that was launched
+   so cleanup can finish within a time limit even if the library fails. Do not
+   signal PIDs obtained from the inventory. Do not run the test unless isolation
+   and cleanup can be guaranteed.
+3. Query inventory and state through the library and compare them with the test
+   service's observed lifecycle. Record each request's delivery, the subsequent
+   state, and, where applicable, the new process identity separately. Successful
+   delivery without a transition does not count as acceptance.
 
-| Proveedor | Evidencia positiva necesaria |
+| Provider | Required positive evidence |
 | --- | --- |
-| runit | `runsv` real; inventario del directorio privado y start, stop, restart de la entrada seleccionada. Comprobar que el reinicio reemplaza al hijo anterior, no solo que permanece `running`. |
-| s6 | `s6-supervise` real; comprobar inventario y transiciones de la entrada privada. Registrar readiness solo si el servicio de prueba la anuncia y se observa independientemente. |
-| OpenRC | Runtime real y selección pública explícita de la entrada privada; inventario sin scripts, luego una solicitud consentida por cada start/stop/restart. No derivar vida o PID de marcas. |
-| SysV | Inventario de solo lectura separado de control. Control no ejecutado: falta autorización para la excepción de scripts; la autorización OpenRC no se extiende a SysV. |
+| runit | Real `runsv`; inventory of the private directory and start, stop, and restart of the selected entry. Verify that restart replaces the old child, not just that it remains `running`. |
+| s6 | Real `s6-supervise`; check inventory and transitions for the private entry. Record readiness only if the test service announces it and it is observed independently. |
+| OpenRC | Real runtime and explicit selection of the private entry through the public API. Inventory without scripts, followed by a consented request for each of start/stop/restart. Do not infer liveness or PID from markers. |
+| SysV | Read-only inventory separate from control. Control was not run: the script exception lacks authorization, and OpenRC authorization does not extend to SysV. |
 
-Los IDs `sysv-file:...` son referencias de inventario, no nombres systemd ni
-autorización para ejecutar scripts. El consumidor no debe quitar el prefijo y
-reenviar el nombre a otra ruta de control. La prueba de selección comprueba el
-rechazo de start/stop/restart al recibir un ID SysV en la API de control systemd.
+`sysv-file:...` IDs are inventory references, not systemd names or authorization
+to run scripts. The caller must not strip the prefix and forward the name to
+another control path. The selection test checks that the systemd control API
+rejects start/stop/restart when given a SysV ID.
 
-Para los controles autorizados, conservar además un rechazo sin despacho (por ejemplo, sin consentimiento) y constancia de que no quedaron procesos o servicios de prueba. Los [fixtures ya existentes](LINUX_K03_AUDIT.md) prueban guardas y proyección, no sustituyen estos resultados.
+For authorized control paths, also record a rejection without dispatch (for
+example, without consent) and verify that no test processes or services remain.
+The [existing fixtures](LINUX_K03_AUDIT.md) demonstrate guards and projection;
+they do not replace these results.
 
-Revisión 173: Ubuntu WSL, 18/18 pruebas focales (runit, s6, OpenRC, SysV y selección). La primera consulta de rutas con variables fue inválida por expansión en el shell de lanzamiento. La consulta corregida con argumentos literales (`command -v`, `whereis -b` y comprobación de rutas específicas OpenRC) no encontró ejecutables. Esto no demuestra ausencia fuera de las rutas consultadas. Aceptación real no ejecutada; no se instaló ni arrancó un runtime.
+Revision 173: Ubuntu WSL, 18/18 focused tests (runit, s6, OpenRC, SysV, and
+selection). The first path lookup using variables was invalid because the
+launching shell expanded them. The corrected lookup with literal arguments
+(`command -v`, `whereis -b`, and checks of specific OpenRC paths) found no
+executables. This does not establish absence outside the paths checked. Real
+acceptance was not run, and no runtime was installed or started.

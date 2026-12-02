@@ -1,93 +1,109 @@
-# s6: condiciones raw asociadas al destino de control
+# s6: raw conditions tied to the control target
 
-Revisión136/K03. API `pcinsight/linux_s6.hpp`: `LinuxS6Control::read_record()`,
-`observe_linux_s6_condition()` y `LinuxS6Observation`.
+Revision 136/K03. API in `pcinsight/linux_s6.hpp`: `LinuxS6Control::read_record()`,
+`observe_linux_s6_condition()`, and `LinuxS6Observation`.
 
 ```cpp
 auto opened = pcinsight::LinuxS6Control::open("/service/ejemplo");
-if (!opened.value) { /* mostrar note/support */ return; }
+if (!opened.value) { /* show note/support */ return; }
 auto op = std::make_unique<pcinsight::LinuxS6Observation>(*opened.value);
-auto delivered = op->start(pcinsight::ServiceAction::restart, consentimiento);
-// Si delivered: programar poll() desde el timer propio del GUI y leer report().
-// condition_observed NO significa job terminado, vida o readiness.
+auto delivered = op->start(pcinsight::ServiceAction::restart, consent);
+// If delivered, schedule poll() from the GUI's timer and read report().
+// condition_observed does NOT mean the job completed or the service is alive or ready.
 ```
 
-## Target y condiciones
+## Target and conditions
 
-read_record() comprueba contexto y pins del handle antes/después de leer raw35
-relativo al servicio fijado. Sustituir control/supervise invalida esa lectura.
-Cambiar el alias absoluto original NO redirige al nuevo servicio: igual que
-request(), sigue el target fijado. Sin probe de lock/reader, autenticación de
-peer, petición adicional, exec/CLI/scripts, señal o elevación. Archivo disponible
-sin reader sigue siendo registro histórico, nunca prueba de supervisor vivo.
+read_record() checks the handle's context and pins before and after reading
+the raw 35-byte record relative to the pinned service. Replacing control or
+supervise invalidates the read. Changing the original absolute alias does
+NOT redirect it to the new service: like request(), it follows the pinned
+target. It does not probe for a lock or reader, authenticate the peer, make
+another request, run exec/CLI/scripts, send signals, or elevate privileges.
+An available file with no reader remains a historical record, never proof
+of a live supervisor.
 
-La función pura valida acción, ambos TAI nanosegundos y PID elegible Linux
-(0..INT32_MAX). El decoder raw conserva u64 sin truncado; no implica elegibilidad
-de ciclo de vida ni identidad local. Las reglas sobre el registro posterior son:
+The pure function validates the action, both TAI nanosecond fields, and
+whether the PID fits the eligible Linux range (0..INT32_MAX). The raw decoder
+retains the full u64; that does not imply lifecycle eligibility or local
+identity. The rules for the subsequent record are:
 
-| Acción | Condición raw |
+| Action | Raw condition |
 |---|---|
-| start | PID positivo, want_up, sin finishing ni paused |
-| stop | PID cero, want_down, sin finishing ni paused |
-| restart | Condición start y changed_at_tai64n estrictamente posterior a baseline |
+| start | Positive PID, want_up, neither finishing nor paused |
+| stop | Zero PID, want_down, neither finishing nor paused |
+| restart | Start condition and changed_at_tai64n strictly later than baseline |
 
-Comparación TAI12 lexicográfica sin conversión Unix/uptime/steady. Cambiar PID
-con misma época no basta; misma cifra PID con nueva época puede satisfacerla,
-sin probar identidad o causa. Cambiar solo readystamp/ready_reported no confirma
-restart. Ready se ignora (puede ser true estando down); finishing impide confundir
-el PID de finish con el daemon; el gap down/want_up no satisface stop. Si TAI
-retrocede puede no observarse restart: no se inventa una confirmación.
+The 12 TAI bytes are compared lexicographically, without conversion to Unix
+time, uptime, or steady-clock time. A different PID with the same timestamp
+is insufficient; the same PID number with a later timestamp can satisfy the
+condition without proving identity or cause. Changing only readystamp or
+ready_reported does not confirm restart. Ready is ignored because it can
+be true while down. The finishing check avoids confusing the finish process's
+PID with the daemon's. The down/want_up gap does not satisfy stop. If TAI
+moves backwards, restart may not be observed; no confirmation is invented.
 
-**Condición raw observada NO prueba vida, frescura del archivo, readiness ni
-causalidad de la orden.** Start/stop pueden ya cumplir baseline y observar luego
-el mismo registro sin cambios. No se presenta como transición causal ni se
-equivale a s6-svwait/eventos/job. delivery.completed SIEMPRE UNKNOWN, incluso
-cuando target_condition_observed=true.
+**An observed raw condition does NOT prove liveness, file freshness,
+readiness, or that the request caused the state.** Start/stop may already
+satisfy the baseline, and the same unchanged record may be observed later.
+It is not reported as a causal transition or equivalent to s6-svwait,
+events, or jobs. delivery.completed is ALWAYS UNKNOWN, even when
+target_condition_observed=true.
 
-## Una solicitud, polling del llamador
+## One request, caller-driven polling
 
-Constructor/report sin I/O. start exige consentimiento antes de leer, acción
-válida/timeout1..60000ms (7s default) y baseline available/elegible. Baseline
-ausente/estimated/ineligible no envía nada. El control directo134 sigue separado.
-Denegación/argumento inválido deja idle; otra terminalización consume instancia.
+Construction and report perform no I/O. start requires consent before reading,
+a valid action, a timeout of 1–60,000 ms (7 s by default), and an available,
+eligible baseline. An absent, estimated, or ineligible baseline sends nothing.
+Revision 134 direct control remains separate. Denial or invalid arguments
+leave the instance idle; other terminal outcomes consume it.
 
-steady_clock mide desde antes de baseline; si esta agota ventana no se entrega.
-Tras request se retienen conteos sin asignaciones de memoria adicionales; el
-source nativo prepara sus resultados antes del write y el seam privado debe
-cumplir ese contrato. No retry, worker, timer, sleep, espera activa o undo.
+steady_clock measures from before the baseline. If that read exhausts the
+window, nothing is delivered. After request, counts are retained without
+additional allocation. The native source prepares results before writing,
+and the private seam must obey that contract. No retry, worker, timer, sleep,
+busy wait, or undo.
 
-El reloj por sí solo no cambia report(): el llamador debe invocar poll() para
-avanzar observación/timeout. poll explícito: registro válido no coincidente -> false/pending; unavailable,
-estimated o ineligible -> UNKNOWN sin last-good sustituto. Poll iniciado después
-del deadline no lee. Si termina tarde guarda latest pero no confirma en ventana;
-positiva terminada exactamente en deadline sí se acepta. Timeout NO prueba que
-la orden fracasó y no cancela I/O. Retroceso steady/excepción -> failed con
-entrega conservada; parcial/error no se reintenta. condition_observed congela
-informe/sampled_at y otro poll no lee. close abandona idle/pending/libera fuentes,
-sin lectura final, stop o cancelación del servicio; destructor tampoco actúa.
-Host coordina hilos/vida/fork/setns/credenciales/FD; callbacks privados no reentran.
-No snapshot atómico, prueba de peer o garantía de detectar todo ABA.
+Time passing alone does not change report(): the caller must call poll()
+to advance observation or timeout. On explicit poll, a valid nonmatching
+record yields false/pending; unavailable, estimated, or ineligible results
+yield UNKNOWN with no substitution of the last good value. A poll that starts
+after the deadline does not read. A late result is kept in latest but does not
+confirm the condition within the window; a positive read finishing exactly
+at the deadline counts. Timeout does NOT prove the request failed and does not
+cancel I/O. A backwards steady clock or an exception ends in failed with
+delivery data preserved; partial delivery and errors are not retried.
+condition_observed freezes the report and sampled_at; further polls do not
+read. close abandons idle/pending and releases sources without a final read,
+stop, or service cancellation. The destructor does not act on the service
+either. The host coordinates threads/lifetime/fork/setns/credentials/FDs;
+private callbacks must not reenter. There is no atomic snapshot, proof of
+peer identity, or guarantee of detecting all ABA changes.
 
-## Evidencia y pendientes
+## Evidence and remaining work
 
-Test determinista por instancia: consentimiento/argumentos/baseline sin entrega,
-una orden, completion falso suprimido, épocas/PID/readystamp/flags/gap, u64/TAI
-ineligible, unavailable/estimated, deadline exacto/tardío, overflow/retroceso,
-excepción/parcial/error con conteos, abandono y reporte congelado.
+Deterministic per-instance tests cover consent/arguments/baseline without
+delivery, one request, suppression of false completion, timestamps/PID/
+readystamp/flags/gaps, ineligible u64/TAI, unavailable/estimated reads, exact
+and late deadlines, overflow/backwards clock, exceptions/partial delivery/
+errors with counts, abandonment, and frozen reports.
 
-Fixture Linux FIFO/status privados: start/restart/stop observados como patrones,
-alias cambiado a otro árbol no cambia origen de lectura; finish/readiness-only/
-gap rechazados; baseline ausente no escribe; control sustituido invalida lectura;
-FD sin fuga. **El test cambia registros, no un s6-supervise real.** No aceptación
-real, vida o causalidad demostradas. MSVC solo condiciones/reloj/fallback
-portables; consumidor SDK enlaza símbolos nuevos.
+Private Linux FIFO/status fixtures observe start/restart/stop as patterns.
+Changing an alias to another tree does not change the read source. Finish,
+readiness-only changes, and the gap are rejected. A missing baseline does
+not write; a replaced control invalidates the read; no FDs leak.
+**The test changes records, not a real s6-supervise.** It does not establish
+real acceptance, liveness, or causation. MSVC covers portable conditions,
+clock handling, and fallback only. The SDK consumer links the new symbols.
 
-K03 sigue abierta por integración/aceptación real/otros init. OpenRC scripts132
-sin autorización/aplazado e I07 observador intactos. Siguiente: inventario SysV
-read-only; no inferir una excepción para ejecutar scripts de control.
+At this checkpoint K03 remains open for integration, real acceptance, and
+other init systems. OpenRC revision 132 scripts remain deferred without
+authorization, and the I07 observer is unchanged. Next: read-only SysV
+inventory. Do not infer an exception to execute control scripts.
 
-Fuente primaria de flags/marcas revisada:
+Primary source reviewed for flags and timestamps:
 [s6-supervise.c](https://raw.githubusercontent.com/skarnet/s6/master/src/supervision/s6-supervise.c).
-Estas condiciones/ventana son contrato propio, no réplica de su FSM.
-[Control](LINUX_S6_CONTROL.md), [raw35](LINUX_S6.md),
-[inventario](LINUX_S6_INVENTORY.md).
+These conditions and the window are PCInsight's own contract, not a replica
+of the supervisor's state machine.
+[Control](LINUX_S6_CONTROL.md), [raw 35-byte record](LINUX_S6.md),
+[inventory](LINUX_S6_INVENTORY.md).

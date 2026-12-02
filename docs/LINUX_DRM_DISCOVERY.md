@@ -1,81 +1,92 @@
-# Descubrimiento limitado de clientes DRM Linux
+# Bounded discovery of Linux DRM clients
 
-discover_linux_drm_clients, en pcinsight/linux_drm.hpp, descubre PID/fd visibles
-sin que el consumidor los enumere manualmente. No modifica Monitor, lanza hilos,
-ejecuta programas, instala dependencias ni abre dispositivos GPU.
+discover_linux_drm_clients, in pcinsight/linux_drm.hpp, discovers visible
+PID/fd pairs without requiring the consumer to enumerate them manually.
+It does not change Monitor, start threads, run programs, install
+dependencies, or open GPU devices.
 
 ```cpp
-pcinsight::LinuxDrmGpuSampler rates; // conservar entre ticks del consumidor
-pcinsight::LinuxDrmDiscoveryOptions limits; // 4096 procesos,65536 fd,512 lecturas
+pcinsight::LinuxDrmGpuSampler rates; // Retain between consumer ticks.
+pcinsight::LinuxDrmDiscoveryOptions limits; // 4,096 processes, 65,536 FDs, 512 reads.
 auto found = pcinsight::discover_linux_drm_clients(limits);
 if (found.value) {
     auto selected_rates = rates.sample(found.value->observations);
-    // Mostrar scope, errores y límites junto al resultado.
-    // selected_rates NO representa utilización total de GPU.
+    // Display scope, errors, and limits with the result.
+    // selected_rates does NOT represent total GPU utilization.
 } else {
-    rates.reset(); // no conservar una base si no se pudo iniciar el barrido
+    rates.reset(); // Do not retain a baseline if the sweep could not start.
 }
 ```
 
-## Recorrido y cobertura
+## Sweep and coverage
 
-Enumera entradas numéricas de /proc y /proc/PID/fdinfo. Para cada descriptor,
-stat de /proc/PID/fd/N determina si es character-device; sysfs identifica su
-subsistema. Solo candidatos DRM pasan al lector completo de LINUX_DRM_CLIENT.md,
-que revalida proceso, cliente y PCI. No se interpretan pipes/sockets como GPU ni
-se abre /dev/dri para crear un cliente de prueba. Las lecturas aceptadas conservan
-duplicados para que LinuxDrmGpuSampler deduplique por PCI/client-id.
+The reader enumerates numeric entries in /proc and /proc/PID/fdinfo.
+For each descriptor, stat on /proc/PID/fd/N checks whether it is a
+character device; sysfs identifies its subsystem. Only DRM candidates
+reach the [full DRM client reader](LINUX_DRM_CLIENT.md), which
+revalidates process, client, and PCI. Pipes and sockets are not treated
+as GPUs, and /dev/dri is not opened to create a test client. Accepted
+reads retain duplicates so LinuxDrmGpuSampler can deduplicate by
+PCI/client-id.
 
-El resultado se marca estimated SIEMPRE, incluso sin fallos ni límites: procfs
-puede ocultar procesos, namespaces/contenedores restringen visibilidad y el driver
-puede no publicar contadores. No es un snapshot atómico de procesos ni hardware.
+The result is **always estimated**, even without errors or reached
+limits. Procfs can hide processes, namespaces and containers restrict
+visibility, and the driver may omit counters. This is not an atomic
+snapshot of processes or hardware.
 
-Contadores del barrido:
+Sweep counters:
 
-- processes_seen: procesos cuyo directorio de descriptores se intentó enumerar.
-- descriptors_seen: entradas cuya clasificación se intentó.
-- drm_candidates: descriptores clasificados DRM, incluidos los que luego fallan.
-- directory_failures: fallos al listar fdinfo; incluyen salida del proceso y acceso.
-- unclassified_descriptors: no se pudo determinar el subsistema/tipo.
-- unreadable_drm_clients: candidato sin lectura válida de tiempos ns/identidad.
-- permission_denials: operaciones denegadas, no número de usuarios únicos.
+- processes_seen: processes whose descriptor directories the sweep tried to list.
+- descriptors_seen: entries for which it attempted classification.
+- drm_candidates: descriptors classified as DRM, including later failures.
+- directory_failures: fdinfo listing failures, including process exit and access errors.
+- unclassified_descriptors: subsystem or type could not be determined.
+- unreadable_drm_clients: candidate without valid ns timing or identity data.
+- permission_denials: denied operations, not a count of distinct users.
 
-No todas las entradas enumeradas llegan a leerse si se agota un límite. Error
-inicial de /proc devuelve resultado ausente; fallos posteriores dejan un barrido
-parcial con contadores. Las observaciones contienen SOLO lecturas disponibles.
-Una lista vacía no significa GPU inactiva ni utilización0. El consumidor puede
-agregar ese subconjunto accesible mostrando su cobertura; nunca es carga global.
+Not every enumerated entry is read if a limit is reached. An initial
+/proc error returns absence. Later failures yield a partial sweep with
+counters. Observations contain only available reads. An empty list does
+not mean GPU inactivity or zero utilization. Consumers can aggregate
+the accessible subset and display its coverage, never as global load.
 
-## Límites
+## Limits
 
-Por defecto:4096 procesos,65536 descriptores,512 observaciones y presupuesto
-cooperativo250ms. Configurables hasta65536/262144/2048/60000ms respectivamente,
-con mínimos1. Límite adicional65536 registros de motor,128 por lectura: el lote
-cabe en el agregador sin truncamiento posterior. Flags limit_reached y
-time_limit_reached indican interrupción/límites de enumeración; started_at y
-finished_at exponen el intervalo real. Se conserva una selección parcial explícita,
-no se promete que sea el conjunto de PID más bajos o el de mayor carga.
+Defaults: 4,096 processes, 65,536 descriptors, 512 observations, and a
+250 ms cooperative budget. The respective maxima are 65,536, 262,144,
+2,048, and 60,000 ms, with a minimum of one each. An additional limit of
+65,536 engine records, 128 per read, lets the batch fit the aggregator
+without later truncation. limit_reached and time_limit_reached indicate
+interruption or enumeration limits. started_at and finished_at expose
+the actual interval. The result retains an explicit partial selection,
+without promising the lowest PIDs or the busiest processes.
 
-Se comprueba tiempo entre operaciones, pero NO se interrumpe opendir/readdir,
-stat ni una lectura de kernel/driver bloqueada. El presupuesto no es un timeout
-duro. Windows devuelve unsupported sin escanear nada. La API es opt-in explícita;
-Monitor/Sampler general no adquiere este coste automáticamente.
+Time is checked between operations. A blocked opendir/readdir, stat,
+or kernel/driver read is not interrupted. The budget is not a hard
+timeout. Windows returns unsupported without scanning. The API is
+explicitly opt-in; general Monitor/Sampler use does not incur this cost
+automatically.
 
-## Verificación y pendientes
+## Verification and remaining work
 
-Pruebas inyectadas de descubrimiento->agregación con dos clientes y descriptor
-duplicado: segunda muestra20, no30. También permisos, falta de driver stats,
-salida/identidad inválida, directorios inválidos, reloj retrocedido, límites de
-procesos/fd/observaciones/motores/tiempo y parámetros inválidos.
-Barrido nativo limitado WSL:8 procesos intentados,0 fd leídos,8 denegaciones y
-limit_reached=true. Se informa como parcial, no ausencia de uso GPU.
-Linux Release45/45 y Windows58/58; paquetes/consumidores externos ejecutados.
-Build final sin las advertencias de asignación initializer_list del fixture.
+Injected discovery-to-aggregation tests cover two clients with a
+duplicated descriptor: the second sample yields 20, not 30. Cases
+also cover permissions, missing driver stats, exit or invalid identity,
+invalid directories, backward clocks, process/FD/observation/engine/time
+limits, and invalid parameters. A bounded native WSL sweep attempted
+eight processes, read zero FDs, recorded eight denials, and reported
+limit_reached=true. This is partial coverage, not absence of GPU use.
+Linux Release passed 45/45 and Windows Release passed 58/58; packages
+were installed and external consumers ran. The final build had no
+initializer_list assignment warnings from the fixture.
 
-LINUX_DRM_MONITOR.md añade integración opt-in con Monitor/Sampler y resumen de
-cobertura sin vectores raw en el historial. LINUX_DRM_CLASSES.md clasifica pares
-conocidos AMDGPU/i915/Xe. LINUX_DRM_CYCLES.md añade pares busy/total por ciclos
-al mismo lector y pipeline; LINUX_DRM_MAXFREQ.md añade la alternativa maxfreq.
-Pendientes: otros drivers/clases, cobertura
-global y positivo físico DRM/sysfs AMD/Intel/NVIDIA. WSL no expone GPU DRM física;
-el positivo inyectado no certifica hardware ni compatibilidad de todas las distros.
+[Monitor integration](LINUX_DRM_MONITOR.md) adds opt-in Monitor/Sampler
+collection and coverage summaries without raw vectors in history.
+[DRM engine classes](LINUX_DRM_CLASSES.md) classifies known
+AMDGPU/i915/Xe pairs. The [cycle provider](LINUX_DRM_CYCLES.md) adds
+busy/total pairs to the same reader and pipeline, and the
+[maximum-frequency provider](LINUX_DRM_MAXFREQ.md) adds the maxfreq
+alternative. Other drivers and classes, global coverage, and positive
+physical AMD/Intel/NVIDIA DRM/sysfs validation remain pending. WSL does
+not expose a physical DRM GPU. Injected positives do not certify
+hardware or compatibility across all distributions.

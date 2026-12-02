@@ -1,95 +1,111 @@
-# SysV: descripciones LSB sin ejecutar scripts
+# SysV: LSB descriptions without executing scripts
 
-Revisión138/K03. API pública en `pcinsight/linux_sysv.hpp`:
+Revision 138/K03. Public API in `pcinsight/linux_sysv.hpp`:
 
 ```cpp
 auto info = pcinsight::read_linux_sysv_lsb_metadata("/etc/init.d/ejemplo");
 if (info.value) {
-    // short_description y description tienen disponibilidad independiente.
-    // Son comentarios declarados, no publisher/estado/proceso autenticados.
+    // short_description and description have independent availability.
+    // These are declared comments, not authenticated publisher/state/process data.
 }
 ```
 
-`parse_linux_sysv_lsb_metadata(text, input_complete)` es puro. El lector nativo
-selecciona un archivo regular explícito, lee dos veces un prefijo acotado y
-verifica bytes/metadata/contexto antes de parsearlo. No shell/CLI/exec, expansión
-de variables, comandos status/start/stop, subprocess, instalación o cambios al
-archivo. Leer el prefijo puede incluir bytes de cuerpo; **no se evalúan** ni se
-extraen descripciones de código ejecutable. El catálogo137 continúa siendo
-solo metadata filesystem, sin lecturas de contenido automáticas.
+`parse_linux_sysv_lsb_metadata(text, input_complete)` is pure. The native
+reader selects an explicit regular file, reads a bounded prefix twice, and
+verifies bytes, metadata, and context before parsing. It does not invoke
+a shell, CLI, exec, variable expansion, status/start/stop commands, or
+subprocesses, and does not install anything or modify the file. Reading
+the prefix can include body bytes, but **they are not evaluated** and
+descriptions are not taken from executable code. The revision 137 catalog
+still reads only filesystem metadata, with no automatic content reads.
 
-## Subconjunto de comentarios soportado
+## Supported comment subset
 
-Se busca un único bloque `### BEGIN INIT INFO`/`### END INIT INFO` en el preámbulo
-de comentarios inicial. Delimitadores columna cero, espacios/tabs finales y
-CRLF permitidos. Antes/después puede haber líneas vacías o comentarios, incluidos
-comentarios indentados; el primer texto no-comentario termina el preámbulo. No
-se descubren headers en heredocs, strings o código después de ese punto. Una
-cabecera situada tras un comando como set/source no se adivina como metadata.
+The parser looks for one `### BEGIN INIT INFO`/`### END INIT INFO` block
+in the leading comment preamble. Delimiters must start at column zero;
+trailing spaces/tabs and CRLF are allowed. Blank lines and comments,
+including indented comments, can appear before or after. The first
+non-comment text ends the preamble. Headers are not discovered in heredocs,
+strings, or code beyond that point. A header after a command such as set or
+source is not guessed to be metadata.
 
-Dentro del bloque, comentarios columna cero; keywords con un espacio después
-de #. Solo `Short-Description` y `Description` generan campos. Se ignoran otros
-keywords sintácticamente reconocibles: NO se evalúan Provides/Required/Default-
-Start/Stop ni extensiones/política de arranque. Continuaciones de Description
-empiezan con # más tab o al menos dos espacios; se unen con un espacio. No se
-acepta continuación textual huérfana o de otra keyword. Comentarios vacíos de
-continuación no borran Description. Espacios/tabs de valores se normalizan, no
-comillas/variables/backticks/$(...) u otros caracteres de texto visibles.
+Inside the block, comments start at column zero and keywords are preceded
+by one space after #. Only `Short-Description` and `Description` produce
+fields. Other syntactically recognizable keywords are ignored:
+Provides/Required/Default-Start/Stop, extensions, and startup policy are
+NOT evaluated. Description continuations start with # followed by a tab
+or at least two spaces, and are joined with a space. Orphaned text
+continuations or continuations of another keyword are not accepted. Blank
+continuation comments do not erase Description. Spaces/tabs in values are
+normalized; quotes, variables, backticks, $(...), and other visible text
+characters are not interpreted.
 
-Duplicados de campos descriptivos, bloques duplicados/anidados en el preámbulo,
-end huérfano, bloque incompleto, línea no-comentario dentro, texto inválido o
-bounds -> UNKNOWN, sin elegir arbitrariamente un valor. En valores descriptivos:
-UTF-8 scalar estricto sin C0/DEL/C1, sin reparar bytes corruptos; valores de
-keywords ignoradas no se publican. Campos ausentes o vacíos quedan
-UNKNOWN individualmente. Un bloque válido sin campos descriptivos puede dar
-info available con ambos campos UNKNOWN. No fallback a nombre/variable shell.
+Duplicate description fields, duplicate or nested blocks in the preamble,
+an unmatched end, an incomplete block, non-comment lines inside, invalid
+text, or exceeded bounds yield UNKNOWN without arbitrarily picking a value.
+Description values must be strict UTF-8 scalar values with no C0/DEL/C1;
+corrupt bytes are not repaired. Values of ignored keywords are not published.
+Missing or empty fields remain individually UNKNOWN. A valid block without
+description fields can yield available info with both fields UNKNOWN. There
+is no fallback to a name or shell variable.
 
-Límites: input/prefijo64KiB, preámbulo1024 líneas, línea4096 bytes, valor de cada
-línea descriptiva1024 bytes después de quitar sangría/extremos; Description
-unida4096 bytes incluyendo separadores. Exceso no se trunca en silencio. El
-lector permite archivos mayores que64KiB si hay un bloque válido y el inicio
-de código se ve dentro del prefijo. Prefijo truncado que aún es solo comentarios
-no se asume EOF, aunque se haya visto un end: podría haber otro bloque fuera.
-Esto es un subconjunto conservador, no validador LSB completo ni shell parser.
+Limits: 64 KiB input/prefix, 1,024 preamble lines, 4,096 bytes per line,
+1,024 bytes per description line's value after removing indentation and
+trimming, and 4,096 bytes for joined Description including separators.
+Excess input is not silently truncated. The reader accepts files larger than
+64 KiB if a valid block and the beginning of code are both visible in the
+prefix. A truncated prefix still containing only comments is not treated
+as EOF even after an end marker: another block could follow. This is a
+conservative subset, not a full LSB validator or shell parser.
 
-## Identidad, I/O y alcance
+## Identity, I/O, and scope
 
-Path absoluto/sin NUL/hasta32768 bytes, openat2 NO_MAGICLINKS/O_PATH, aliases
-ordinarios permitidos. fstat confirma regular antes de reabrir SOLO el FD propio
-por /proc/self/fd para lectura NONBLOCK/CLOEXEC. FIFO/device/directorio se rechaza
-sin abrirlo para I/O. pread desde offset0 hasta min(tamaño,64KiB), dos veces;
-EOF temprano/errores/bytes distintos o metadata modo/tamaño/dev/inode/mtime/ctime
-cambiada -> UNKNOWN. Se revalida path original y contexto boot/procfs/PID/inicio/
-UID/namespaces/eUID. Permiso denegado se distingue; prueba de permisos solo bajo
-usuario non-root. No caché/worker/timer, garantías de snapshot atómico/ABA o
-deadline duro de I/O. Host serializa fork/setns/credenciales/FD contexto.
+Paths must be absolute, contain no NUL, and be at most 32,768 bytes. The
+reader uses openat2 NO_MAGICLINKS/O_PATH and allows ordinary aliases.
+fstat confirms a regular file before reopening ONLY its own FD through
+/proc/self/fd for NONBLOCK/CLOEXEC reading. FIFO, device, and directory
+targets are rejected without opening them for I/O. It uses pread twice
+from offset 0 up to min(size, 64 KiB). Early EOF, errors, differing bytes,
+or changed mode/size/dev/inode/mtime/ctime metadata yield UNKNOWN. It
+revalidates the original path and boot/procfs/PID/start/UID/namespaces/eUID
+context. Permission denial is distinguished and tested only as non-root.
+There is no cache, worker, timer, atomic snapshot or ABA guarantee, or hard
+I/O deadline. The host serializes fork/setns/credentials/FD-context changes.
 
-Es observación fresca del path dado, NO asociación garantizada con un índice de
-catálogo anterior. No se fusiona por basename con snapshots viejos. Comentarios
-pueden ser falsos/obsoletos: available significa texto declarado leído/validado,
-no publisher, daemon vivo, descripción de un binario en memoria o enablement.
-No se agregan PID, servicio actual, grupo Windows, defaults efectivos o control.
+This is a fresh observation of the given path, NOT a guaranteed association
+with an earlier catalog index. It does not merge with old snapshots by
+basename. Comments can be false or stale. Available means declared text was
+read and validated, not verified publisher, a live daemon, a description
+of an in-memory binary, or enablement. No PID, current service, Windows
+group, effective defaults, or control capability is added.
 
-## Evidencia y pendientes
+## Evidence and remaining work
 
-`tests/linux_sysv_lsb.cpp`: formato/CRLF/continuaciones/ausente-vacío, literal
-shell/Unicode, UTF-8/C0/C1 inválidos, duplicados/anidados/heredoc/body no metadata,
-input truncado, límites64KiB/1024líneas/4096línea/1024valor y descripción exacta4096
-frente a exceso. Primer fixture falló por contar sangría en valor1024; corregido
-y logs iniciales conservados, sin ocultarlo como fallo externo.
+`tests/linux_sysv_lsb.cpp` covers format, CRLF, continuations, missing and
+empty values, literal shell text and Unicode, invalid UTF-8/C0/C1,
+duplicate and nested blocks, heredoc/body text not treated as metadata,
+truncated input, 64 KiB/1,024-line/4,096-byte line/1,024-byte value limits, and
+a joined description of exactly 4,096 bytes versus excess. The first fixture
+failed because it counted indentation toward the 1,024-byte value limit.
+It was corrected and the initial logs were kept, without attributing the
+failure to an external cause.
 
-Nativo privado: archivo >64KiB con sentinel de no ejecución, alias, ausente sin
-crear, FIFO/directorio/magiclink, header truncado, permisos si non-root y FD sin
-fuga. No se ejecuta script/init/servicio real. MSVC prueba parser/fallback;
-SDK enlaza nuevos símbolos. No se afirma aceptación SysV real ni fixtures para
-cada carrera. No cambia HISTORY/formatos, Monitor o modelos previos.
+Private native tests cover a file larger than 64 KiB with a sentinel to
+detect execution, aliases, missing files without creation, FIFO/directory/
+magic link, truncated headers, permissions when non-root, and no FD leaks.
+No real script, init, or service is run. MSVC tests the parser and fallback;
+the SDK consumer links the new symbols. No real SysV acceptance or fixtures
+for every race are claimed. HISTORY/formats, Monitor, and existing models
+are unchanged.
 
-K03 sigue abierta por proyección/integración, control/vida y aceptación real.
-Revisión139 añade [catálogo descrito](LINUX_SYSV_DESCRIBED_CATALOG.md) opt-in,
-ligado al candidato fijado dentro de la misma consulta. No cambia esta API fresca
-ni reinterpreta defaults como habilitado. OpenRCscripts132
-y controlscript SysV siguen sin excepción; I07 observador intacto.
+At this revision, K03 remains open for projection/integration, control/
+liveness, and real acceptance. Revision 139 adds an opt-in
+[described catalog](LINUX_SYSV_DESCRIBED_CATALOG.md) tied to the pinned
+candidate within the same query. It does not change this fresh-read API
+or interpret defaults as enablement. At this checkpoint, OpenRC revision
+132 and SysV control scripts still had no exception. The I07 observer is
+unchanged.
 
-Referencia primaria:
+Primary reference:
 [LSB Comment Conventions](https://refspecs.linuxfoundation.org/LSB_5.0.0/LSB-Core-generic/LSB-Core-generic/initscrcomconv.html).
-No se copia el ejemplo de script ni se ejecutan herramientas de instalación LSB.
+The example script is not copied, and no LSB installation tools are run.

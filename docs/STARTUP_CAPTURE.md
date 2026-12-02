@@ -1,80 +1,93 @@
-# Capturador de referencia end-to-end
+# End-to-end reference startup capture
 
-examples/startup_capture.cpp conecta Monitor, candidatos nativos, observer y
-StartupImpactStore en un flujo ejecutable. Se compila como pcinsight-startup-capture
-si PCINSIGHT_BUILD_EXAMPLES=ON (default). Es un consumidor de ejemplo incluido en
-el proyecto, NO una aplicación externa que la librería necesite ejecutar o instalar.
-El GUI puede usar esas mismas APIs y su propio scheduler sin este ejecutable.
+examples/startup_capture.cpp connects Monitor, native candidates, the
+observer, and StartupImpactStore into an executable flow. It builds as
+pcinsight-startup-capture when PCINSIGHT_BUILD_EXAMPLES=ON (the default).
+This is an example consumer included with the project, **not** an external
+app the library needs to run or install. The GUI can use the same APIs
+and its own scheduler without this executable.
 
 ```text
 pcinsight-startup-capture FILE CAPTURE_ID [DURATION_MS]
 pcinsight-startup-capture --help
 ```
 
-La invocación explícita acepta asociaciones ESTIMADAS por marcadores GIO del UID
-actual. No activa .desktop, no interpreta Exec, no inicia aplicaciones ni modifica
-configuración de login. No es daemon, servicio ni recorder instalado de arranque.
-Linux utiliza fuentes nativas existentes; Windows compila/expone ayuda pero la
-captura devuelve código3 (proveedor no disponible), sin escribir archivo.
+Explicit invocation accepts **estimated** associations from GIO markers
+for the current UID. It does not enable .desktop entries, interpret Exec,
+launch applications, or change login configuration. It is not a daemon,
+service, or installed startup recorder. Linux uses existing native sources.
+Windows builds and displays help, but capture returns code 3 (provider
+unavailable) without writing a file.
 
-## Flujo y ventana
+## Flow and window
 
-Valida argumentos, comprueba destino/directorio y rehúsa sobrescribir un archivo
-existente que StartupImpactStore no pueda cargar. El directorio debe existir.
-Un archivo existente válido se reemplaza con la nueva captura: no es un merge
-ni backup/retención. Esa comprobación previa NO es CAS contra otros escritores:
-usar una ruta privada y serializar invocaciones conforme a STARTUP_STORE.md.
+The example validates arguments and the destination and directory, and
+refuses to overwrite an existing file that StartupImpactStore cannot load.
+The directory must exist. A valid existing file is replaced with the new
+capture; there is no merge, backup, or retention. That preliminary check
+is not compare-and-swap against other writers. Use a private path and
+serialize invocations as described in [startup store](STARTUP_STORE.md).
 
-Obtiene snapshot con procesos/startup y contexto de la propia identidad, descubre
-candidatos, registra baselines y empieza la fase temporizada DESPUÉS de ese primer
-scan. Así las identidades iniciales reciben una ventana entera. Por defecto60s,
-duración entera configurable10ms..1h. Cada250ms vuelve a descubrir solo identidades
-aún no registradas y hace poll; no re-registra identidades cerradas ni duplica CPU.
-Los procesos que aparecen tarde tendrán ventanas más cortas al terminar la fase:
-se conserva unknown/partial o high lower bound, no se inventa low/medium completo.
+It takes a snapshot with process and startup data and its own identity
+context, discovers candidates, registers baselines, and begins the timed
+phase **after** that initial scan. The initial identities thus receive
+a full window. The default is 60 seconds, with a configurable integer
+duration from 10 ms to one hour. Every 250 ms it discovers only identities
+not yet registered and polls. Closed identities are not registered again
+and CPU is not counted twice. Late processes have shorter windows at
+phase end. Unknown, partial, or a high lower bound is retained rather
+than inventing complete low or medium.
 
-Al acabar, hace un último poll, close y save de captura cerrada, con recorded_at y
-capture_id explícitos. Las llamadas nativas pueden ser lentas: tiempo de warmup,
-descubrimiento/I/O y save no están sujetos a cancelación ni deadline absoluto.
-No se acumulan polls atrasados; el siguiente scan se programa desde el reloj
-actual. No escribe nada automáticamente antes del save final. No maneja SIGINT
-como supuesto cierre/guardado seguro ni altera señales del proceso consumidor.
+At the end it polls once more, closes, and saves a closed capture with
+explicit recorded_at and capture_id. Native calls can be slow. Warmup,
+discovery, I/O, and save do not have cancellation or an absolute deadline.
+Missed polls are not accumulated; the next scan is scheduled from the
+current clock. No data is written automatically before the final save.
+The example does not interpret SIGINT as safe closure or saving, or alter
+signals in the consuming process.
 
-## Interpretación
+## Interpretation
 
-Salida resume cantidad de observaciones, ventanas completas individuales, scans
-parciales, intentos inaccesibles y registros rechazados. Esas cuentas de descubrimiento
-son diagnóstico del ejecutable, no un certificado global persistido de cobertura
-del boot. window_complete en el archivo significa duración muestreada del proceso
-sin gaps, no que todas las apps se encontraron ni que arrancaron automáticamente.
-El GUI debe seguir mostrando contexto/fecha histórica/confianza/scope del archivo.
+Output summarizes observations, individual complete windows, partial
+scans, inaccessible attempts, and rejected registrations. Those discovery
+counts diagnose the executable run; they are not a persisted certification
+of global boot coverage. In the file, window_complete means the process
+was sampled for its window without gaps, not that every app was found or
+launched automatically. The GUI should display the file's context,
+historical date, confidence, and scope.
 
-Marcadores GIO pueden provenir de launch manual y no existen en todos los desktops.
-No se verifica la versión/causa de launch del .desktop. Una captura vacía significa
-que NO se encontraron candidatos aceptables, no impacto cero. PID/token/context
-cambiados no se atribuyen a la observación vieja. Si un proceso desaparece entre
-polls se retienen las muestras previas con gap; no se reconstruye su consumo.
-Este ejecutable no es padre de las apps observadas, por lo que no usa waitid/reap
-de procesos ajenos. STARTUP_CHILD_EXIT.md es para supervisores que sí poseen hijos.
+GIO markers can come from a manual launch and are not present on every
+desktop. The .desktop version and launch cause are not verified. An empty
+capture means no acceptable candidates were found, not zero impact.
+Changed PID, token, or context is not attributed to the old observation.
+If a process disappears between polls, earlier samples remain with a
+gap; its missing usage is not reconstructed. This executable is not the
+parent of observed apps and does not use waitid or reap other processes.
+[Child exit sampling](STARTUP_CHILD_EXIT.md) is for supervisors that
+own those children.
 
-Códigos:0 captura guardada;2 argumentos inválidos;3 proveedor/contexto nativo
-no disponible;4 ruta/carga previa/guardado fallidos (puede haberse publicado si
-falla confirmación de durabilidad);5 excepción/fallo de ejecución sin reclamar
-completitud. Una captura puede guardarse con scans parciales: sus límites siempre
-son los descritos arriba, incluso si el proceso devuelve0.
+Exit codes: 0 capture saved; 2 invalid arguments; 3 native provider or
+context unavailable; 4 path, previous load, or save failed (the new file
+may already have been published if durability confirmation failed);
+5 exception or execution failure, with no completeness claim. A capture
+can save despite partial scans. Its limits still apply when the process
+returns 0.
 
-## Verificación
+## Verification
 
-Linux35/35 y Windows45/45 Release, paquetes/consumidores instalados ejecutados.
-Prueba Linux lanza SOLO este consumidor y un fixture C++ propio con marcadores
-antes de exec, XDG/directorio/archivo privados. Flujo real con300ms: encuentra la
-identidad exacta, obtiene delta estimado, cierra ventana, guarda y carga archivo.
-Comprueba que .desktop sigue idéntico y que su Exec nunca se ejecutó. Duraciones
-inválidas/ID vacío no sobrescriben la captura, archivo corrupto permanece intacto,
-directorio ausente se rechaza, nueva captura vacía reemplaza sin acumular filas.
-Todos los hijos del test son recolectados por el test, no por el consumidor.
-Ayuda funciona en ambos sistemas; Windows se verificó también código3 sin archivo.
+Linux Release passed 35/35 and Windows Release passed 45/45, with
+installed packages and consumers run. The Linux test launches **only**
+this consumer and its own C++ fixture with markers set before exec,
+using private XDG, directory, and file paths. The real 300 ms flow finds
+the exact identity, obtains an estimated delta, closes the window,
+saves, and loads the file. The .desktop remains identical and its Exec
+never runs. Invalid durations and empty IDs do not overwrite the
+capture; a corrupt file is preserved; a missing directory is rejected;
+and a new empty capture replaces without accumulating rows. The test,
+not the consumer, reaps all test children. Help works on both systems.
+Windows also returned code 3 without writing a file.
 
-Pendiente: iniciar recorder temprano mediante integración explícita elegida por el
-consumidor, probar causa fiable de autostart por proveedor y capturar procesos
-ajenos breves/descendientes. No cerrar startup impact completo por este ejemplo.
+Remaining work includes early recorder startup through explicit
+consumer-chosen integration, reliable provider-specific autostart cause,
+and capture of other short-lived processes and descendants. This example
+does not complete startup impact.

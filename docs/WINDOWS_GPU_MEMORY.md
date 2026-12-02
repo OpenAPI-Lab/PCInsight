@@ -1,106 +1,117 @@
-# Memoria dinámica GPU Windows
+# Dynamic Windows GPU memory
 
-Revision56: [consulta AMD experimental](WINDOWS_AMD_RUNTIME_MEMORY.md), por
-eleccion explicita del usuario, agrega tipos/llamada separados y opt-in para
-estimaciones del runtime. No completa memory_available_bytes ni se activa en
-Monitor/Sampler. Nueva evidencia primaria aclara size_t[2], pero no suprime el
-problema de alcance/presupuestos/caches/recursos internos del runtime.
+Revision 56: the [experimental AMD query](WINDOWS_AMD_RUNTIME_MEMORY.md),
+explicitly chosen by the user, adds separate opt-in types and a call for
+runtime estimates. It does not fill memory_available_bytes or run in
+Monitor/Sampler. New primary evidence clarifies size_t[2], but does not
+resolve the scope, budgets, caches, or internal runtime resources.
 
-Actualizacion revision54: [NVML Windows](WINDOWS_NVML_MEMORY.md) puede completar
-memory_available_bytes DESPUES de esta etapa PDH, solo para una NVIDIA root
-inequivoca por CUDA LUID/UUID y KMT count1. No resta capacidad DXGI menos PDH
-ni altera los contadores/capacidades de abajo. Memoria sin asignar reportada por
-NVML, no garantia allocatable ni presupuesto del llamador. Sin positivo fisico
-NVIDIA aun; AMD/Intel y los fallos siguen desconocidos. Las referencias siguientes
-a free desconocido describen esta etapa PDH, no la nueva fuente independiente.
+Revision 54 update: [Windows NVML](WINDOWS_NVML_MEMORY.md) can fill
+memory_available_bytes AFTER this PDH stage, only for an unambiguously
+identified NVIDIA root device matched by CUDA LUID/UUID with KMT count 1.
+It does not subtract PDH usage from DXGI capacity or change the counters
+or capacities below. NVML reports unallocated memory, not a guarantee
+that it can be allocated or a budget for the caller. There is no positive
+result on physical NVIDIA hardware yet; AMD/Intel and failure cases remain
+unknown. References below to unknown free memory describe this PDH stage,
+not the new independent source.
 
-WindowsGpuMemory, integrado en Monitor con include_gpus, lee PDH local en inglés:
-GPU Adapter Memory(*) / Dedicated Usage y Shared Usage. No ejecuta herramientas,
-no crea dispositivo D3D, no carga un benchmark y no instala servicios. Solo usa
-PDH del sistema y los LUID del inventario DXGI de WINDOWS_GPU_INVENTORY.md.
+WindowsGpuMemory, integrated into Monitor through include_gpus, reads
+the English local PDH counters GPU Adapter Memory(*) / Dedicated Usage
+and Shared Usage. It runs no tools, creates no D3D device, runs no benchmark,
+and installs no services. It uses only system PDH and the LUIDs from the
+[DXGI inventory](WINDOWS_GPU_INVENTORY.md).
 
-## Campos y alcance
+## Fields and scope
 
-- dedicated_memory_used_bytes: uso dedicado reportado por el contador de adaptador,
-  en bytes, para una instancia física inequívoca bajo ese LUID.
-- shared_memory_used_bytes: uso de memoria de sistema compartida, separado.
-- memory_used_bytes legacy: alias del uso DEDICADO anterior, NO suma total de
-  dedicated+shared ni uso del propio proceso de PCInsight.
-- dedicated_memory_bytes/shared_memory_bytes conservan CAPACIDADES estáticas de
-  DXGI, no cambian a significar uso. dedicated_system_memory_bytes sigue separado.
-- memory_available_bytes queda desconocido: restar el uso PDH de una capacidad
-  DXGI no certifica memoria libre/allocatable ni presupuesto de un proceso.
+- dedicated_memory_used_bytes: dedicated usage, in bytes, reported by the
+  adapter counter for an unambiguous physical instance under that LUID.
+- shared_memory_used_bytes: shared system memory usage, tracked separately.
+- Legacy memory_used_bytes: alias for the DEDICATED usage above, NOT the
+  sum of dedicated and shared usage or usage by PCInsight's own process.
+- dedicated_memory_bytes/shared_memory_bytes retain DXGI's static CAPACITIES;
+  they do not become usage fields. dedicated_system_memory_bytes stays separate.
+- memory_available_bytes remains unknown: subtracting PDH usage from DXGI
+  capacity does not establish free or allocatable memory or a process budget.
 
-Los nuevos contadores son de ADAPTADOR, no GPU Process Memory. No se suman
-procesos (pueden compartir allocations y duplicar el conteo). Tampoco se usa
-IDXGIAdapter3::QueryVideoMemoryInfo como memoria global: su CurrentUsage y Budget
-son del proceso llamador. Un consumidor que precise presupuestos por proceso
-necesitaría otro contrato explícito; no se disfraza ese ámbito como total GPU.
-Actualización: WINDOWS_GPU_PROCESS_BUDGET.md añade ese contrato separado para
-el llamador/nodo0 (LOCAL/NON_LOCAL), sin rellenar memory_available_bytes global.
+The new counters are for the ADAPTER, not GPU Process Memory. Process values
+are not added: shared allocations could be counted twice. Likewise,
+IDXGIAdapter3::QueryVideoMemoryInfo is not treated as global memory; its
+CurrentUsage and Budget apply to the calling process. A consumer that needs
+per-process budgets would need a separate contract; that scope is not passed
+off as a GPU total. Update: the [GPU process budget guide](WINDOWS_GPU_PROCESS_BUDGET.md) adds that separate
+contract for the caller and node 0 (LOCAL/NON_LOCAL), without filling the
+global memory_available_bytes field.
 
-PDH se pide como entero64 con NOSCALE/NOCAP100: bytes completos, sin escalado
-automático ni double que pierda precisión por encima de2^53. Cero válido del
-contador se conserva; item/status negativo, ausente o inválido no produce cero.
-El uso puede superar una capacidad DXGI de distinto ámbito/reservas; no se clampa
-ni se calcula un free negativo/ficticio. Consultas dedicated/shared son separadas,
-no una instantánea atómica entre sí, con inventario o con otros adaptadores.
+PDH values are requested as 64-bit integers with NOSCALE/NOCAP100: whole
+bytes without automatic scaling or a double that loses precision above 2^53.
+A valid counter zero is preserved. A negative, absent, or invalid item or
+status does not produce zero. Usage can exceed a DXGI capacity with a
+different scope or reservations; it is not clamped and no negative or
+invented free value is calculated. Dedicated and shared queries are
+separate, not an atomic snapshot with one another, inventory, or other adapters.
 
-## Identidades y lifecycle
+## Identities and lifecycle
 
-Nombres aceptados: luid_0xHHHHHHHH_0xLLLLLLLL_phys_N, hex upper/lower y decimal
-N representable en32 bits. Se enlazan a dxgi-luid:high:low, no por orden/modelo.
-_Total y nombres de contadores por proceso no se atribuyen a ninguna GPU.
-Dos instancias con el mismo LUID, sean duplicadas o distintos nodos físicos,
-dejan ese recurso desconocido: no hay suma automática de linked adapters.
-No se promete cobertura de nodos que un driver no exponga. Formato LUID alterado
-o sufijos ambiguos se rechazan, no se toma una coincidencia parcial.
+Accepted names: luid_0xHHHHHHHH_0xLLLLLLLL_phys_N, with upper- or lower-case
+hex and a decimal N representable in 32 bits. They are matched to
+dxgi-luid:high:low, not by order or model. _Total and per-process counter
+names are not assigned to a GPU. Two instances with the same LUID, whether
+duplicates or different physical nodes, leave that resource unknown.
+Linked adapters are not automatically summed. Coverage of nodes not
+exposed by a driver is not promised. Changed LUID formats and ambiguous
+suffixes are rejected rather than partially matched.
 
-Cada Monitor conserva sus propias dos queries/counters. Se requiere primera
-colección de preparación y otra nueva para publicar valores, aunque memoria
-sea gauge y no tasa temporal; nunca se fabrica un delta. Fallo open/add/collect/
-array descarta solo esa query; recovery exige preparación y colección nuevas.
-Fallo de Shared no borra Dedicated válido, y viceversa. Item inválido/instancia
-ausente deja esa GPU/recurso desconocido; una siguiente muestra válida puede
-recuperarlo sin conservar números de una captura anterior.
+Each Monitor owns its two queries and counters. An initial preparation
+collection and a second collection are required before publishing values,
+even though memory is a gauge, not a rate. No delta is fabricated. Failed
+open/add/collect/array operations discard only the affected query; recovery
+requires fresh preparation and collection. Shared failure does not erase a
+valid dedicated value, or vice versa. An invalid item or missing instance
+leaves the GPU/resource unknown. A later valid sample can restore it without
+retaining figures from an earlier capture.
 
-Cambio del conjunto de LUID, lista vacía o include_gpus=false cierra ambas queries.
-Reactivar requiere preparación; no aparecen valores retenidos mientras estaba
-deshabilitado. Identidades repetidas/vacías en input no se aplican. El inventario
-DXGI sigue fallando explícitamente si la enumeración falla; un fallo de PDH solo
-afecta métricas opcionales, no elimina tarjetas del inventario. Fallos de permiso
-son permission_required y los demás unsupported con status PDH en la nota.
+A changed LUID set, an empty list, or include_gpus=false closes both queries.
+Re-enabling requires preparation; no values retained from before disabling
+appear. Duplicate or empty input identities are not applied. DXGI inventory
+still fails explicitly on enumeration failure. PDH failure affects only
+optional metrics and does not remove cards from the inventory. Permission
+failures are permission_required; other failures are unsupported, with the
+PDH status in the note.
 
-Límites por array4MiB/16384 items/nombre128wchar; size/count, punteros dentro del
-buffer/alineación/terminación, status por item y bytes no negativos comprobados.
-Si la segunda llamada indica crecimiento o falla, no hay bucle de realloc ni
-map parcial: se reintenta en una próxima muestra con query nueva. Queries y
-counters se cierran en reset/destrucción; no hay threads/timer ocultos, no se
-garantiza deadline frente a un proveedor PDH lento. Caller serializa su Monitor.
-Campos nuevos GpuInfo0.x requieren reconstruir consumidores. Linux mantiene
-sus fuentes previas y memory_used_bytes existente; estos campos específicos
-no se rellenan allí por esta unidad.
+Per-array limits are 4 MiB, 16,384 items, and 128 wchar per name. Size/count,
+in-buffer pointers, alignment, termination, item status, and nonnegative byte
+counts are checked. If the second call reports growth or fails, there is no
+reallocation loop or partial map; a later sample retries with a new query.
+Queries and counters close on reset or destruction. There are no hidden
+threads or timers, and no guaranteed deadline for a slow PDH provider.
+The caller serializes its Monitor. New GpuInfo 0.x fields require rebuilding
+consumers. Linux retains its earlier sources and existing memory_used_bytes;
+this component does not populate these specific fields there.
 
-## Verificación y pendientes
+## Verification and remaining work
 
-Windows47/47 y Linux35/35 Release; instalación, reconstrucción y ejecución de
-consumidores externos en ambos sistemas. Tests con checks activos: asociación
-LUID signed/hex, valores nuevos que suben/bajan, cero real, int64 máximo sin
-double, error de permisos/open/add/collect/format, nulos, recovery, independencia
-dedicated/shared, instancias ausentes/duplicadas/multinode/per-process, formato
-inválido, bytes negativos, límites/punteros/count/nombres y cierre de recursos.
-Monitor verificado con reset al alternar include_gpus.
+Windows 47/47 and Linux 35/35 Release; external consumers were installed,
+rebuilt, and run on both systems. Tests with active checks cover signed/hex
+LUID matching, rising and falling values, genuine zero, maximum int64 without
+double conversion, permission and open/add/collect/format errors, nulls,
+recovery, dedicated/shared independence, absent/duplicate/multinode/per-process
+instances, invalid format, negative bytes, limits/pointers/counts/names, and
+resource cleanup. Monitor reset was verified by toggling include_gpus.
 
-Prueba nativa x64 en AMD Radeon RX7900XT: muestra inicial dedicada1625387008 y
-compartida177475584 bytes; son cantidades observadas, no valores esperados ni
-límites permanentes. Se leyó también a través de Monitor sin carga gráfica propia.
-Otros drivers, WDDM antiguos, linked/multigpu y hotplug físico no se certifican.
-Pendientes: GPU engines/utilization, temperatura, memory libre con ámbito válido,
-fecha/ubicación del driver y runtimes. No cerrar GPU Windows completo.
+Native x64 test on an AMD Radeon RX 7900 XT: an initial sample of 1625387008
+dedicated and 177475584 shared bytes. These are observed amounts, not
+expected values or permanent limits. Readings were also taken through
+Monitor without generating a graphics workload. Other drivers, older WDDM,
+linked and multi-GPU setups, and physical hotplug are not certified.
+At this stage GPU engines/utilization, temperature, properly scoped free
+memory, driver date/location, and runtimes remained pending. This component
+did not complete all Windows GPU work.
 
-Actualización: WINDOWS_GPU_ENGINES.md incorpora motores y máximo observado
-estimado por LUID/nodo/índice. Los demás pendientes anteriores se conservan.
+Update: [Windows GPU engines](WINDOWS_GPU_ENGINES.md) adds engines and
+the estimated observed maximum by LUID/node/index. The other pending items
+listed above were unchanged by that update.
 
-Fuentes: [PDH arrays y flags](https://learn.microsoft.com/en-us/windows/win32/api/pdh/nf-pdh-pdhgetformattedcounterarrayw),
-[QueryVideoMemoryInfo y ámbito del proceso](https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_4/nf-dxgi1_4-idxgiadapter3-queryvideomemoryinfo),
-[VidMm y duplicación al sumar procesos](https://devblogs.microsoft.com/directx/gpus-in-the-task-manager/).
+Sources: [PDH arrays and flags](https://learn.microsoft.com/en-us/windows/win32/api/pdh/nf-pdh-pdhgetformattedcounterarrayw),
+[QueryVideoMemoryInfo and process scope](https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_4/nf-dxgi1_4-idxgiadapter3-queryvideomemoryinfo),
+[VidMm and double counting when summing processes](https://devblogs.microsoft.com/directx/gpus-in-the-task-manager/).

@@ -1,26 +1,26 @@
 ---
-name: Validación de hardware Linux
-about: Reportar una observación real o una métrica ausente, sin datos privados
+name: Linux hardware validation (English)
+about: Report an observation or a missing metric without sharing private data
 title: "[Linux hardware] "
 labels: ""
 assignees: ""
 ---
 
-**Idioma:** Español · [English](hardware.en.md)
+**Language:** [Español](hardware.es.md) · English
 
-Consulta primero `docs/LINUX_HARDWARE_EVIDENCE.md`. No hace falta probar todo el equipo.
+See `docs/LINUX_HARDWARE_EVIDENCE.md` first. One device or field is enough.
 
-- Versión/commit de PCInsight:
-- Linux nativo, VM o WSL:
-- Distribución, kernel y arquitectura:
-- Dispositivo/driver (sin número de serie):
-- Campo/API revisado y unidad:
-- Estado que devuelve (available/estimated/permission_required/unsupported):
-- Valor observado, si se puede compartir:
-- Fuente de contraste y resultado esperado:
-- Coincide / difiere / no se pudo comprobar:
-- Pasos mínimos para reproducir:
+- PCInsight version or commit:
+- Native Linux, VM, or WSL:
+- Distribution, kernel, and architecture:
+- Device and driver (no serial number):
+- Field or API checked and unit:
+- Returned status (available/estimated/permission_required/unsupported):
+- Observed value, if safe to share:
+- Independent source and expected result:
+- Matches / differs / could not verify:
+- Minimal steps to reproduce:
 
-Adjunta solo las filas necesarias y revisadas. No incluyas IPs, MACs, usuarios,
-comandos de otras apps, dumps de firmware ni logs completos sin redactar.
-Los casos simulados deben etiquetarse como tales, no como prueba física.
+Share only the relevant rows after reviewing them. Do not include IP or MAC
+addresses, usernames, other applications' command lines, firmware dumps, or
+full unredacted logs. Label simulated results as such, not as physical tests.

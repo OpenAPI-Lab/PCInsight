@@ -1,109 +1,120 @@
-# Cuatro contadores TCP/UDP e IPv4/IPv6 (F03 en curso)
+# Four TCP/UDP and IPv4/IPv6 counters (F03 in progress)
 
-Esta sección describe el modo revisión29; revisión30 añade identidad y guardas
-en el modo privado --authorized-quality: [LINUX_NETWORK_QUALITY.md](LINUX_NETWORK_QUALITY.md).
-Los modos previos conservan sus limitaciones históricas.
+This page describes revision 29. Revision 30 adds identity checks and guards
+in the private --authorized-quality mode; see [counter quality](LINUX_NETWORK_QUALITY.md).
+Earlier modes retain their historical limitations.
 
-Revisión29 amplía la prueba privada de capacidad, no entrega todavía un colector
-de producción. `make_private_classified_network_probe` en linux_network_probe
-genera bytecode directo sin herramientas externas. Sigue filtrando exactamente
-un TGID del kernel antes de leer contexto/socket/mapa. La identidad se obtiene
-mediante TEST_RUN local no adjuntado, nunca suponiendo que coincide con getpid.
+Revision 29 extends the private capability test, not a production collector.
+`make_private_classified_network_probe` in linux_network_probe generates
+bytecode directly without external tools. It still filters exactly one kernel
+TGID before reading context, socket data, or maps. Identity comes from local,
+unattached TEST_RUN; it is never assumed to match getpid.
 
-## Qué cambió
+## What changed
 
-Envío usa inet_sendmsg e inet6_sendmsg, no el syscall sendto ni sock_sendmsg.
-Se valida en BTF su retorno int32 y los argumentos socket*,msghdr*,size_t64.
-Recepción mantiene sock_recvmsg, cuya firma ya estaba validada. Todos esos
-hooks tienen3argumentos y retorno fexit en slot24. Los hooks inet ausentes se
-representan con ID0: no son un hook válido, ni invalidan la lectura del resto
-del layout; si existen con firma ambigua/incompatible se rechaza el layout.
-La prueba nativa clasificada requiere ambos para afirmar IPv4+IPv6 positivo.
+Send uses inet_sendmsg and inet6_sendmsg, not the sendto syscall or
+sock_sendmsg. BTF validation checks their int32 return type and the
+socket*, msghdr*, and 64-bit size_t arguments. Receive still uses
+sock_recvmsg, whose signature was already validated. All these hooks have
+three arguments and the fexit return at offset 24. Missing inet hooks have
+ID 0: this is not a valid hook, and it does not invalidate the rest of the
+layout. A present hook with an ambiguous or incompatible signature causes
+layout rejection. The native classified test needs both inet hooks to
+demonstrate positive IPv4 and IPv6 coverage.
 
-Después de filtrar TGID y descartar retornos int32 no positivos, obtiene el
-socket* del contexto seleccionado, lee socket.sk, skc_family y sk_protocol
-mediante probe_read_kernel. Offsets y anchura de protocolo1/2B provienen del
-BTF validado, no de constantes de otra versión. Scratch de pila inicializado
-completamente antes de cada lectura. Punteros nulos/errores se contabilizan;
-no se interpreta un fallo de lectura como familia/protocolo0 conocidos.
+After filtering TGID and dropping nonpositive int32 returns, the probe gets
+socket* from the selected context and reads socket.sk, skc_family, and
+sk_protocol through probe_read_kernel. Offsets and the one- or two-byte
+protocol width come from validated BTF, not constants from another version.
+Scratch stack space is fully initialized before each read. Null pointers
+and errors are counted; a failed read is not treated as a known zero family
+or protocol.
 
-Solo AF_INET/AF_INET6 y IPPROTO_TCP/IPPROTO_UDP alimentan los cuatro lanes.
-Los demás protocolos/familias quedan fuera del alcance, no se reclasifican
-por puerto/nombre del proceso. El mapa ARRAY propio u32->u64 tiene6entradas:
+Only AF_INET/AF_INET6 and IPPROTO_TCP/IPPROTO_UDP feed the four lanes.
+Other protocols and families are out of scope, not reclassified by port
+or process name. The owned u32-to-u64 ARRAY map has six entries:
 
-| Índice | Significado |
+| Index | Meaning |
 | --- | --- |
-| 0 | TCP envío, bytes de retorno positivo |
-| 1 | TCP recepción, bytes de retorno positivo no excluido |
-| 2 | UDP envío, bytes de retorno positivo |
-| 3 | UDP recepción, bytes de retorno positivo no excluido |
-| 4 | Número de operaciones positivas con lectura/socket fallidos |
-| 5 | Número de recepciones positivas excluidas por flags |
+| 0 | TCP send, bytes from positive returns |
+| 1 | TCP receive, bytes from positive returns not excluded |
+| 2 | UDP send, bytes from positive returns |
+| 3 | UDP receive, bytes from positive returns not excluded |
+| 4 | Positive operations with a failed read or socket lookup |
+| 5 | Positive receives excluded by flags |
 
-MSG_PEEK, MSG_TRUNC y MSG_ERRQUEUE se excluyen de los bytes recibidos, y se
-incrementa entrada5. Es política conservadora de esta prueba: un peek no
-consume, un retorno con TRUNC puede no describir bytes copiados y ERRQUEUE no
-es recepción de payload normal. No se oculta esa exclusión como contabilidad
-completa. Los flags se inspeccionan antes de leer el socket de esa operación.
-Otros flags, como DONTWAIT, no se excluyen por sí solos; errores/retorno0 no
-aportan bytes ni se cuentan como recepciones positivas excluidas.
+MSG_PEEK, MSG_TRUNC, and MSG_ERRQUEUE are excluded from received bytes and
+increment entry 5. This is the test's conservative policy: a peek does
+not consume data, a TRUNC return may not describe copied bytes, and
+ERRQUEUE is not ordinary payload reception. That exclusion is not hidden
+behind a claim of complete accounting. Flags are checked before reading
+the operation's socket. Other flags such as DONTWAIT are not excluded
+on their own. Errors and zero returns contribute no bytes and are not
+counted as excluded positive receives.
 
-## Pruebas y autorización
+## Tests and authorization
 
-El ejecutable manual linux-network-probe-native añade --authorized-classified.
-Se usa la autorización humana explícita del2026-10-18, solo procesos privados
-WSL/root temporal/limpieza final; no hay pinning ni configuración permanente
-ni herramientas instaladas. No se registra la prueba privilegiada en CTest.
-Sin argumento explícito, ni el modo anterior ni éste cargan sondas.
+The manual linux-network-probe-native executable adds --authorized-classified.
+It uses the explicit human authorization from 2026-10-18 for private WSL
+processes only, with temporary root and final cleanup. No pinning, permanent
+configuration, or tool installation. The privileged test is not registered
+in CTest. Neither the earlier mode nor this one loads probes without an
+explicit argument.
 
-Fixtures portables en tests/linux_network_classified.cpp: TCP/UDP, familia4/6,
-anchura1/2, filtro temprano sin lecturas ajenas, cada fallo de helper/punteros
-nulos, familias/protocolos no incluidos, flags, retorno/error/signo, lookup nulo
-y layout inválido. Intérprete limitado al bytecode generado, no sustituto del
-verificador del kernel. Pruebas BTF incluyen firmas inet opcionales ausentes,
-size_t incorrecto, ambigüedad y función extern no adjuntable.
+Portable fixtures in tests/linux_network_classified.cpp cover TCP/UDP,
+IPv4/IPv6 families, one- and two-byte widths, early filtering without reads
+of unrelated processes, each helper failure and null pointer, out-of-scope
+families and protocols, flags, returns/errors/signedness, null lookups, and
+invalid layouts. The interpreter handles only the generated bytecode; it
+does not replace the kernel verifier. BTF tests cover missing optional inet
+signatures, wrong size_t, ambiguity, and an extern function that cannot be
+attached.
 
-Positivo real WSL6.6.114.1: TCP/UDP IPv4/IPv6 usando tanto send/sendto como
-sendmsg,1024B TCP y64B UDP por caso, contenidos/retornos y contadores por fase
-comprobados. TCP4096/4096, UDP256/256, fallos de lectura0 y8peeks excluidos sin
-doble conteo. El hijo privado repite ambas APIs/familias sin incrementar el
-mapa del TGID permitido. Tras cerrar los tres enlaces, repetir todo tampoco
-incrementa: retirada comprobada. Prueba anterior no clasificada sigue pasando.
-Logs: work/network-classified-sendmsg-native-linux.log y
-work/network-classified-legacy-native-linux.log. El primer positivo, antes de
-añadir sendmsg, se conserva en network-classified-native-linux.log.
+Positive native WSL 6.6.114.1 result: TCP/UDP over IPv4/IPv6 using both
+send/sendto and sendmsg, with 1,024 B TCP and 64 B UDP per case. Contents,
+returns, and counters were checked per phase. TCP totals were 4,096/4,096,
+UDP 256/256, with zero read failures and eight excluded peeks without double
+counting. A private child repeats both APIs and families without incrementing
+the allowed TGID's map. Repeating everything after all three links close
+also leaves counters unchanged, verifying teardown. The earlier unclassified
+test still passes. Logs: work/network-classified-sendmsg-native-linux.log and
+work/network-classified-legacy-native-linux.log. The first positive run, before
+sendmsg was added, is retained in network-classified-native-linux.log.
 
-Regresión Release final: Linux101/101 (BTF nativo Passed, no skip), Windows115/115.
-Builds finales sin warnings. Consumidores instalados de ambos sistemas
-relinkados/ejecutados exit0. Logs network-classified-suite-{linux,windows}.log,
-network-classified-final-build-linux.log y network-classified-build-windows.log
-bajo work/, además de install/consumer con el mismo prefijo. La prueba viva
-clasificada final fue exit0, PID visible1281/TGID kernel3721. Los riesgos N03
-históricos siguen abiertos; estas suites no prueban su corrección.
+Final Release regression: Linux 101/101 (native BTF passed, not skipped)
+and Windows 115/115. Final builds had no warnings. Installed consumers on
+both systems were relinked and exited 0. Logs under work/:
+network-classified-suite-{linux,windows}.log, network-classified-final-build-linux.log,
+and network-classified-build-windows.log, plus install/consumer logs with
+the same prefix. The final live classified test exited 0, with visible PID
+1281 and kernel TGID 3721. Historical N03 risks remain open; these suites
+do not establish that they were fixed.
 
-## Límites: no presentar como proveedor terminado
+## Limits: this is not a finished provider
 
-Los cuatro contadores pertenecen solo a la prueba privada actual. No hay mapa
-por actor/UID/start_boottime/cookie netns, token de proceso reutilizable,
-coherencia de snapshot para producción, detección de saturación uint64 ni
-contabilidad de pérdidas global completa. Entrada4 solo cuenta fallos de las
-lecturas instrumentadas; no demuestra cobertura completa ni ausencia de otras
-pérdidas. Los contadores de prueba pueden desbordar y no deben publicarse sin
-el control de saturación futuro. El proceso permitido sigue vivo todo el test.
+The four counters belong only to this private test. There is no map keyed
+by actor/UID/start_boottime/network namespace cookie, reusable process token,
+production snapshot consistency, uint64 saturation detection, or complete
+global loss accounting. Entry 4 counts only failures of instrumented reads.
+It does not establish complete coverage or absence of other losses. Test
+counters can overflow and must not be published without the future saturation
+guard. The allowed process stays alive throughout the test.
 
-No se prueba aquí sendmmsg/write/splice/io_uring/async, otros protocolos,
-interfaces físicas ni wire bytes/ACKs/retransmisiones. Campos de socket leídos
-a la salida no constituyen un token inmutable de su estado al inicio de la
-operación. No se deduplica por socket/cookie: son retornos de operaciones del
-actor observado, no propiedad exclusiva de un socket compartido.
+This does not test sendmmsg/write/splice/io_uring/asynchronous operations,
+other protocols, physical interfaces, wire bytes, ACKs, or retransmissions.
+Socket fields read on return are not an immutable token for socket state at
+operation entry. There is no deduplication by socket or cookie: these are
+operation returns for the observed actor, not exclusive ownership of a
+shared socket.
 
-El mapa aún NO satisface el contrato del reductor de revision27: no se conecta
-a LinuxNetworkAccounting, Monitor, ProcessInfo/UserSession ni historial.
-Sin API pública/layout existente/ABI virtual/historial nuevos. F03 sigue E,
-J04/H04 abiertos. Falta productor contable con identidades, calidad/coherencia,
-saturación, cobertura declarada e integración pública; no se inventa un ID
-cerrado para subir el porcentaje por esta prueba.
+The map does NOT yet satisfy the [revision 27 reducer contract](LINUX_NETWORK_ACCOUNTING.md).
+It is not connected to LinuxNetworkAccounting, Monitor, ProcessInfo/UserSession,
+or history. No new public API, existing layout changes, virtual ABI changes,
+or history formats. At this checkpoint, F03 remains E, and J04/H04 stay open.
+The producer still needs identity, quality and consistency checks, saturation
+handling, declared coverage, and public integration. This test does not add
+a closed ID to raise the completion percentage.
 
-Referencias primarias: [inet_sendmsg Linux6.6](https://raw.githubusercontent.com/torvalds/linux/v6.6/net/ipv4/af_inet.c),
-[inet6_sendmsg Linux6.6](https://raw.githubusercontent.com/torvalds/linux/v6.6/net/ipv6/af_inet6.c),
-[UAPI helpers BPF](https://raw.githubusercontent.com/torvalds/linux/v6.6/include/uapi/linux/bpf.h).
+Primary references: [Linux 6.6 inet_sendmsg](https://raw.githubusercontent.com/torvalds/linux/v6.6/net/ipv4/af_inet.c),
+[Linux 6.6 inet6_sendmsg](https://raw.githubusercontent.com/torvalds/linux/v6.6/net/ipv6/af_inet6.c),
+and [BPF helper UAPI](https://raw.githubusercontent.com/torvalds/linux/v6.6/include/uapi/linux/bpf.h).

@@ -1,75 +1,82 @@
-# Informe Run/respaldo en Monitor y Sampler
+# Run and backup report in Monitor and Sampler
 
-Opt-in `SampleOptions.include_windows_managed_run` (default false).
-`SystemSnapshot.windows_run_registrations` contiene el Metric del listado
-HKCU Run/respaldo PCInsight. Los tipos WindowsRunRegistration/State están en
-types.hpp, también disponibles al incluir startup.hpp como antes.
+Opt-in: `SampleOptions.include_windows_managed_run` (false by default).
+`SystemSnapshot.windows_run_registrations` holds the Metric for the HKCU
+Run and PCInsight backup listing. WindowsRunRegistration and
+WindowsRunRegistrationState are declared in types.hpp and remain available
+through startup.hpp as before.
 
 ```cpp
 pcinsight::SampleOptions options;
 options.include_windows_managed_run = true;
-// No requiere include_startup_entries ni opciones de firmas/atajos/CompanyName.
+// Does not require include_startup_entries or signature/shortcut/CompanyName options.
 pcinsight::Monitor monitor;
 auto snapshot = monitor.sample(options);
 const auto& report = snapshot.windows_run_registrations;
 if (report.value) {
-    // Renderizar report.value, report.support y report.note.
-    // registered / disabled_by_pcinsight / conflict no son StartupApproved.
+    // Render report.value, report.support, and report.note.
+    // registered / disabled_by_pcinsight / conflict are not StartupApproved.
 }
 ```
 
-## Semántica del opt-in
+## Opt-in semantics
 
-Monitor llama al [listado acotado](WINDOWS_RUN_LISTING.md) una vez por muestra
-cuando se solicita esta opción. No conserva un resultado previo si falla una
-lectura ni si luego se desactiva. Una muestra ya entregada conserva su copia;
-las muestras posteriores no la modifican.
+Monitor calls the [bounded listing](WINDOWS_RUN_LISTING.md) once per
+sample when the option is requested. A failed read or later opt-out does
+not retain a previous result. An already returned sample owns its copy;
+later samples do not change it.
 
-Con la opción false, el Metric queda sin valor y con nota de opción desactivada;
-no invoca **este** proveedor de listado. Otras opciones como include_startup_entries
-pueden leer Run por separado. Con true en Windows: resultado estimated si hubo
-dos enumeraciones coincidentes, incluido vector vacío cuando es válido; errores
-del proveedor permanecen sin valor/support/note. No sustituye un error por vector
-vacío. Con true en Linux: unsupported explícito, sin intentar APIs Win32.
+With the option false, the Metric has no value and a note that the option
+is disabled. It does not call **this** listing provider. Other options,
+such as include_startup_entries, can read Run separately. With true on
+Windows, two matching enumerations produce an estimated result, including
+a valid empty vector. Provider failures leave the value absent and preserve
+support and note. An error is not replaced by an empty vector. With true
+on Linux, the report is explicitly unsupported and does not try Win32 APIs.
 
-No anexa respaldos al vector genérico startup_entries, no cambia StartupStatus,
-impacto, firmas ni CompanyName. Tampoco son dos inventarios atómicamente unidos:
-si se activan ambos informes, se obtienen en instantes distintos y pueden diferir.
-captured_at es la marca de la muestra general, no timestamp exacto individual de
-cada lectura/registro. La disponibilidad del informe no habilita por sí sola la
-acción transaccional ni resuelve su error6801. Sin mutación, elevación, KTM o ejecución.
+The report does not append backups to generic startup_entries or change
+StartupStatus, impact, signatures, or CompanyName. These are not two
+atomically joined inventories. If both reports are enabled, they are
+collected at different times and may differ. captured_at timestamps the
+overall sample, not each individual read or registration. Report availability
+does not enable the transactional action or resolve its 6801 error.
+No mutation, elevation, KTM, or execution.
 
-## Sampler y coste
+## Sampler and cost
 
-Sampler ya conserva SystemSnapshot completos en latest/history: el informe
-opt-in se propaga allí con su soporte/nota, sin lógica extra de caché ni política
-de escritura. No se transforma en curva numérica ni en impacto de inicio.
-Puede contener rutas/argumentos/bytes nativos sensibles; el host decide mostrar,
-retener y serializar esos datos. No hay persistencia automática en disco.
+Sampler already retains full SystemSnapshot values in latest/history.
+The opt-in report is carried there with support and note, without
+additional caching logic or write policy. It is not converted into a
+numeric chart or startup impact. It can contain sensitive paths, arguments,
+and native bytes; the host decides what to display, retain, and serialize.
+There is no automatic disk persistence.
 
-El listado permite16MiB de valores de salida y hasta20000 filas, además del
-overhead de objetos. Un historial de60 muestras puede multiplicar ese consumo
-hacia960MiB de payload, más overhead/copias temporales de latest/history; no
-afirmar una cuota global de memoria de16MiB. Recomendación: metadatos Startup en
-un Monitor a demanda o sampler separado de baja frecuencia y poca retención;
-dejar este flag false en el sampler rápido de CPU/RAM. El ejemplo de prueba usa
-intervalo1h y capacidad1, no una recomendación de escaneo cada segundo.
+The listing allows 16 MiB of output values and up to 20,000 rows, plus
+object overhead. A history of 60 samples can use up to roughly 960 MiB of
+payload, plus overhead and temporary copies from latest/history. Do not
+describe 16 MiB as a global memory cap. Use an on-demand Monitor for
+Startup metadata or a separate, low-frequency sampler with limited
+retention. Leave this flag false in the fast CPU/RAM sampler. The test
+uses a one-hour interval and capacity 1; it does not recommend polling
+every second.
 
-Se conservan límites de entrada/salida y diagnóstico del listado, sin deadline
-duro de APIs del registro. No añade dependencia runtime nueva ni cambia las
-acciones existentes. API0.x ampliada: recompilar biblioteca y consumidores.
+The listing's input/output limits and diagnostics are retained, with no
+hard registry API deadline. No new runtime dependency or change to
+existing actions. The 0.x API was extended: rebuild the library and consumers.
 
-## Verificación
+## Verification
 
-2026-10-15: Release Windows75/75 y Linux55/55, paquetes y consumidores externos
-reconstruidos/ejecutados exit0 en ambos. Prueba nueva con assertions activos:
-default opt-out, opt-in independiente de inventario genérico, desactivación sin
-retener resultado, copia de snapshot previo inalterada, Sampler latest/history
-con capacidad1 y parada acotada. Monitor nativo Windows observó16 filas reales,
-sin acciones de escritura; Linux recibió unsupported al activar el flag.
-El consumidor Windows verifica reporte estimado/IDs y default desactivado.
-No se crearon/borraron claves por esta integración ni se ejecutaron entradas.
+2026-10-15: Windows 75/75 and Linux 55/55 Release. Packages and external
+consumers were rebuilt and run with exit code 0 on both. The new test
+keeps assertions active and covers opt-out by default, opt-in independent
+of generic inventory, disabling without retaining results, preservation of
+an earlier snapshot copy, Sampler latest/history with capacity 1, and
+bounded shutdown. Native Windows Monitor observed 16 real rows without
+write actions. Linux returned unsupported with the flag enabled. The
+Windows consumer verifies the estimated report and IDs and the default
+disabled state. This integration created or deleted no keys and did not
+run any entries.
 
-La batería conserva pruebas de fallos/permisos/límites del proveedor de listado;
-esta integración no certifica retiradas/restauraciones nativas, una GUI construida,
-actualización de ClickUp, persistencia del historial ni CI remoto.
+The suite retains listing-provider tests for failures, permissions, and
+limits. This integration does not certify native removal/restoration, a
+built GUI, ClickUp updates, history persistence, or remote CI.

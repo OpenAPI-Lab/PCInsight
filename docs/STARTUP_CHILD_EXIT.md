@@ -1,72 +1,81 @@
-# Captura final de hijos no recolectados
+# Final sampling of unreaped children
 
-read_startup_child_exit_sample(pid,expected_linux_start_ticks) permite recuperar
-una muestra final después de que un hijo del caller termine entre dos polls.
-No ejecuta utilidades, no instala componentes ni altera SIGCHLD. Requiere Linux
-5.4+ (pidfd_open y waitid P_PIDFD), procfs genuino en la misma PID namespace y
-un hijo que el consumidor todavía pueda esperar. Windows devuelve not_supported.
+read_startup_child_exit_sample(pid,expected_linux_start_ticks) can
+recover a final sample when a child of the caller exits between polls.
+It does not run utilities, install components, or alter SIGCHLD. It
+requires Linux 5.4 or later (pidfd_open and waitid P_PIDFD), genuine
+procfs in the same PID namespace, and a child the consumer can still
+wait for. Windows returns not_supported.
 
-El resultado bool significa operación válida, no salida: si exited=false, el
-hijo sigue sin una salida observable y sample/exit_code/termination_signal están
-vacíos. Si exited=true y la operación es correcta, sample contiene los contadores
-finales y una de exit_code/termination_signal describe la terminación. Errores
-no ofrecen un sample; exited puede conservar true si la salida fue observada
-antes de un fallo posterior. No hay zero ficticio cuando una métrica no existe.
+The result's bool indicates a valid operation, not exit. If exited=false,
+the child has no observable exit and sample, exit_code, and
+termination_signal are empty. If exited=true and the operation succeeded,
+sample contains final counters and either exit_code or termination_signal
+describes the exit. Errors return no sample; exited can remain true if
+exit was observed before a later failure. Missing metrics do not become
+fabricated zeros.
 
-El proveedor abre pidfd, valida PID/start_ticks/context mediante el lector de
-contadores, consulta WEXITED|WNOHANG|WNOWAIT, obtiene la muestra final y vuelve a
-comprobar la salida contra el mismo pidfd. No espera por PID desnudo ni consume
-la salida. Un PID/token incorrecto se rechaza. Un proceso ajeno, kernel sin API
-o un hijo ya recolectado no se convierte en éxito ni usa fallback inseguro.
+The provider opens a pidfd, validates PID, start_ticks, and context with
+the counter reader, queries WEXITED|WNOHANG|WNOWAIT, obtains the final
+sample, and rechecks exit through that same pidfd. It neither waits by
+bare PID nor consumes the exit status. A wrong PID or token is rejected.
+A non-child, kernel without the API, or already-reaped child does not
+become success or use an unsafe fallback.
 
-El caller debe coordinar waitpid, cualquier supervisor y handlers SIGCHLD: otra
-hebra puede recolectar el hijo durante las comprobaciones, en cuyo caso se
-rechaza la muestra cuando se detecta. WNOWAIT no bloquea otros reapers ni crea
-una propiedad exclusiva. SIG_IGN/SA_NOCLDWAIT pueden impedir conservar el zombie.
-Después de tomar la muestra, el caller sigue obligado a recolectar su hijo;
-PCInsight no deja zombies automáticamente ni asume esa responsabilidad.
+The caller must coordinate waitpid, supervisors, and SIGCHLD handlers.
+Another thread can reap the child during checks, and the sample is rejected
+if that is detected. WNOWAIT does not block other reapers or give exclusive
+ownership. SIG_IGN or SA_NOCLDWAIT can prevent retaining the zombie.
+After sampling, the caller must still reap its child. PCInsight does not
+automatically leave zombies or assume that responsibility.
 
-CPU/E/S son los contadores procfs ya documentados en STARTUP_IMPACT.md: CPU
-utime+stime cuantizado, disco read_bytes+write_bytes si accesible. No se mezclan
-con rusage de wait4, no se convierten bloques de I/O en bytes ni se suman tiempos
-de descendientes. Permisos/contadores ausentes permanecen desconocidos.
+CPU and I/O use the procfs counters documented in
+[startup impact](STARTUP_IMPACT.md): quantized utime+stime and
+read_bytes+write_bytes when accessible. They are not mixed with wait4
+rusage, I/O blocks are not converted to bytes, and descendant times are
+not added. Permission denial and missing counters remain unknown.
 
-## Incorporación al observador
+## Applying the final sample to the observer
 
 ```cpp
-// Requiere baseline previa ya asociada explícitamente al observer.
+// Requires an earlier baseline explicitly associated with the observer.
 auto result = pcinsight::read_startup_child_exit_sample(pid, start_ticks);
 if (result && result.exited && result.sample)
     observer.finish_process(*result.sample);
-// El supervisor del caller hace waitpid(pid, ...) en su propio flujo.
+// The caller's supervisor calls waitpid(pid, ...) in its own flow.
 ```
 
-finish_process valida/incorpora la última muestra y cierra SOLO esa identidad;
-las otras siguen abiertas. Una muestra inválida no se aplica ni cierra el
-registro. No hace I/O, comprueba salida ni autentica el origen de la muestra.
-Una identidad cerrada no admite otro final ni se contabiliza dos veces.
-Cobertura corta/gapped sigue sin certificar low/medium; high observado puede
-conservarse como límite inferior. Luego puede usarse el overlay explícito.
+finish_process validates and applies the last sample and closes **only**
+that identity. Other records remain open. An invalid sample is not applied
+and does not close the record. It does not perform I/O, check exit, or
+authenticate sample provenance. A closed identity does not accept another
+final sample or count twice. Short or gapped coverage still cannot
+establish low or medium; observed high can remain a lower bound.
+The explicit overlay can then be used.
 
-Esto resuelve el hueco entre baseline y salida para hijos todavía no recolectados,
-no la captura universal de procesos breves: si no hubo baseline, si otro programa
-era su padre o si ya desapareció, no reconstruye CPU/E/S perdida. Tampoco prueba
-launch automático ni observa descendientes. La integración del supervisor debe
-tomar el final ANTES de reaping/cierre global del observer. No crea un launcher
-de autostart ni activa ningún archivo de startup del usuario.
+This fills the gap between baseline and exit for unreaped children, not
+universal short-lived capture. Without a baseline, when another program
+was the parent, or after disappearance, lost CPU and I/O cannot be
+reconstructed. It does not prove automatic launch or observe descendants.
+The supervisor must take the final sample **before** reaping or globally
+closing the observer. This neither creates an autostart launcher nor
+enables any user startup file.
 
-## Pruebas
+## Tests
 
-Fixture C++ propia Linux: hijo bloqueado, baseline, CPU de 50ms, salida 7 antes
-del segundo muestreo, captura final/repetida, finish de una identidad y waitpid
-posterior con el mismo exit code. También salida por SIGTERM, no captura tras
-reaping, rechazo de token incorrecto/no-hijo y entrada inválida. Sin apps reales.
-Tests portables de cierre individual/otras filas abiertas/invalid chronology,
-no double count/cierre global y contrato unsupported Windows. Consumidor instalado
-usa ambas APIs con entradas inválidas, sin crear procesos.
+A private Linux C++ fixture covers a blocked child, a baseline, 50 ms
+of CPU, exit code 7 before the second sample, final and repeated
+sampling, finishing one identity, and subsequent waitpid with the
+same exit code. It also covers SIGTERM exit, no capture after reaping,
+rejection of a wrong token or non-child, and invalid input. No real
+apps are used. Portable tests cover individual closure with other
+rows open, invalid chronology, no double counting, global closure,
+and the Windows unsupported contract. The installed consumer calls
+both APIs with invalid inputs without creating processes.
 
-Verificado 2026-10-14: Linux32/32 y Windows43/43 Release; instalación,
-reconstrucción y ejecución de consumidores externos en ambos sistemas.
+Verified on 2026-10-14: Linux Release passed 32/32 and Windows Release
+passed 43/43. Installation, rebuild, and external consumer execution
+were verified on both systems.
 
-Fuentes: [waitid, WNOWAIT y P_PIDFD](https://man7.org/linux/man-pages/man2/waitpid.2.html),
-[pidfd_open y condiciones de retención del hijo](https://man7.org/linux/man-pages/man2/pidfd_open.2.html).
+Sources: [waitid, WNOWAIT, and P_PIDFD](https://man7.org/linux/man-pages/man2/waitpid.2.html)
+and [pidfd_open and child retention conditions](https://man7.org/linux/man-pages/man2/pidfd_open.2.html).

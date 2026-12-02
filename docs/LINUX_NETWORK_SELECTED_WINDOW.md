@@ -1,97 +1,113 @@
-# Ventanas de trafico del actor seleccionado
+# Traffic windows for a selected actor
 
-Revision71: `LinuxSelectedNetworkSampler` conecta captura seleccionada,
-[join pidfd/procfs](LINUX_NETWORK_PIDFD_JOIN.md) y reductor. Es **interno**, no
-instalado/activado en Monitor. Sin API/ABI/historial/GUI/Windows nuevos. F03 E.
+Revision 71: `LinuxSelectedNetworkSampler` connects selected capture, the
+[pidfd/procfs join](LINUX_NETWORK_PIDFD_JOIN.md), and the reducer. It is
+**internal**, not installed or enabled through Monitor. No new public API,
+ABI, history, GUI, or Windows work. F03 remains E.
 
-## Propiedad y transaccion
+## Ownership and transactions
 
-`start(authorized,pidfd,pid,start_ticks,socket_cookie)` exige opt-in, argumentos
-validos y APIs completas. Retiene un duplicado CLOEXEC propio del pidfd: despues
-de start el caller puede cerrar el descriptor de entrada. Obtiene un join,
-descubre identidad kernel del productor con TEST_RUN local e inicia la captura
-seleccionada. La epoca usa el mismo serial atomico sin wrap que SELF, dentro de
-la misma copia enlazada; no UUID global entre DSOs. Error/excepcion revierte
-captura y pidfd. stop/destructor liberan ambos y descartan referencias temporales.
-Los contextos inyectados son prestados y deben vivir mas que el sampler.
+`start(authorized,pidfd,pid,start_ticks,socket_cookie)` requires opt-in, valid
+arguments, and complete APIs. It retains its own CLOEXEC duplicate of the
+pidfd; after start the caller may close the input descriptor. It obtains a
+join, discovers the producer's kernel identity with local TEST_RUN, and starts
+selected capture. The epoch uses the same nonwrapping atomic serial as SELF
+within the same linked copy, not a global UUID across DSOs. Errors and
+exceptions roll back capture and pidfd. Stop and destruction release both
+and discard time baselines. Injected contexts are borrowed and must outlive
+the sampler.
 
-Llamadas serializadas, misma tabla de FD entre llamadas (hilos con tabla
-compartida admitidos). No unshare de tabla o reemplazo/cierre asincrono de FDs
-internos. El guard getpid solo detecta fork, NO traduce TGID inicial. La copia
-hija cierra sus referencias heredadas antes de hacer join o lectura de captura.
+Calls are serialized and must use the same FD table; threads sharing a table
+are supported. Do not unshare the table or replace or close internal FDs
+asynchronously. The getpid guard detects only fork, NOT initial TGID. The
+child copy closes its inherited references before joining or reading capture.
 
-Cada muestra valida un join fresco antes y otro despues de los contadores:
-PID/start esperado, boot del scope, observador correcto e identidad kernel fija.
-Cada join realiza dos descubrimientos pidfd: cuatro por muestra, sin cache de
-autenticidad. El contexto completo debe coincidir dentro de la muestra. Un
-cambio local entre llamadas descarta la referencia temporal antes de muestrear;
-boot/identidad kernel diferentes se rechazan, requieren reiniciar el sampler.
+Each sample validates a fresh join before and after the counter read: expected
+PID/start, scope boot, correct observer, and fixed kernel identity. Each join
+performs two pidfd discovery operations, four per sample, with no authenticity
+cache. Full context must match within the sample. A local change between calls
+discards the time baseline before sampling. A different boot or kernel identity
+is rejected and requires restarting the sampler.
 
-La lectura de contadores exige estado activo, tipo selected_actor, token/cookie
-correctos, calidad coherente y bracket CLOCK_MONOTONIC positivo/ordenado/no
-superpuesto/no mayor de1s. El bracket cubre la lectura de contadores, NO todo
-el coste de joins ni un plazo duro de syscall. Solo tras las comprobaciones
-posteriores se entrega una fila al reductor y se conserva contexto/timestamp.
+Counter reads require active state, selected_actor type, matching token and
+cookie, coherent quality, and a positive, ordered, nonoverlapping
+CLOCK_MONOTONIC bracket of at most one second. The bracket covers the counter
+read, NOT all join costs or a hard syscall deadline. Only after the
+post-checks does the sampler hand a row to the reducer and retain its context
+and timestamp.
 
-Fallo/ausencia/permiso/cambio/excepcion elimina la referencia completa. Al
-recuperarse, primera muestra valida sin tasa, segunda puede producirla. Una
-ventana mayor de60s tampoco sirve para tasas. Este sampler no borra fallos
-sticky/overflow de captura: resolver/reiniciar esa captura sigue siendo necesario.
+Failure, absence, denied permission, changes, or exceptions clear the entire
+baseline. After recovery, the first valid sample has no rate and the second
+can produce one. A window longer than 60 s cannot produce rates either.
+This sampler does not clear sticky capture failures or overflow: resolve the
+problem and restart capture.
 
-## Semantica y cobertura
+## Semantics and coverage
 
-`PrivateSelectedNetworkWindow` conserva contexto local y `PrivateNetworkWindow`:
-cuatro lanes TCP send/receive y UDP send/receive, calidad, bracket y contabilidad.
-Tasas floor(delta_bytes*1e9/delta_ns), aritmetica entera comprobada. Timestamps
-de final de lectura, tasas Support::estimated: no throughput instantaneo exacto.
-No se garantiza frecuencia/latencia de muestreo ni rendimiento de produccion.
+`PrivateSelectedNetworkWindow` retains local context and a
+`PrivateNetworkWindow` with four lanes (TCP send/receive and UDP send/receive),
+quality, bracket, and accounting. Rates use floor(delta_bytes*1e9/delta_ns)
+with checked integer arithmetic. Timestamps are read endpoints and rates are
+Support::estimated, not exact instantaneous throughput. Sample frequency,
+latency, and production performance are not guaranteed.
 
-Cobertura tipada `selected_single_socket_namespace`, distinta de SELF y general:
-exactamente una fila kernel valida, productor separado del actor objetivo.
-enumeration_complete solo cubre ese bucket declarado, NO el sistema/proceso
-completo. UID inicial de operacion separado de UID procfs del observador; suma
-UID parcial, no conversion de IDs ni ticks/ns. No nuevos totales ProcessInfo o
-UserSession ni integracion de historial de apps/usuarios.
+Typed coverage `selected_single_socket_namespace` differs from SELF and general
+coverage: exactly one valid kernel row, with a producer separate from the
+target actor. enumeration_complete covers only that declared bucket, NOT the
+whole system or process. The operation's initial UID is separate from the
+observer's procfs UID; UID totals are partial, and IDs and ticks/ns are not
+converted. No new ProcessInfo or UserSession totals or app/user history
+integration.
 
-Hereda limites del join: BTF/FEXIT/ptrace/privilegios compatibles, mascara caller
-bloqueada temporalmente/restaurada (puede retrasar handlers), no cancelacion
-asincrona ni plazo duro. Sin ptrace attach/senal/parada objetivo ni comandos de
-captura externos/instalacion/configuracion permanente. Extremos no atomicos ante
-ABA de credenciales/namespaces; no vida futura ni retencion de namespaces.
+The join's limits apply: compatible BTF/FEXIT/ptrace permissions and privileges,
+temporary blocking and restoration of the caller's signal mask (which can delay
+handlers), and no asynchronous cancellation or hard deadline. It does not
+attach with ptrace, signal or stop the target, run external capture commands,
+install anything, or change permanent configuration. Endpoint checks are not
+atomic against credential/namespace ABA changes and do not establish future
+liveness or retain namespaces.
 
-Cookie aun declarado, no discovery automatico; sin multiactor/buckets dinamicos,
-cobertura total de rutas/asincrono/offload/wire bytes ni identidad comercial.
-Siguiente F03: cobertura/buckets/multiactor antes de publicacion. H04/J04 abiertas.
-Pruebas autorizadas propias/privadas, nunca captura general del sistema.
-Revision72 agrega una [coleccion multiactor fija](LINUX_NETWORK_MULTI.md) con
-intervalos independientes y rollback de todos los baselines ante un fallo;
-no resuelve todavia la ventana comun/agregacion UID ni los cookies dinamicos.
+The cookie is still declared, not discovered automatically. There are no
+multiple actors or dynamic buckets, complete path/asynchronous/offload/wire
+coverage, or commercial app identity. Next for F03: coverage, buckets, and
+multiple actors before publication. H04/J04 stay open. Authorized tests use
+only owned, private processes, never system-wide capture.
+Revision 72 adds a [fixed multi-actor collection](LINUX_NETWORK_MULTI.md) with
+independent intervals and rollback of all baselines on failure; it does not
+yet address a common window, UID aggregation, or dynamic cookies.
 
-## Evidencia
+## Evidence
 
-Fixtures: FD retenido0, dominios distintos productor/objetivo/local, cuatro
-tasas y UID contra oraculo, idle0, cambio de contexto sin cruzar intervalo,
-reinicio/epoca/fork. Ocho fallos de inicio/excepciones con rollback y15fallos de
-muestra (join/soporte/contexto/kernel/boot/captura/calidad/reloj/excepciones),
-referencia descartada y recuperacion sin tasa sobre hueco; intervalo mayor60s.
-Reductor rechaza cero/dos filas, inicio0 y TGID fuera de rango firmado. Ningun
-CTest carga BPF real.
+Fixtures cover retained FD 0, distinct producer/target/local domains, four
+rates and UID against the oracle, idle zero, context change without crossing
+the interval, restart, epoch, and fork. Eight startup failures and exceptions
+exercise rollback; 15 sample failures cover join, support, context, kernel,
+boot, capture, quality, clock, and exceptions. They verify baseline discard
+and recovery without a rate across the gap, and intervals over 60 s.
+The reducer rejects zero or two rows, a zero start, and a TGID outside the
+signed range. No CTest test loads real BPF.
 
-Modo manual `--authorized-private-selected-window`, NO CTest: hijo privado sin
-comunicar token kernel, start leido por padre, dup propio tras cerrar caller FD,
-primera muestra sin tasa, cuatro lanes y UID contra oraculo por intervalo real,
-padre excluido/idle0, fork rechazado sin afectar padre, reinicio epoca/referencia,
-salida rechazada repetidamente y limpieza sin fugaFD. Conserva pruebas previas
-de captura/join/detach/identidad sticky/mascara. Watchdogs harness45s/35s, no plazo
-duro de BPF. Positivo WSL PID786/kernel2629 UID0, TCP4096/4096B,UDP256/256B,
-8peeks, intervalo2.003597868s. `work/network-selected-window-native-linux.log`.
+Manual `--authorized-private-selected-window`, NOT CTest: a private child
+does not disclose its kernel token; the parent reads start, and the sampler
+keeps its duplicate after the caller closes its FD. The test checks a first
+sample without rates, four lanes and UID against an oracle for the real
+interval, parent exclusion and idle zero, fork rejection without affecting
+the parent, restart with a new epoch and baseline, repeated rejection after
+exit, and cleanup without FD leaks. Earlier capture/join/detach/sticky
+identity/mask checks remain. Harness watchdogs are 45 s and 35 s, not hard
+BPF deadlines. Positive WSL result: local PID 786/kernel TGID 2629, UID 0,
+TCP 4,096/4,096 B, UDP 256/256 B, eight peeks, and a 2.003597868 s interval.
+`work/network-selected-window-native-linux.log`.
 
-Linux123/123 Release sin skips,15tests de red repetidos20veces cada uno,
-consumidor instalado reconstruido/ejecutado exit0, build verificado sin warnings.
-El primer relink completo registro warnings de make por timestamps DrvFS
-fracciones de segundo futuros; no warnings de compilador. Se preserva el log y se repite build/
-suite sin cambiar el reloj ni relajar pruebas; ver logs verified-build/suite.
-Logs `work/network-selected-window-{final-build,suite,repeat,install,consumer}-linux.log`.
-Repeticion nativa con binario final tambien exit0: PID402/kernel913 UID0,
-intervalo1.104113519s; `work/network-selected-window-final-native-linux.log`.
-Positivos reales limitados a este WSL x86_64, no hardware/CI/distros universales.
+Linux Release: 123/123 without skips; 15 network tests repeated 20 times
+each; installed consumer rebuilt and exiting 0; verified build with no
+warnings. The first full relink logged make warnings about DrvFS timestamps
+fractions of a second in the future, not compiler warnings. The log was
+retained and build/suite were repeated without changing the clock or relaxing
+tests; see verified-build/suite logs.
+Logs: `work/network-selected-window-{final-build,suite,repeat,install,consumer}-linux.log`.
+A native repeat with the final binary also exited 0: local PID 402/kernel
+TGID 913, UID 0, and a 1.104113519 s interval;
+`work/network-selected-window-final-native-linux.log`.
+These real results are limited to this WSL x86_64 environment, not universal
+hardware, CI, or distributions.

@@ -1,127 +1,142 @@
-# Eventos de disco ETW y prueba privada de atribucion
+# ETW disk events and private attribution test
 
-Revision62 agrega [decoder init/IRP y correlador](WINDOWS_DISK_CORRELATION.md).
-Probado con datos inyectados, sin captura nueva; no confundir el positivo
-privado de revision60 con validacion nativa del nuevo camino.
+Revision 62 adds the [init/IRP decoder and correlator](WINDOWS_DISK_CORRELATION.md).
+It was tested with injected data, without a new capture. The positive private
+test from revision 60 does not validate the new path natively.
 
-Revision61 agrega el [indice de identidad temporal](WINDOWS_TRACE_IDENTITY.md),
-con pruebas portables de reutilizacion PID/TID. Aun no hay productor de ciclos
-de vida/inicio de I/O ni correlacion IRP: no atribuir por hora de completion.
+Revision 61 adds the [temporal identity index](WINDOWS_TRACE_IDENTITY.md),
+with portable PID/TID reuse tests. At that point there was no producer for
+lifecycle or I/O initiation events and no IRP correlation: do not attribute
+operations using their completion time.
 
-Revision60, M02, 2026-10-21. Continua el experimento temporal autorizado de
-revision58/59. [Control/ciclo de vida](WINDOWS_DISK_TRACE_LIFECYCLE.md).
-Este bloque NO integra disco/red por proceso en Monitor ni activa captura por
-defecto. No modifica API/layouts publicos, vtables o persistencia.
+Revision 60, M02, 2026-10-21. Continues the temporary experiment authorized
+in revisions 58/59. [Session control and lifecycle](WINDOWS_DISK_TRACE_LIFECYCLE.md).
+This block does NOT integrate per-process disk/network metrics into Monitor or
+enable capture by default. It changes no public API, layouts, vtables, or persistence.
 
-## Decodificacion nativa
+## Native decoding
 
-src/windows_disk_events.hpp/.cpp filtra el GUID DiskIo documentado y opcodes
-Read10/Write11. Solo soporta version3 classic, con exactamente una marca de
-punteros32/64, payload presente y timestamp positivo. No interpreta un evento
-WPP ni adivina formatos/versiones anteriores; devuelve invalid/unsupported.
-Otro GUID/opcode es ignored. El caller garantiza reloj QPC mediante sesion
-ClientContext1 y consumidor RAW_TIMESTAMP; el decoder por si solo no autentica
-el origen/reloj de un EVENT_RECORD que le proporcione otro caller.
+src/windows_disk_events.hpp/.cpp filters for the documented DiskIo GUID
+and Read (10)/Write (11) opcodes. It supports only classic version 3, with
+exactly one 32-bit or 64-bit pointer flag, a present payload, and a positive
+timestamp. It does not interpret WPP events or guess earlier formats or
+versions; it returns invalid/unsupported. Other GUIDs or opcodes are ignored.
+The caller guarantees a QPC clock through session ClientContext 1 and consumer
+RAW_TIMESTAMP. The decoder itself does not authenticate the origin or clock
+of an EVENT_RECORD supplied by another caller.
 
-Lee propiedades por nombre con TdhGetPropertySize/TdhGetProperty: IssuingThreadId,
-TransferSize y DiskNumber, exigiendo4bytes por cada una. No hay overlays ni
-offsets manuales que dependan del ancho de FileObject/IRP. Dos lecturas del
-payload inmutable con seeds distintos deben coincidir; no-write/partial/mismatch
-son error, sin reservar ningun valor uint32 como seed. TransferSize0 es un valor
-valido, no falta de informacion. TID0/UINT32max y discoUINT32max no se atribuyen.
-PID/ThreadId del header NO se usan como emisor de la operacion de disco.
+It reads IssuingThreadId, TransferSize, and DiskNumber by name through
+TdhGetPropertySize/TdhGetProperty, requiring four bytes for each. It uses
+no overlays or manual offsets tied to FileObject/IRP width. Two reads of the
+immutable payload with different seeds must agree. No write, partial writes,
+and mismatches are errors; no uint32 value is reserved as a seed. A zero
+TransferSize is valid, not missing information. TID 0/UINT32max and disk
+UINT32max are not attributed. Header PID/ThreadId are NOT treated as the
+issuer of the disk operation.
 
-El filtro opcional required_thread descarta otros emisores antes de leer
-TransferSize/DiskNumber; tambien puede descartar un emisor no atribuible. Esto
-reduce datos transitorios pero NO prueba cobertura completa de todas las E/S
-del proceso. Faltas de esquema/TDH/funciones no producen contadores cero conocidos.
-TDH es una biblioteca nativa incluida en Windows, no una herramienta/paquete
-instalado por PCInsight. CMake enlaza tdh solo en Windows y conserva la dependencia
-en el paquete estatico para consumidores. No requiere CLI ni SDK de terceros.
-La resolucion de esquemas TDH puede depender de WMI y no tiene plazo duro propio.
+The optional required_thread filter discards other issuers before reading
+TransferSize/DiskNumber. It can also discard an issuer that cannot be
+attributed. This reduces transient data but does NOT establish complete
+coverage of all the process's I/O. Missing schemas, TDH, or functions do
+not yield known zero counters. TDH is a native Windows library, not a tool
+or package installed by PCInsight. CMake links tdh only on Windows and
+preserves the dependency for consumers of the static package. No CLI or
+third-party SDK is required. TDH schema resolution can depend on WMI and
+has no hard deadline of its own.
 
-## Conteo acotado, no resolver general de PID
+## Bounded counting, not a general PID resolver
 
-accumulate_private_disk es portable y recibe una identidad de hilo cuya validez
-garantiza el caller durante toda la ventana QPC inclusiva [begin,end]. Solo suma
-completions de ese hilo y ventana; no suma todos los eventos del header PID.
-Mantiene uint64 read/write bytes y cantidad de operaciones, sin convertir a
-double; protege desbordamientos sin modificar parcialmente el total. Una
-operacion valida de0bytes aumenta su cantidad, no sus bytes. Otros hilos o
-tiempos quedan ignored; identidad/ventana/disco invalidos u overflow, invalid.
-No deduplica/reordena eventos ni calcula tasas/intervalos conocidos o actividad0.
+accumulate_private_disk is portable and takes a thread identity that the
+caller guarantees is valid throughout the inclusive QPC window [begin,end].
+It sums only completions for that thread and window, not all events with
+the header PID. It keeps uint64 read/write byte and operation counts without
+converting to double and checks overflow without partially changing totals.
+A valid zero-byte operation increments the operation count, not the byte
+count. Other threads or timestamps are ignored; invalid identity, window,
+or disk, or overflow, returns invalid. It does not deduplicate or reorder
+events or calculate rates, known intervals, or known zero activity.
 
-El probe usa el hilo principal propio, que permanece vivo ejecutandose hasta
-despues de unir ProcessTrace. Abre un handle real y verifica GetThreadId y
-GetProcessIdOfThread contra su propio PID. **Un handle por si solo no evita
-reutilizacion del TID tras terminar el hilo**: aqui la validez viene ademas de
-que es el propio hilo principal continuamente vivo, no de resolver TIDs ajenos
-al recibir eventos tardios. No es un mapa general de hilos/procesos/sesiones.
+The probe uses its own main thread, which stays alive until after joining
+ProcessTrace. It opens a real handle and checks GetThreadId and
+GetProcessIdOfThread against its own PID. **A handle alone does not prevent
+TID reuse after thread exit.** Here the identity is also valid because the
+main thread remains alive throughout, not because the probe resolves other
+threads' TIDs on receipt of delayed events. This is not a general thread,
+process, or session map.
 
-## Carga propia y limpieza
+## Private workload and cleanup
 
-El modo manual --authorized-private-io no forma parte de CTest. Crea un archivo
-CREATE_NEW junto al ejecutable bajo work/, exclusivo y DELETE_ON_CLOSE,
-NO_BUFFERING|WRITE_THROUGH. Consulta FILE_STORAGE_INFO, valida sectores/alineacion
-del buffer VirtualAlloc64KiB y offsets/tamanos multiplos de sector. Escribe
-16x64KiB, vuelve a0 y lee16x64KiB verificando todos los bytes de datos propios.
-La ventana QPC rodea esas operaciones, no las consultas/creacion/registro de logs.
-No se leen archivos ajenos ni se conservan sus rutas/contenidos/argumentos.
+The manual --authorized-private-io mode is not part of CTest. It creates an
+exclusive file with CREATE_NEW next to the executable under work/, using
+DELETE_ON_CLOSE and NO_BUFFERING|WRITE_THROUGH. It queries FILE_STORAGE_INFO,
+checks sectors and alignment of the 64 KiB VirtualAlloc buffer, and verifies
+offsets and sizes are sector multiples. It writes 16 × 64 KiB, seeks back to
+0, and reads 16 × 64 KiB, checking every byte of its own data. The QPC window
+encloses those operations, not queries, creation, or logging. No files
+belonging to others are read, and no paths, contents, or arguments from
+others are retained.
 
-El cierre del handle elimina solo el archivo recien creado; despues se verifica
-FILE_NOT_FOUND. Colision CREATE_NEW no abre/borra archivos existentes. El modo
-conserva contadores del hilo propio, no el payload completo ni datos de otros
-emisores. No hay fichero ETL. La captura conserva el limite/watchdog de revision59;
-tras I/O espera hasta3s por entrega bufferizada, con watchdog independiente10s.
-Si el SO bloquea I/O o TDH no se promete deadline duro del ejecutable completo.
+Closing the handle deletes only the newly created file; the probe then
+checks for FILE_NOT_FOUND. A CREATE_NEW collision does not open or delete
+existing files. The mode retains counters for its own thread, not the entire
+payload or other issuers' data. There is no ETL file. Capture retains the
+revision 59 limit and watchdog; after I/O it waits up to 3 seconds for buffered
+delivery, with an independent 10-second watchdog. If the OS blocks I/O or
+TDH, there is no hard deadline for the executable as a whole.
 
-STOP ahora conserva estadisticas de perdida de su sesion, conocidas solo si
-la API devuelve exito: EventsLost/RealTimeBuffersLost/LogBuffersLost. No se
-confunden con trafico de otros procesos. Cero en estas estadisticas no garantiza
-que el consumidor haya drenado todos los eventos: CloseTrace puede cancelar
-entrega pendiente. La prueba exige positivos >=1MiB por direccion, ausencia
-confirmada de sesion/archivo, sin errores de esquema, perdidas reportadas0 y
-salida limpia del consumidor. No publica estos totales como captura completa.
+STOP now retains loss statistics for the session it owns, known only when
+the API succeeds: EventsLost/RealTimeBuffersLost/LogBuffersLost. These are
+not confused with traffic from other processes. Zeros do not guarantee that
+the consumer drained all events: CloseTrace can cancel pending delivery.
+The test requires positive totals of at least 1 MiB in each direction,
+confirmed absence of the session and file, no schema errors, zero reported
+losses, and clean consumer exit. It does not publish the totals as a
+complete capture.
 
-Los bytes observados de escritura pueden superar1MiB por metadata/otras E/S
-del mismo hilo dentro de la ventana. No se demuestra atribucion a un unico
-archivo, bytes persistidos en el medio, causalidad original de escrituras
-diferidas/cache ni ausencia de doble conteo entre topologias de almacenamiento.
-NO_BUFFERING no anula necesariamente caches internas del hardware.
+Observed write bytes can exceed 1 MiB due to metadata or other I/O from
+the same thread inside the window. This does not demonstrate single-file
+attribution, bytes persisted to media, original causality for deferred or
+cached writes, or absence of double counting across storage topologies.
+NO_BUFFERING does not necessarily bypass internal hardware caches.
 
-## Verificacion y pendientes
+## Verification and remaining work
 
-Fixtures portables de ventana/identidad/cero/uint64/overflow y oraculo de10000
-eventos; Windows simula TDH/tamanos/errores/sin escritura/parcial/mismatch,
-GUID/opcode/version/flags/payload/timestamp invalidos, dos anchos y filtro de
-emisor. No activan ETW real. El test de ciclo de vida conserva los contadores
-de perdida, valores no-cero y validez ante STOP fallido.
+Portable fixtures cover window, identity, zero, uint64, and overflow, with
+an oracle of 10,000 events. Windows fixtures simulate TDH, sizes, errors,
+missing and partial writes, mismatches, invalid GUID/opcode/version/flags/
+payload/timestamp, both pointer widths, and issuer filtering. They do not
+activate live ETW. The lifecycle test covers retained loss counters,
+nonzero values, and validity when STOP fails.
 
-Primera prueba MinGW: positivos read1048576/write1159168B, pero schemaError13;
-archivo/sesion retirados. Origen exacto del13 no diagnosticado por campo, no se
-afirma una causa raiz probada. Se mejoro filtro temprano y se preservo0bytes
-valido; repeticion MinGW PASS read1048576/write1142784B,16reads/38writes,
-schemaError0, tres perdidas0, STOP0/QUERY4201, ProcessTrace0/CloseTrace0,
-archivo eliminado. Logs iniciales conservados, no reescritos como exitosos.
+First MinGW test: positive read 1048576/write 1159168 B, but schemaError 13;
+the file and session were removed. The precise source of error 13 was not
+isolated to a field, and no root cause is claimed. Early filtering was
+improved and valid zero-byte values retained. MinGW repeat PASS:
+read 1048576/write 1142784 B, 16 reads/38 writes, schemaError 0, all three
+losses 0, STOP 0/QUERY 4201, ProcessTrace 0/CloseTrace 0, file deleted.
+Initial logs were retained, not rewritten as successes.
 
-Suite final Windows134/134 con MinGW y MSVC, Linux113/113 Release;20repeticiones
-del decoder y20del ciclo de vida por cada compilador Windows. Tres consumidores
-externos instalados/reconstruidos/ejecutados exit0, incluida dependencia TDH
-Windows. Registros work/etw-disk-events-verified-*, repeat/install/consumer.
-D9025MSVC esperado por /UNDEBUG; sin otros warnings de compilacion finales.
-El caso real MSVC --authorized-private-io NO se ejecuto: Start-Process devolvio
-que la elevacion fue cancelada. No se reintento ni se usa evidencia antigua del
-ciclo de vida como positivo nuevo. La envoltura PowerShell no paro ante ese
-error y devolvio0: ese codigo es de la envoltura, no del probe, y se descarto
-como evidencia de exito. Futuros lanzamientos deben usar -ErrorAction Stop y
-exigir un proceso/evidencia nuevos antes de interpretar su ExitCode.
+Final Release suites: Windows 134/134 with MinGW and MSVC, Linux 113/113;
+20 decoder and 20 lifecycle repetitions per Windows compiler. Three
+installed external consumers were rebuilt and run with exit code 0,
+including the Windows TDH dependency. Logs: work/etw-disk-events-verified-*,
+repeat/install/consumer. MSVC D9025 is expected because of /UNDEBUG; no other
+final build warnings. The live MSVC --authorized-private-io case was NOT
+run: Start-Process reported that elevation was canceled. It was not retried,
+and old lifecycle evidence does not count as a new positive result. The
+PowerShell wrapper did not stop on that error and returned 0. That was the
+wrapper's exit code, not the probe's, and was discarded as evidence of
+success. Future launches must use -ErrorAction Stop and require a new
+process and fresh evidence before interpreting its ExitCode.
 
-Falta resolver identidad temporal general hilo/proceso ante reutilizacion,
-producir ventanas completas con drenaje/perdidas/desorden, validar carga de
-otros procesos controlados y topologias, exponer opt-in adecuado e integrar
-metricas sin sustituir red con E/S generica. M02 sigue E, sin nuevo cierre/ID.
+Remaining work: resolve general temporal thread/process identity despite
+reuse; produce complete windows with draining, loss handling, and
+reordering; validate workloads from other controlled processes and storage
+topologies; expose an appropriate opt-in; and integrate metrics without
+substituting generic I/O for network metrics. M02 remains E, with no new
+closure or ID.
 
-Fuentes: [DiskIo_TypeGroup1](https://learn.microsoft.com/en-us/windows/win32/etw/diskio-typegroup1),
+Sources: [DiskIo_TypeGroup1](https://learn.microsoft.com/en-us/windows/win32/etw/diskio-typegroup1),
 [TdhGetPropertySize](https://learn.microsoft.com/en-us/windows/win32/api/tdh/nf-tdh-tdhgetpropertysize),
 [TdhGetProperty](https://learn.microsoft.com/en-us/windows/win32/api/tdh/nf-tdh-tdhgetproperty),
-[file buffering/alineacion](https://learn.microsoft.com/en-us/windows/win32/fileio/file-buffering).
+[file buffering and alignment](https://learn.microsoft.com/en-us/windows/win32/fileio/file-buffering).

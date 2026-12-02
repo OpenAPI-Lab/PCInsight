@@ -1,102 +1,115 @@
-# Consulta de identidad pidfd reutilizable y desarmada entre consultas
+# Reusable pidfd identity query, disarmed between calls
 
-Continuacion revision89: [productor compartido INTERNO](LINUX_NETWORK_SHARED_PRODUCER.md)
-ya validado con17actores privados y tres links de trafico; aun sin integracion
-de joins/ventanas/tasas/updates/publico. La consulta de identidad de este documento
-sigue en el proveedor existente; no se elimina ninguna comprobacion.
+Revision 89 follow-up: the [INTERNAL shared producer](LINUX_NETWORK_SHARED_PRODUCER.md)
+was validated with 17 private actors and three traffic links. Joins, windows,
+rates, updates, and public integration were still pending. The identity query
+described here remains in the existing provider; no checks are removed.
 
-Revision88, 2026-10-22. Unidad interna F03 terminada y validada; F03 completa
-sigue EN CURSO. Sin cambio de API/layout publico, GUI, persistencia, paquetes,
-CLI de recoleccion ni configuracion permanente. Limites64/16/1024 no cambian.
+Revision 88, 2026-10-22. This internal F03 unit was completed and validated;
+F03 as a whole remains IN PROGRESS at this checkpoint. No changes to public
+API or layouts, GUI, persistence, packages, collection CLIs, or permanent
+configuration. The 64/16/1,024 limits are unchanged.
 
-## Recursos reutilizados, identidades siempre actuales
+## Reused resources, fresh identities
 
-LinuxPidfdIdentityQuery conserva dos mapas ARRAY y tres programas cargados
-(caller, thread y fexit). El programa fexit usa un mapa de seis slots: los cinco
-resultados existentes y una compuerta caller_pid_tgid exacta en slot5. Con cero
-o con otro hilo/proceso, sale ANTES de leer el contexto del objetivo. No hay
-iterador de tareas ni enumeracion global. El link dura la sesion, NO esta armado
-fuera de una consulta sincrona a pidfd_getfd(selected,-1,0).
+LinuxPidfdIdentityQuery retains two ARRAY maps and three loaded programs
+(caller, thread, and fexit). The fexit program uses six map slots: the
+five existing result slots and an exact caller_pid_tgid gate at slot 5.
+A zero gate or a different thread or process exits BEFORE reading target
+context. There is no task iterator or global enumeration. The link lasts for
+the session but is NOT armed outside a synchronous pidfd_getfd(selected,-1,0)
+query.
 
-Cada begin borra el mapa caller y ejecuta de nuevo las sondas caller/thread;
-valida TGID/UID/inicio/TID, borra TODOS los resultados y arma solo al hilo actual.
-Un cambio de hilo no requiere cargar ni adjuntar otra sonda. El wrapper nativo
-duplica el pidfd, comprueba liveness, bloquea/restaura senales y hace la consulta
-invalida sin duplicar un archivo del proceso objetivo. Se siguen exigiendo
-mode ATTACH_REALCREDS y resultado de permiso0. Se comprueban errores del syscall,
-calidad de la sonda y vida del proceso; no se conserva un permiso ni identidad
-anterior como resultado de la nueva consulta.
+Each begin clears the caller map and reruns the caller and thread probes.
+It validates TGID/UID/start/TID, clears ALL results, and arms only the
+current thread. Switching threads needs no new load or attachment. The
+native wrapper duplicates the pidfd, checks liveness, blocks and restores
+signals, and makes the invalid-descriptor query without duplicating a file
+from the target. ATTACH_REALCREDS and a permission result of zero are still
+required. It checks syscall errors, probe quality, and liveness. Previous
+permission and identity results are not reused.
 
-Finish desarma ANTES de leer los resultados. El mismo hilo no puede ejecutar
-otra llamada en paralelo a su consulta sincrona; otras hebras no coinciden con
-la compuerta. Si el reset/armado/lectura falla, no hay resultado parcial. Si no
-se puede desarmar, se retiran link/programa y se rechaza el resultado. Antes de
-adjuntar un reemplazo se borra explicitamente cualquier compuerta residual.
-Excepciones y salidas tempranas cancelan la transaccion. Stop/destruccion cierra
-todos los recursos. Una copia fork se rechaza y cierra SUS referencias, sin
-escribir los mapas compartidos del padre, incluso si hereda estado armado.
+Finish disarms BEFORE reading results. The same thread cannot run a second
+call in parallel with its synchronous query; other threads do not match the
+gate. Reset, arming, or read failure yields no partial result. If disarming
+fails, the link and program are removed and the result rejected. Any residual
+gate is explicitly cleared before attaching a replacement. Exceptions and
+early exits cancel the transaction. Stop and destruction close all resources.
+A forked copy is rejected and closes ITS references without writing to the
+parent's shared maps, even if it inherited an armed state.
 
-El join conserva DOS observaciones kernel independientes y todos sus brackets
-procfs/pidfd/boot/contexto. El sampler sigue haciendo joins antes Y despues de
-leer contadores. Los sources inyectados antiguos conservan join/join_layout;
-solo el source nativo opta por join_query con recursos propios del sampler.
-La llamada standalone previa conserva su ruta temporal original.
+The join retains TWO independent kernel observations and all procfs/pidfd/
+boot/context brackets. The sampler still joins before AND after reading
+counters. Older injected sources retain join/join_layout; only the native
+source opts into join_query using resources owned by the sampler. The earlier
+standalone call retains its original temporary path.
 
-Serializar llamadas en la misma tabla de descriptores; no manipular FDs propios,
-unshare ni usar cancelacion asincrona. No hay plazo duro garantizado para
-syscalls. Recursos/links sin pinning, solo mientras vive la sesion autorizada.
-No se inicia captura ni se elevan permisos automaticamente.
+Serialize calls in the same descriptor table. Do not manipulate owned FDs,
+unshare the table, or use asynchronous cancellation. Syscalls have no
+guaranteed hard deadline. Resources and links are not pinned and last only
+for the authorized session. No capture or elevation starts automatically.
 
-Se usa BPF_MAP_UPDATE_ELEM directo (callback interno opcional); los sources que
-no necesitan esta optimizacion siguen sin exigir ese callback. La operacion de
-actualizacion de mapas esta documentada por el [kernel Linux](https://docs.kernel.org/bpf/maps.html).
+Direct BPF_MAP_UPDATE_ELEM uses an optional internal callback. Sources that
+do not need this optimization do not require the callback. The
+[Linux kernel documentation](https://docs.kernel.org/bpf/maps.html) describes
+the map update operation.
 
-## Pruebas y resultados preservados
+## Tests and retained results
 
-- Fixture linux-network-pidfd:40 transacciones con solo tres cargas y un adjunto,
-  cambio de hilo sin nuevas cargas, identidad de salida fresca, resultado viejo
-  borrado/sin trigger ausente, conteo ambiguo rechazado, fallos de inicio/API/
-  actualizacion/run/lookup/adjunto/excepcion, fork y desarmado fallido con
-  recuperacion. Interprete de bytecode: gate0/otro PID/otro TID/mapa ausente no
-  lee contexto; modo/permiso/fallos instrumentados mantienen sus rechazos.
-- Prototipo intermedio con adjunto/retirada POR CONSULTA: FALLA nativo17
-  (`work/network-query-reuse-native17-linux.log`, start21,4s, sin terminar
-  primera lectura antes de vida55s hijos). Se preserva, NO se cuenta aprobado.
-  Hubo compilaciones simultaneas: no es benchmark ni comparacion causal aislada.
-- Diseno final con compuerta: PASS nativo17
-  (`work/network-query-gated-native17-linux.log`): preparado8ms, start1593ms,
-  vacio1620ms, primer lote1647ms, segundo1676ms, stop2986ms desde inicio.
-  Diferencias entre fases27/27/29ms INCLUYEN IPC/carga privada; no son una
-  medicion aislada de syscall ni garantia de latencia universal. Se mantuvieron
-  watchdogs55/60s; no hubo compilaciones simultaneas en este ensayo.
-- Los17 hijos privados UDP64..80B pasaron cuatro tasas/intervalo nominal comun,
-  bytes por actor, UID parcial, primera tasa ausente, trafico padre excluido,
-  owner liberado mientras captura conserva sus referencias, todos los hijos
-  salieron normalmente y censo FD final sin fugas. Un namespace real compartido,
-  SO_NETNS_COOKIE como oracle independiente.64/1024 siguen siendo fixtures.
-- PASS nativo Sampler observado con dos hijos, cambio main/worker/updater,
-  AB->B->AB concurrente/historial/epochs, retained origin/sin gap, fallo de update
-  cierra captura sin matar worker, restart no rearma, FD limpios.
+- linux-network-pidfd fixture: 40 transactions with three loads and one
+  attachment, thread changes without new loads, fresh output identity,
+  stale results cleared and absence without a trigger, ambiguous count
+  rejected, startup/API/update/run/lookup/attach failures and exceptions,
+  fork, and recovery after failed disarm. The bytecode interpreter verifies
+  that a zero gate, another PID or TID, or a missing map prevents context
+  reads. Mode, permission, and instrumented failure checks still reject
+  invalid results.
+- Intermediate prototype attaching and detaching PER QUERY: the native
+  17-actor test FAILED (`work/network-query-reuse-native17-linux.log`,
+  start at 21.4 s, first read unfinished before the children's 55 s
+  lifetime expired). The result is retained and is NOT counted as a pass.
+  Builds ran concurrently; this is not a benchmark or an isolated causal
+  comparison.
+- Final gated design: native 17-actor PASS
+  (`work/network-query-gated-native17-linux.log`). From harness startup:
+  prepared at 8 ms, start at 1,593 ms, empty sample at 1,620 ms, first batch
+  at 1,647 ms, second at 1,676 ms, stop at 2,986 ms. The 27/27/29 ms
+  differences INCLUDE IPC and private workload, not isolated syscall
+  measurements or universal latency guarantees. The 55/60 s watchdogs
+  were unchanged; no builds ran concurrently.
+- The 17 private children using UDP payloads of 64–80 B passed four-rate
+  checks with a common nominal interval, per-actor byte counts, partial UID
+  sums, absence of initial rates, and parent-traffic exclusion. Capture
+  retained its references after the owner released its own. All children
+  exited normally, with no FD leaks. One real namespace was shared, with
+  SO_NETNS_COOKIE as an independent oracle. The 64/1,024 cases remain fixtures.
+- Native observed Sampler PASS with two children, switching between main,
+  worker, and updater threads, concurrent AB→B→AB updates with history and
+  epochs, retained counter origin, and no gap replay. Failed update closes
+  capture without stopping the worker; restart does not rearm. No FD leaks.
   `work/network-query-gated-worker-linux.log`.
-- PASS estricto nativo: cuatro tasas/UID/TCP4096B y UDP256B por direccion,
-  exclusiones peek8, padre excluido, fork rechazado/padre intacto, restart,
-  stale PID/inicio/exit y FD limpios. Prueba standalone adicional restaura mascara
-  de senales. `work/network-query-gated-strict-linux.log`.
-- Linux128/128 Release sin skips; seis pruebas focales20 veces (120 ejecuciones),
-  consumidor externo instalado reconstruido y ejecutado exit0. MSVC6/6 focales;
-  builds finales sin warnings C++ nuevos (D9025 de assertions esperado).
-  Logs `work/network-query-gated-*`. No suite Windows completa; N03 consumidor
-  revision75/0xC0000409 sigue abierto.
+- Native strict PASS: four rates and UID sums, TCP 4,096 B and UDP 256 B
+  per direction, eight excluded peeks, parent exclusion, fork rejection
+  without affecting the parent, restart, stale PID/start and exited target
+  rejection, and FD cleanup. A separate standalone test checks signal-mask
+  restoration. `work/network-query-gated-strict-linux.log`.
+- Linux Release 128/128 without skips, six focused tests repeated 20 times
+  each (120 runs), and the installed external consumer rebuilt and exiting
+  0. MSVC passed 6/6 focused tests. Final builds had no new C++ warnings;
+  D9025 is expected to keep assertions active. Logs:
+  `work/network-query-gated-*`. No full Windows suite. N03 remains open for
+  the revision 75 consumer's 0xC0000409 failure.
 
-## Lo que NO queda terminado
+## What remains incomplete
 
-No hay productor de trafico BPF compartido, admision/retiro automaticos del
-inventario ni captura general de todos los procesos/apps. Sigue una captura por
-actor seleccionado, registros limitados y tasas estimadas/sumas UID parciales.
-No hay certificado de64 actores reales, multiples namespaces reales ni soporte
-de todos los kernels/distro/privilegios. Siguiente unidad: productor multiactor
-compartido y cobertura/capacidad explicitas, antes de admision automatica.
-Pruebas siguen restringidas a actores privados autorizados.
+At revision 88 there is no shared BPF traffic producer, automatic admission
+or removal from inventory, or general capture for all processes and apps.
+There is still one capture per selected actor, with bounded registries,
+estimated rates, and partial UID sums. There is no certification of 64 real
+actors, multiple real namespaces, or support for all kernels, distros,
+or privilege configurations. Next: a shared multi-actor producer and
+explicit coverage and capacity before automatic admission. Tests remain
+restricted to authorized private actors.
 
-Control oficial:57/75=76,0% cerrado;18/75=24,0% abierto. F03/H04/J04 no se cierran
-con esta mejora. Los fallos de revision87 se conservan como evidencia historica.
+Official count: 57/75 = 76.0% closed; 18/75 = 24.0% open. This improvement
+does not close F03/H04/J04. Revision 87 failures remain as historical evidence.

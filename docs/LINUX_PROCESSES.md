@@ -1,61 +1,62 @@
-# Linux: identidad y contadores de procesos
+# Linux: process identity and counters
 
-Actualización161: el cálculo CPU histórico por ticks globales citado debajo fue
-sustituido por [D04](LINUX_PROCESS_CPU.md): intervalo propio y CPUs visibles,
-con contexto global solo como guardia. Para campos/acciones/unidades/soporte y
-ejemplo SDK actual consultar [el contrato de consumo](LINUX_PROCESS_REQUIREMENTS.md).
-La evidencia inicial siguiente es histórica, no la fórmula vigente.
+Update 161: the historical CPU calculation using global ticks below was
+replaced by [D04](LINUX_PROCESS_CPU.md), which uses its own interval and
+visible CPUs, with global context only as a guard. For fields, actions,
+units, support, and a current SDK example, see the
+[consumer contract](LINUX_PROCESS_REQUIREMENTS.md). The initial evidence
+below is historical, not the current formula.
 
-Correcciones verificadas el 2026-10-13. El lector interpreta `/proc/PID/stat`
-mediante un parser propio: PID, PPID, tiempo usuario+kernel, threads y starttime.
-La lectura no requiere una utilidad externa. Nombres comm con espacios,
-paréntesis o saltos de línea se delimitan con el último paréntesis de cierre.
-Se rechazan entradas truncadas, números inválidos/negativos y sumas que desbordan.
+Fixes verified on 2026-10-13. The reader uses its own parser for
+`/proc/PID/stat`: PID, PPID, user and kernel time, threads, and starttime.
+No external utility is required. comm names with spaces, parentheses, or
+line breaks are delimited by the last closing parenthesis. Truncated entries,
+invalid or negative numbers, and overflowing sums are rejected.
 
-El tiempo CPU acumulado cero es válido: esos procesos ahora se conservan en
-el inventario. Antes se confundía cero con un fallo de lectura y se omitían.
-Las muestras consecutivas se relacionan por PID **y starttime del kernel**;
-PID reutilizado, regresión del contador o primera muestra no producen delta.
-Un delta cero válido sí produce 0%. CPU se normaliza contra los ticks totales
-del sistema; un contador global regresivo o un resultado superior a 100% no
-se publica. No se mide utilización ponderada por frecuencia.
+An accumulated CPU time of zero is valid, so these processes are now kept
+in the inventory. Previously zero was mistaken for a read failure and the
+processes were omitted. Consecutive samples are linked by PID **and kernel
+starttime**. PID reuse, a decreasing counter, or a first sample yields no
+delta. A valid zero delta does yield 0%. In this historical formula, CPU
+was normalized against total system ticks; a decreasing global counter or
+a result above 100% was not published. Utilization was not weighted by frequency.
 
-El mismo control de identidad condiciona los deltas de disco y la acumulación
-de CPU en app history. Desactivar procesos e historial borra las bases de
-comparación; al reactivarlos la primera muestra vuelve a carecer de deltas.
+The same identity check governs disk deltas and CPU accumulation in app
+history. Disabling processes and history clears baselines. After re-enabling
+them, the first sample again has no deltas.
 
-La lectura de E/S requiere ambos contadores read_bytes/write_bytes válidos:
-ausencia, lectura inaccesible, duplicados o overflow no se transforman en cero.
-Un par de ceros leído correctamente sigue siendo válido. Una muestra inaccesible
-elimina su base de comparación; al recuperar acceso necesita dos muestras.
-Estos contadores pueden incluir hijos esperados y su semántica de almacenamiento
-no equivale a bytes de syscalls ni actividad física instantánea de un disco.
+I/O reads require both read_bytes and write_bytes to be valid. Missing or
+inaccessible reads, duplicates, and overflow do not become zero. A pair of
+successfully read zeros remains valid. An inaccessible sample drops its
+baseline, so two samples are required once access is restored. These counters
+can include waited-for children, and their storage accounting is not the
+same as syscall byte counts or instantaneous physical disk activity.
 
-La arquitectura usa clase, endian y e_machine de ELF. Reconoce x86/x64,
-ARM32/ARM64, RISC-V32/64 y PowerPC32/64; máquina desconocida o combinación
-inválida queda vacía. No se afirma x64 solo porque el binario sea de 64 bits.
-Este lector identifica el encabezado; no valida el ejecutable completo.
+Architecture uses ELF class, byte order, and e_machine. It recognizes x86/x64,
+ARM32/ARM64, RISC-V32/64, and PowerPC32/64. Unknown machines and invalid
+combinations remain empty. A 64-bit binary is not assumed to be x64. This
+reader identifies the header; it does not validate the entire executable.
 
-Pruebas de parser y deltas cubren cero, PID reutilizado, contador regresivo,
-nombres especiales, campos truncados, números inválidos y overflow. Fixtures
-adicionales cubren E/S ausente/cero/duplicada y ELF ARM, RISC-V, PowerPC big-endian,
-campos inválidos y encabezados truncados. La suite
-Linux se ejecutó en Ubuntu WSL: 6/6. Windows ejecuta también el parser portable,
-con suite 13/13; eso no valida el backend Linux. La integración Linux verifica
-la invalidación de muestras al desactivar/reactivar procesos.
+Parser and delta tests cover zero, PID reuse, decreasing counters, special
+names, truncated fields, invalid numbers, and overflow. Additional fixtures
+cover absent, zero, or duplicate I/O; ARM, RISC-V, and big-endian PowerPC ELF;
+invalid fields; and truncated headers. The Linux suite ran on Ubuntu WSL:
+6/6. Windows also runs the portable parser, with a 13/13 suite; that does
+not validate the Linux backend. Linux integration verifies that disabling
+and re-enabling processes invalidates samples.
 
-Límites actuales: los archivos de `/proc` se leen por separado, no forman una
-transacción atómica. La verificación starttime entre muestras no elimina todas
-las carreras de lectura durante una muestra ni habilita terminación verificada
-Linux. El soporte de E/S ausente todavía no distingue permisos de desaparición
-del proceso. Nuevas arquitecturas requieren ampliar el mapa ELF.
-La contabilidad de red por proceso/usuario permanece pendiente.
+Limits at this checkpoint: `/proc` files are read separately, not in an
+atomic transaction. Checking starttime across samples does not eliminate
+every race within a sample or enable verified Linux process termination.
+Absent I/O did not yet distinguish permission failure from process
+disappearance. New architectures require extending the ELF map.
+Per-process and per-user network accounting remained pending.
 
-Corrección adicional 2026-10-13: los contadores del panel CPU usan PID actuales
-visibles, no el acumulado de creación de procesos. Hilos/FD inaccesibles se
-marcan parciales o ausentes. Véase [LINUX_COUNTS.md](LINUX_COUNTS.md).
-Después de este cambio: Linux WSL 7/7 y Windows Release 20/20.
+Additional fix on 2026-10-13: CPU panel counts use currently visible PIDs,
+not the cumulative number of processes ever created. Inaccessible thread or
+FD counts are marked partial or absent. See [Linux counts](LINUX_COUNTS.md).
+After this change: Linux WSL 7/7 and Windows Release 20/20.
 
-Referencias: [campos de proc_pid_stat](https://man7.org/linux/man-pages/man5/proc_pid_stat.5.html),
-[contadores de E/S](https://man7.org/linux/man-pages/man5/proc_pid_io.5.html),
-[encabezado ELF](https://man7.org/linux/man-pages/man5/elf.5.html).
+References: [proc_pid_stat fields](https://man7.org/linux/man-pages/man5/proc_pid_stat.5.html),
+[I/O counters](https://man7.org/linux/man-pages/man5/proc_pid_io.5.html),
+[ELF header](https://man7.org/linux/man-pages/man5/elf.5.html).

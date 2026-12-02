@@ -1,105 +1,118 @@
-# Correlacion de inicio y finalizacion de E/S de disco
+# Correlating disk I/O initiation and completion
 
-Revision62, M02, 2026-10-21. Une el [indice temporal](WINDOWS_TRACE_IDENTITY.md)
-con eventos normalizados de inicio/completion mediante un IRP opaco. Bloque
-privado, sin nueva metrica de Monitor/Sampler ni API/ABI/persistencia publica.
-No hubo ETW real, UAC, archivos de carga ni reintento de elevacion cancelada.
+Revision 62, M02, 2026-10-21. Connects the [temporal identity index](WINDOWS_TRACE_IDENTITY.md)
+to normalized initiation and completion events through an opaque IRP. This is
+a private component: no new Monitor/Sampler metric, public API or ABI, or
+persistence. No live ETW, UAC, workload files, or retry of canceled elevation.
 
-## Decoder TDH
+## TDH decoder
 
-decode_windows_disk_operation conserva el decoder de completion anterior y
-agrega ReadInit12/WriteInit13 de DiskIo; Read10/Write11 siguen como completions.
-Solo classic version3, anchos32/64 exactos por marcas del evento, timestamp
-positivo y payload/funciones presentes. Otro GUID/opcode, incluido FlushInit15,
-es ignored. Version no soportada o datos ambiguos no producen un evento valido.
-El soporte de init version3 aqui se prueba por fixtures, NO por captura nativa.
+decode_windows_disk_operation preserves the earlier completion decoder and
+adds DiskIo ReadInit (12) and WriteInit (13). Read (10) and Write (11) remain
+completion events. Only classic version 3 is supported, with an unambiguous
+32- or 64-bit width from event flags, a positive timestamp, and the required
+payload and functions. Other GUIDs or opcodes, including FlushInit (15),
+are ignored. Unsupported versions or ambiguous data do not yield a valid
+event. Version 3 init support is tested by fixtures, NOT by native capture.
 
-IssuingThreadId/TransferSize/DiskNumber conservan propiedades uint32. El IRP se
-obtiene por nombre Irp con TDH:4bytes en evento32 o8en evento64, cero-extiende
-32bits, conserva todos los bits64 y rechaza longitud incorrecta, cero o puntero
-todo-unos del ancho correspondiente. Se generalizo el lector escalar de dos
-lecturas/seeds; valores coincidentes con los seeds siguen siendo validos si
-ambas lecturas los escriben completamente. Sin offsets/pointer truncado a32
-en un evento64 ni cambios en la consulta de completion de revision60.
+IssuingThreadId, TransferSize, and DiskNumber remain uint32 properties.
+TDH reads the IRP by the name Irp: 4 bytes in a 32-bit event or 8 in a
+64-bit event. The decoder zero-extends 32 bits, preserves all 64 bits,
+and rejects incorrect lengths, zero, or an all-ones pointer of the
+corresponding width. The two-read, two-seed scalar reader was generalized.
+Values equal to the seeds remain valid if both reads write them fully.
+There are no manual offsets, no truncation of a 64-bit event pointer to
+32 bits, and no changes to the revision 60 completion query.
 
-IRP es exclusivamente una clave interna opaca: nunca se desreferencia ni se
-usa como identificador permanente de una operacion/proceso. No exportarlo en
-metadatos publicos ni persistir direcciones de kernel. El filtro opcional de
-hilo puede descartar otros emisores antes de recuperar cantidades/IRP.
+The IRP is strictly an opaque internal key: it is never dereferenced or
+used as a permanent operation or process identifier. Do not export it in
+public metadata or persist kernel addresses. The optional thread filter
+can discard other issuers before retrieving sizes or IRPs.
 
-## Correlador acotado
+## Bounded correlator
 
-WindowsDiskCorrelation recibe una edad maxima en ticks QPC (no segundos
-implicitos) y limite de pendientes1..100000. sample recibe epoca, watermark,
-eventos y WindowsTraceIdentity de cobertura reconciliada. Exige identidad ready,
-misma epoca, cobertura hasta el watermark y complete=true del caller. Eso es
-una **precondicion**, no una prueba de que ETW fue completo. Falta de cobertura,
-perdida declarada, cambio de epoca o reset descartan pendientes anteriores.
+WindowsDiskCorrelation takes a maximum age in QPC ticks (not implicit
+seconds) and a pending-entry limit of 1..100,000. sample takes an epoch,
+watermark, events, and a WindowsTraceIdentity with reconciled coverage.
+It requires identity to be ready, the same epoch, coverage through the
+watermark, and complete=true from the caller. This is a **precondition**,
+not proof that ETW was complete. Missing coverage, reported loss, an epoch
+change, or a reset discards earlier pending entries.
 
-El productor futuro debe ordenar/reconciliar el flujo antes de llamar sample.
-Cada lote contiene eventos en [watermark anterior, nuevo watermark), orden
-QPC no decreciente. Watermark debe crecer; tiempos negativos/cero, fuera de
-ventana, orden regresivo, IDs/punteros invalidos o disco invalido en completion
-invalidan el lote entero y borran pendientes. Limite100000eventos por lote.
-No se publica un prefijo exitoso si falla una operacion posterior del mismo lote.
-Excepciones de asignacion tambien reinician el estado antes de propagarse.
+A future producer must order and reconcile the stream before calling
+sample. Each batch contains events in [previous watermark, new watermark),
+in nondecreasing QPC order. The watermark must advance. Nonpositive or
+out-of-window timestamps, backward ordering, invalid IDs or pointers, or
+an invalid disk on completion invalidate the entire batch and clear
+pending entries. The limit is 100,000 events per batch. No successful prefix
+is published if a later operation in the batch fails. Allocation exceptions
+also reset state before propagating.
 
-Al iniciar una operacion guarda IRP, TID, tipo read/write, timestamp y la
-identidad resuelta **en ese inicio**. Si no se resuelve identidad, no la inventa
-usando el header o una consulta actual: la finalizacion quedara unmatched.
-Una segunda iniciacion para un IRP pendiente es ambigua e invalida el lote,
-sin sobreescribir el emisor original. Exceso de pendientes tambien invalida.
+On initiation it saves the IRP, TID, read/write type, timestamp, and the
+identity resolved **at initiation**. If identity cannot be resolved, it
+does not invent it from the header or a current query: the completion will
+be unmatched. A second initiation for a pending IRP is ambiguous and
+invalidates the batch without overwriting the original issuer. Exceeding
+the pending-entry limit also invalidates the batch.
 
-Completion exige mismo IRP/TID/tipo y tiempo estrictamente posterior al inicio.
-Mantiene al propietario capturado aunque proceso/hilo ya hayan terminado o
-sus IDs se hayan reutilizado. No vuelve a resolver al propietario al finalizar.
-Consume la entrada una sola vez; un completion huerfano/duplicado sin pending
-cuenta unmatched, nunca genera una segunda fila. Reuso del IRP tras completion
-con un inicio posterior si es posible. Un duplicado viejo posterior a ese reuso
-se rechaza por tiempo/ventana regresivos, bajo el contrato de timestamps reales.
-No autentica ni detecta falsificacion de timestamps por un caller arbitrario.
+Completion requires the same IRP, TID, and type, with a timestamp strictly
+after initiation. It keeps the captured owner even if the process or thread
+has exited or its IDs have been reused. It does not resolve the owner again
+at completion. It consumes the entry once. An orphan or duplicate completion
+without a pending entry counts as unmatched and never generates a second
+row. An IRP can be reused after completion with a later initiation. An old
+duplicate arriving after that reuse is rejected for a backward timestamp or
+window under the real-timestamp contract. The correlator does not authenticate
+timestamps or detect forgery by an arbitrary caller.
 
-Edad mayor al maximo deja completion unmatched. Al terminar cada lote elimina
-pendientes demasiado antiguos y reporta discarded, no un cero de actividad.
-No expira pendientes por el watermark final ANTES de procesar completions
-anteriores validos dentro del lote. El objeto no es thread-safe; serializar
-sample/reset. Tablas y resultados se mantienen acotados, sin historico perpetuo.
+If the maximum age is exceeded, the completion is unmatched. At the end
+of each batch the correlator removes overly old pending entries and reports
+them as discarded, not as zero activity. It does not expire entries at the
+final watermark BEFORE processing earlier valid completions in the batch.
+The object is not thread-safe; serialize sample/reset. Tables and results
+are bounded, with no unbounded history.
 
-## Salida y limites
+## Output and limits
 
-processed significa que se procesaron pares positivos, **no** que se midio
-todo el disco de cada proceso. Cada fila contiene TraceOwner/epoca/generacion,
-IRP interno, tiempos QPC inicio/fin y bytes/disco/tipo de completion. Los bytes0
-validos se conservan; no se calculan tasas ni porcentajes, ni se agregan filas
-de cero para procesos sin eventos. unmatched/discarded indican huecos; no
-autorizan presentar una ventana como completa aunque ambos sean0.
+processed means matching pairs were processed, **not** that all disk
+activity for every process was measured. Each row contains TraceOwner,
+epoch and generation, the internal IRP, start and end QPC timestamps, and
+the completion's bytes, disk, and type. Valid zero bytes are preserved.
+No rates or percentages are calculated, and no zero rows are added for
+processes without events. unmatched and discarded indicate gaps; neither
+can establish that a window is complete, even if both are zero.
 
-Sigue pendiente el productor nativo de ciclos de vida y de inicio de I/O,
-reconciliacion temporal/reordenamiento/drenaje/perdidas, validacion real de
-versiones/IRP/cargas y adaptador publico opt-in. El controlador de revision59
-aun habilita solo DISK_IO, NO DISK_IO_INIT: no se declara conectado al nuevo
-decoder/correlador ni se cambian sus flags silenciosamente. La prueba privada
-de revision60 no prueba este camino nuevo. M02 general disco/red sigue abierta.
+Still pending: a native producer for lifecycle and I/O initiation events,
+temporal reconciliation, reordering, draining and loss handling, live
+validation of versions, IRPs and workloads, and a public opt-in adapter.
+The revision 59 controller still enables only DISK_IO, NOT DISK_IO_INIT.
+It is not claimed to be connected to the new decoder or correlator, and its
+flags are not silently changed. The revision 60 private test does not
+validate this new path. General M02 disk and network work remains open.
 
-## Verificacion
+## Verification
 
-Fixtures portables: pares normales/en lotes distintos, finalizacion despues
-de terminar/reutilizar PID/TID, tipo/TID incorrectos, IRP duplicado/reutilizado,
-huerfanos/duplicados, tiempo/ventana/epoca/cobertura/perdida/reset, TTL exacto/
-excedido, bytes0/uint32max, ticks int64max, presupuesto y100000pendientes/limite
-de entrada. Flujo determinista de10000pares contrasta cantidades e identidades.
-Fixtures Windows TDH32/64/init/completion/IRP entero/tamanos/sentinels/errores y
-pipeline inyectado TDH->indice temporal->correlador: header PID/TID equivocados,
-emisor antiguo conservado despues de reutilizar sus IDs. Ningun fixture activa
-ETW. Primer build fallo por nombre local far, macro heredada del SDK; se renombro
-a extreme_identity sin modificar la logica. Logs iniciales conservados.
-Suites Release finales Windows136/136 MinGW y MSVC, Linux115/115. Veinte
-repeticiones de correlador y veinte del decoder por cada uno de los tres
-entornos; tres consumidores externos instalados/reconstruidos/ejecutados exit0.
-work/disk-correlation-* conserva builds/suites/repeticiones/instalacion/consumidores.
-MSVC mantiene D9025 esperado por /UNDEBUG; sin otros warnings finales.
+Portable fixtures cover ordinary pairs and pairs spanning batches,
+completion after process/thread exit or PID/TID reuse, mismatched type or
+TID, duplicate or reused IRPs, orphan and duplicate completions, time,
+window, epoch, coverage, loss and reset, exact and exceeded TTL, zero and
+uint32max bytes, int64max ticks, budgets, 100,000 pending entries, and the
+input limit. A deterministic stream of 10,000 pairs checks amounts and
+identities. Windows fixtures cover TDH 32/64, init and completion, full-width
+IRPs, sizes, sentinels and errors, and an injected TDH → temporal index →
+correlator pipeline with incorrect header PID/TID and the old issuer
+retained after its IDs are reused. No fixture enables ETW. The first build
+failed because the local name far collided with a legacy SDK macro; it was
+renamed to extreme_identity without changing the logic. Initial logs were
+retained. Final Release suites: Windows 136/136 with MinGW and MSVC,
+Linux 115/115. Twenty correlator and twenty decoder repetitions in each
+of the three environments. Three installed external consumers were rebuilt
+and run with exit code 0. work/disk-correlation-* retains builds, suites,
+repetitions, installation, and consumer logs. MSVC still reports the expected
+D9025 because of /UNDEBUG, with no other final warnings.
 
-Fuentes primarias: [DiskIo_TypeGroup2](https://learn.microsoft.com/en-us/windows/win32/etw/diskio-typegroup2)
-documenta init/IRP/hilo emisor; [DiskIo_TypeGroup1](https://learn.microsoft.com/en-us/windows/win32/etw/diskio-typegroup1)
-documenta completion/cantidades y correlacion por IRP. TDH y origen QPC siguen
-los contratos descritos en [WINDOWS_DISK_EVENTS.md](WINDOWS_DISK_EVENTS.md).
+Primary sources: [DiskIo_TypeGroup2](https://learn.microsoft.com/en-us/windows/win32/etw/diskio-typegroup2)
+documents initiation, IRPs, and issuing threads.
+[DiskIo_TypeGroup1](https://learn.microsoft.com/en-us/windows/win32/etw/diskio-typegroup1)
+documents completion, amounts, and correlation by IRP. TDH and the QPC
+source follow the contracts in the [disk event guide](WINDOWS_DISK_EVENTS.md).

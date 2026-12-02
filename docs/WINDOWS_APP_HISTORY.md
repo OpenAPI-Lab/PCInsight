@@ -1,94 +1,109 @@
-# Historial observado de CPU por ejecutable Windows
+# Observed CPU history by Windows executable
 
-Opt-in existente `SampleOptions.include_app_history=true`. Windows entrega
-`SystemSnapshot.windows_app_history`, un Metric de WindowsAppHistoryEntry, separado
-del vector legacy app_history para no introducir ceros de red/notificaciones
-como si fueran mediciones. El vector legacy continúa con su proveedor Linux;
-en Windows sigue vacío. Linux no ejecuta este proveedor Win32 y el informe
-windows_app_history queda unsupported con nota de plataforma.
+Uses the existing opt-in `SampleOptions.include_app_history=true`. Windows
+returns `SystemSnapshot.windows_app_history`, a Metric of WindowsAppHistoryEntry,
+separately from the legacy app_history vector so that zeros are not introduced
+as if network or notification metrics had been measured. The legacy vector
+retains its Linux provider and stays empty on Windows. Linux does not run
+this Win32 provider and reports windows_app_history as unsupported with a
+platform note.
 
-## Qué mide
+## What it measures
 
-ProcessInfo.windows_cpu_time_100ns expone kernel+user acumulado por GetProcessTimes,
-desde el nacimiento del proceso, con soporte/permisos explícitos. Es duración CPU
-sumada entre threads, no tiempo de pared ni porcentaje; puede superar el tiempo
-real en programas multihilo. Creación y contador proceden del mismo handle;
-suma comprobada contra overflow. Conversión de texto de procesos a UTF-8 ahora
-es estricta: errores no producen rutas con sustituciones silenciosas para agrupar.
+ProcessInfo.windows_cpu_time_100ns exposes cumulative kernel and user CPU
+time from GetProcessTimes, measured since process creation, with explicit
+support and permission status. This is CPU duration summed across threads,
+not wall time or a percentage; it can exceed elapsed time in multithreaded
+programs. Creation time and the counter come from the same handle, and the
+sum is checked for overflow. Process text is now converted to UTF-8 strictly:
+conversion errors do not silently introduce replacement characters into
+paths used for grouping.
 
-El historial solo suma **deltas observados** de muestras consecutivas con mismo
-PID, creación no cero y ruta exacta del ejecutable. La primera observación crea
-baseline y CPU observado0; no incluye el consumo anterior a activar la captura.
-PID reutilizado, cambio de ruta, contador decreciente o muestra previa ausente
-no añade una diferencia. Permisos/contador/identidad/ruta no disponibles rompen
-continuidad para ese PID. PID0 no cuenta como aplicación.
+The history sums only **observed deltas** between consecutive samples with
+the same PID, nonzero creation time, and exact executable path. The first
+observation sets a baseline and records zero observed CPU; it does not
+include CPU used before capture was enabled. PID reuse, path changes, a
+decreasing counter, or a missing previous sample do not add a delta.
+Unavailable permissions, counters, identities, or paths break continuity
+for that PID. PID 0 is not counted as an application.
 
-Agrupa procesos visibles de todas las cuentas por ruta exacta observada, sin
-deduplicar case, aliases, hardlinks, versiones ni paquetes comerciales. No usa
-solo el nombre del proceso como identidad fallback. Un archivo sustituido en
-la misma ruta sigue en el mismo grupo; esto no es identidad de seguridad ni
-atribución AppUserModelID. No contabiliza todos los procesos que nacen/mueren
-entre polls, ni reconstruye CPU durante huecos o después de perder acceso.
+Visible processes from all accounts are grouped by exact observed path,
+without normalizing case or deduplicating aliases, hard links, versions, or
+commercial packages. The process name alone is not a fallback identity.
+A file replaced at the same path remains in the same group. This is not a
+security identity or AppUserModelID attribution. The provider does not count
+every process that starts and exits between polls or reconstruct CPU time
+during gaps or after losing access.
 
-Cada fila contiene id (ruta), name (primer nombre observado), observed_cpu_time
-Metric<nanoseconds> estimated, network_bytes/notifications sin valor con notas,
-y period_start/end. Period_end es la marca de la última muestra publicada,
-también si esa aplicación ya no fue visible; no prueba consumo continuo ni el
-instante de su última ejecución. Los contadores se conservan mientras dure la
-captura y las filas de aplicaciones desaparecidas permanecen con sus sumas.
+Each row contains id (path), name (first observed name), observed_cpu_time
+as an estimated Metric<nanoseconds>, network_bytes and notifications
+without values and with notes, and period_start/end. period_end is the
+timestamp of the latest published sample, even if the app is no longer
+visible. It does not prove continuous usage or when the app last ran.
+Counters are retained while capture is active; rows for apps that disappear
+remain with their accumulated values.
 
-## Captura y resets
+## Capture and resets
 
-Windows recopila procesos internamente al pedir historial, aunque
-include_processes=false; en ese caso snapshot.processes sigue vacío. CPU/RAM
-globales y otros flags conservan su funcionamiento. Desactivar include_app_history
-borra baselines y acumulados de este proveedor; reactivarlo inicia periodo nuevo.
-Un fallo de enumeración de procesos rompe continuidad sin prometer recuperación
-de los deltas faltantes. No escribe ficheros, lanza procesos, eleva permisos ni
-instala dependencias. No son datos históricos recuperados de Windows anteriores
-a esta instancia de Monitor ni equivalencia completa al historial del Task Manager.
+Windows collects processes internally when history is requested, even if
+include_processes=false. In that case snapshot.processes stays empty.
+Global CPU/RAM and other flags continue to work as before. Disabling
+include_app_history clears this provider's baselines and totals; re-enabling
+starts a new period. Process enumeration failure breaks continuity without
+promising recovery of missing deltas. The provider does not write files,
+launch processes, elevate permissions, or install dependencies. It does
+not retrieve Windows history from before this Monitor instance or fully
+replicate Task Manager's app history.
 
-Una muestra rechazada por duplicados, límites, reloj de pared hacia atrás u
-overflow no publica informe parcial ni aumenta acumulados; borra continuidad.
-Las sumas previas se conservan y el caller puede reiniciar captura con opt-out
-para un nuevo periodo. No convertir ausencia de informe en CPU/red/notificaciones0.
+A sample rejected for duplicates, limits, a backward wall clock, or
+overflow does not publish a partial report or increase totals; it clears
+continuity. Earlier totals are retained, and the caller can opt out to
+reset capture and start a new period. Do not turn a missing report into
+zero CPU, network, or notifications.
 
-## Límites y persistencia
+## Limits and persistence
 
-Hasta10000 procesos por muestra,4096 rutas retenidas,16MiB texto de entrada,
-4MiB de texto de identidad retenido (incluye claves/IDs/nombres), rutas32768B y
-nombres16384B. Son presupuestos de datos, no RAM total ni deadline de APIs.
-El acumulado de duración debe caber en nanoseconds int64; overflow se rechaza.
-Copias transaccionales del mapa y de snapshots/historial de Sampler añaden memoria.
-Muestrear más seguido reduce algunos huecos, no garantiza cobertura completa.
+Up to 10,000 processes per sample, 4,096 retained paths, 16 MiB of input
+text, and 4 MiB of retained identity text (including keys, IDs, and names).
+Paths are limited to 32,768 bytes and names to 16,384 bytes. These are data
+budgets, not total RAM limits or API deadlines. Accumulated duration must
+fit in int64 nanoseconds; overflow is rejected. Transactional copies of
+the map and copies of Sampler snapshots/history add memory overhead.
+More frequent samples reduce some gaps but do not guarantee full coverage.
 
-HistoryStore v1/v2 no cambia: acepta AppHistoryEntry legacy, **no** este informe
-con disponibilidad por campo. WindowsHistoryStore ahora persiste/combina ese
-informe en formato/archivo separado, preservando valor/soporte/nota y rechazando
-destinos corruptos o legacy. Ver WINDOWS_HISTORY_STORE.md; no convertirlo a
-legacy perdiendo la diferencia entre ausente y0. La aplicación coordina I/O.
-Vista comun anadida en A01: app_history_view y AppHistorySample conservan la
-disponibilidad/procedencia de este informe; no sustituyen WindowsHistoryStore.
-LegacyAppHistoryEntry es alias explicito del payload antiguo. Importar v1/v2
-no reconstruye mediciones conocidas; ver METRIC_AVAILABILITY.md.
-Tampoco se añaden collectors de red/notificaciones. API0.x ampliada: recompilar
-biblioteca y consumidores, incluidos quienes usen estructuras públicas por valor.
+HistoryStore v1/v2 is unchanged: it accepts legacy AppHistoryEntry, **not**
+this report with per-field availability. WindowsHistoryStore now persists
+and merges the report in a separate format and file, preserving value,
+support, and note and rejecting corrupt or legacy destinations. See the
+[Windows history store guide](WINDOWS_HISTORY_STORE.md). Do not convert
+the report to legacy and lose the distinction between absence and zero.
+The application coordinates I/O. The common view added in A01,
+app_history_view and AppHistorySample, preserves availability and
+provenance and does not replace WindowsHistoryStore. LegacyAppHistoryEntry
+is an explicit alias for the old payload. Importing v1/v2 does not
+reconstruct known measurements; see [metric availability](METRIC_AVAILABILITY.md).
+No network or notification collectors are added. The 0.x API was extended:
+rebuild the library and its consumers, including those that use public
+structures by value.
 
-Fuente oficial: [GetProcessTimes: tiempos de usuario/kernel y unidades100ns](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocesstimes).
+Official source: [GetProcessTimes: user/kernel times and 100 ns units](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocesstimes).
 
-## Verificación
+## Verification
 
-2026-10-15: Release Windows77/77 y Linux57/57; paquetes y consumidores externos
-reconstruidos/ejecutados exit0 en ambos. Nativo Windows: captura del propio
-ejecutable de prueba, incremento positivo93750000ns (93,75ms) en una pasada;
-include_processes=false conserva historial y oculta vector de procesos, opt-out
-borra informe y reactivar comienza con baselines0. La carga es un bucle breve
-del propio test, sin lanzar ni modificar otras aplicaciones.
+2026-10-15: Release Windows 77/77 and Linux 57/57; packages and external
+consumers were rebuilt and run with exit code 0 on both. Native Windows:
+the test captured its own executable and observed an increase of 93,750,000 ns
+(93.75 ms) in one pass. include_processes=false retains history and hides
+the process vector; opting out clears the report, and re-enabling starts
+with zero baselines. The workload is a short loop in the test itself; it
+does not launch or modify other applications.
 
-Pruebas portables: deltas100ns a nanosegundos, varias instancias por ruta, PID
-reutilizado, desaparición/hueco/denegación, contador decreciente, cambio de ruta,
-ausencia de identidad, PID0, límites de rutas/tamaño, PID duplicado, reloj hacia
-atrás y overflow. El consumidor Windows pide historial sin exponer procesos y
-verifica CPU/ausencia de red-notificaciones; Linux prueba agregador con fixtures
-y regresiones de su proveedor, no GetProcessTimes nativo. Tests de HistoryStore
-conservados sin alterar formato v1/v2. Otros hosts/MSVC requieren más cobertura.
+Portable tests cover 100 ns to nanosecond deltas, multiple instances per
+path, PID reuse, disappearance, gaps, access denial, a decreasing counter,
+path changes, missing identity, PID 0, path and size limits, duplicate
+PIDs, a backward clock, and overflow. The Windows consumer requests
+history without exposing processes and verifies CPU and the absence of
+network/notification data. Linux tests the aggregator with fixtures and
+its own provider for regressions, not native GetProcessTimes. HistoryStore
+tests were retained without changing the v1/v2 format. Other hosts and
+MSVC require more coverage.

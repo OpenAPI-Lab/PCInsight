@@ -1,47 +1,48 @@
-# Inventario de firmware compartido
+# Shared firmware inventory
 
-Linux lee la tabla binaria de sysfs; Windows usa `GetSystemFirmwareTable` con
-el proveedor RSMB. Ambos pasan por el mismo parser de memoria, sin herramientas
-externas. Límite de tabla: 16 MiB. El inventario se conserva durante la vida
-del monitor y no es una fuente de utilización, temperatura o frecuencia viva.
+Linux reads the binary table from sysfs. Windows uses
+`GetSystemFirmwareTable` with the RSMB provider. Both use the same memory
+parser without external tools. The table limit is 16 MiB. The inventory
+is retained for the lifetime of the monitor; it is not a source of live
+utilization, temperature, or frequency.
 
-## Reglas de lectura
+## Reading rules
 
-- Tablas con longitudes inválidas, registros truncados o cadenas sin terminar
-  se rechazan sin devolver resultados parciales. El envoltorio Windows también
-  valida su longitud. Se tolera padding después del marcador de fin.
-- Los dispositivos se filtran por pertenencia a arrays de memoria del sistema
-  cuando el firmware publica esa relación. Sin arrays, los datos se marcan
-  estimados: podrían incluir memoria distinta de la RAM del sistema.
-- Los slots son posiciones descritas por registros de dispositivos del firmware,
-  no una inspección física del motherboard; también pueden representar memoria
-  soldada. No se reconstruyen posiciones que el firmware omita.
-- Un tamaño desconocido no cuenta como un slot vacío ni permite presentar una
-  suma parcial como capacidad total. Se admiten tamaños extendidos y unidades
-  KiB/MiB. Un tamaño extendido ausente no se interpreta como 32767 MiB.
-- Tipo, formato y velocidad solo se resumen si los dispositivos instalados
-  tienen valores conocidos iguales. La API actual no expone la lista por DIMM;
-  una combinación heterogénea deja el resumen sin valor.
-- La velocidad es la configurada, incluidos sus campos extendidos. No se usa
-  la velocidad máxima del módulo como sustituto.
-- SMBIOS Current Speed de CPU es una estimación del valor al arrancar; no
-  garantiza la frecuencia nominal base. Se ignoran sockets no poblados y se
-  omite el resumen cuando los procesadores publican valores diferentes.
-- Una tabla accesible no implica que cada campo sea accesible: un campo ausente
-  devuelve `unsupported`, nunca `available` sin valor. Se conserva
-  `permission_required` si no se pudo acceder por permisos.
+- Tables with invalid lengths, truncated records, or unterminated strings
+  are rejected without partial results. The Windows wrapper also validates
+  its length. Padding after the end marker is allowed.
+- Devices are filtered to system memory arrays when firmware publishes that
+  relationship. Without arrays, the data is marked estimated because it
+  can include memory other than system RAM.
+- Slots are positions described by firmware device records, not a physical
+  motherboard inspection. They can also represent soldered memory. Positions
+  omitted by firmware are not reconstructed.
+- Unknown size does not count as an empty slot or allow a partial sum to be
+  presented as total capacity. Extended sizes and KiB/MiB units are accepted.
+  An absent extended size is not interpreted as 32,767 MiB.
+- Type, form factor, and speed are summarized only when all installed
+  devices have the same known values. The current API does not expose a
+  per-DIMM list. A heterogeneous combination leaves the summary absent.
+- Speed is the configured speed, including extended fields. Maximum module
+  speed is not used as a substitute.
+- CPU SMBIOS Current Speed is an estimate of the value at boot and does
+  not guarantee nominal base frequency. Empty sockets are ignored, and
+  the summary is omitted when processors report different values.
+- An accessible table does not imply every field is accessible. A missing
+  field returns `unsupported`, never `available` without a value.
+  `permission_required` is retained if permissions prevented access.
 
-El firmware puede contener información incorrecta incluso con una tabla
-estructuralmente válida. No se promete obtener datos ausentes en toda máquina.
-Los casos de RAM persistente/lógica avanzada requieren ampliar el modelo por
-dispositivo antes de ofrecer un inventario exhaustivo de esas plataformas.
+Firmware can contain incorrect information even in a structurally valid
+table. There is no promise of obtaining missing data on every machine.
+Persistent memory and advanced logical memory cases require a more detailed
+per-device model before exhaustive inventory can be offered.
 
-## Pruebas
+## Tests
 
-Fixtures en memoria y lectura de archivo: DDR4, slots vacíos, tamaños desconocidos
-y extendidos, velocidad configurada extendida, mezclas de dispositivos,
-exclusión de arrays de vídeo, propiedad faltante, CPU poblado/no poblado,
-truncamientos de registros y del envoltorio Windows. Assertions activas en Release.
+In-memory and file-read fixtures cover DDR4, empty slots, unknown and extended
+sizes, extended configured speeds, mixed devices, exclusion of video arrays,
+missing ownership, populated and unpopulated CPUs, and truncation of records
+and the Windows wrapper. Assertions remain enabled in Release.
 
-Referencias: [API de firmware Windows](https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-getsystemfirmwaretable)
-y [especificación SMBIOS de DMTF](https://www.dmtf.org/sites/default/files/standards/documents/DSP0134_3.9.0.pdf).
+References: the [Windows firmware API](https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-getsystemfirmwaretable)
+and the [DMTF SMBIOS specification](https://www.dmtf.org/sites/default/files/standards/documents/DSP0134_3.9.0.pdf).

@@ -1,122 +1,137 @@
-# I07: sensor interno de salida de un proceso seleccionado
+# I07: Internal exit sensor for a selected process
 
-Revision105 agrega un proveedor SEPARADO de contadores de liberacion directa:
-[STARTUP_FINAL_RESOURCES.md](STARTUP_FINAL_RESOURCES.md). El contrato de este
-evento de ciclo de vida no cambia ni se convierte en un contador final.
+Revision 105 adds a SEPARATE provider for direct release counters:
+[final resource counters](STARTUP_FINAL_RESOURCES.md). The lifecycle event
+contract is unchanged; the event does not become a final counter.
 
-Revision104, 2026-10-24. Componente INTERNO en linux_startup_exit.hpp/.cpp,
-no API publica/Monitor ni activacion automatica del recorder. Captura un evento
-de ciclo de vida, NO contadores finales CPU/disco ni causa de autostart. I07
-sigue abierta; no se convierte este evento en StartupProcessSample ni impacto.
+Revision 104, 2026-10-24. INTERNAL component in linux_startup_exit.hpp/.cpp,
+with no public API, Monitor integration, or automatic recorder activation.
+It captures a lifecycle event, NOT final CPU/disk counters or autostart cause.
+I07 remains open; the event is not converted to a StartupProcessSample or an
+impact measurement.
 
-## Punto de observacion y alcance
+## Observation point and scope
 
-La [fuente Linux6.6 do_exit](https://github.com/torvalds/linux/blob/v6.6/kernel/exit.c)
-llama taskstats_exit(tsk,group_dead) despues de establecer exit_code, antes de
-otras fases de limpieza. group_dead indica el ultimo hilo vivo; entrar en esa
-funcion no significa haber terminado toda la limpieza ni estar ya recolectado.
-La [documentacion taskstats](https://www.kernel.org/doc/html/latest/accounting/taskstats.html)
-distingue estadisticas por hilo y grupo; no se presupone que sus contadores
-sean intercambiables ni se usan ceros de campos ajenos como mediciones.
+The [Linux 6.6 do_exit source](https://github.com/torvalds/linux/blob/v6.6/kernel/exit.c)
+calls taskstats_exit(tsk,group_dead) after setting exit_code and before other
+cleanup stages. group_dead indicates the last live thread; entering that
+function does not mean cleanup is complete or the process has been reaped.
+The [taskstats documentation](https://www.kernel.org/doc/html/latest/accounting/taskstats.html)
+distinguishes thread and group statistics. Their counters are not assumed to be
+interchangeable, and zeroes in unrelated fields are not treated as measurements.
 
-Se engancha FENTRY de `taskstats_exit(task_struct*,int)->void`, verificado contra
-BTF real. El filtro TGID inicial se ejecuta ANTES de acceder a argumentos,
-credenciales, punteros o mapas. Para el objetivo seleccionado solo acepta
-group_dead=1; una salida de lider con otro hilo vivo NO publica el evento.
-Verifica task* igual a current, UID real inicial y start_boottime del lider.
-El hook es una funcion global del kernel, pero no se registran datos de otros
-procesos; no se subscribe a difusion netlink taskstats ni registra listeners CPU.
+The FENTRY hook attaches to `taskstats_exit(task_struct*,int)->void`, verified
+against real BTF. The initial TGID filter runs BEFORE accessing arguments,
+credentials, pointers, or maps. For the selected target, it accepts only
+group_dead=1; the leader's exit with another thread still alive does NOT publish
+the event. It verifies that task* equals current and checks the initial real
+UID and the leader's start_boottime. The hook is a global kernel function, but
+no data is recorded for other processes. It does not subscribe to taskstats
+netlink broadcasts or register CPU listeners.
 
-Datos fijos: marcador group_dead, TGID/UID iniciales, inicio del lider y timestamp
-CLOCK_MONOTONIC del punto de entrada. No nombres, argumentos, entorno, contenido
-de red/archivos, CPU, E/S, codigo de salida ni asociaciones a .desktop.
-Se trata del reloj monotono del kernel: no convertir automaticamente a los
-timepoints de un consumidor con offsets de time namespace ni a hora wall.
-Una sola seleccion/instancia, evento one-shot, sin buffer variable/eviccion.
+Fixed data: group_dead marker, initial TGID/UID, leader start time, and a
+CLOCK_MONOTONIC timestamp at function entry. No names, arguments, environment,
+network/file contents, CPU, I/O, exit code, or .desktop associations. This is
+the kernel monotonic clock: do not automatically convert it to consumer
+timepoints with time namespace offsets or to wall-clock time. One selection
+per instance, a one-shot event, and no variable buffer or eviction.
 
-## Identidad y ciclo de vida
+## Identity and lifecycle
 
-`LinuxStartupSelectedExitCapture::start(true,pidfd,pid,start_ticks)` requiere
-consentimiento explicito y objetivo todavia vivo. Duplica el pidfd, obtiene
-asociacion autenticada kernel/procfs mediante el corredor existente de permisos
-pidfd (dos observaciones kernel y contexto antes/despues), adjunta y revalida
-la misma identidad. No infiere TGID inicial por PID local ni convierte ticks
-en identidad kernel. Cambio/salida durante setup rechaza y cierra todo; no
-promete recuperar la carrera de un proceso que murio antes de armar captura.
+`LinuxStartupSelectedExitCapture::start(true,pidfd,pid,start_ticks)` requires
+explicit consent and a target that is still alive. It duplicates the pidfd,
+obtains an authenticated kernel/procfs association through the existing pidfd
+permission broker (two kernel observations with context checks before and
+after), attaches, and revalidates the same identity. It does not infer the
+initial TGID from the local PID or convert ticks to a kernel identity. A change
+or exit during setup rejects the capture and closes all resources. There is no
+promise of recovering a process that died before capture was armed.
 
-El mapa persiste el evento aunque el padre real recolecte el objetivo y procfs
-ya no tenga su PID. `sample` no vuelve a abrir el PID desaparecido ni consulta
-waitid de un proceso ajeno. Usa el pidfd fijado para publicar `pidfd_exited`
-POR SEPARADO del evento. Un evento puede observarse antes de que pidfd confirme
-salida; no se presenta el timestamp del evento como instante exacto del final.
+The map retains the event even after the real parent reaps the target and its
+PID disappears from procfs. `sample` does not reopen the vanished PID or call
+waitid on an unrelated process. It uses the held pidfd to publish `pidfd_exited`
+SEPARATELY from the event. The event can be observed before pidfd confirms exit;
+its timestamp is not presented as the exact instant the process ended.
 
-Antes/despues de leer verifica boot/observador/namespace propios, caller/euid.
-Fork rechaza lectura y cierra SOLO las referencias heredadas sin escribir mapas
-del padre; la captura original sigue funcionando. Cambios de dominio no se
-traducen automaticamente. Llamadas serializadas por caller; misma tabla FD,
-sin unshare/cierre/reutilizacion externa de descriptores propios.
+Before and after reading, it checks its own boot/observer/namespace context,
+caller, and euid. Forking causes reads to be rejected and closes ONLY inherited
+references without writing to the parent's maps; the original capture keeps
+working. Domain changes are not translated automatically. The caller serializes
+calls and keeps the same FD table, without unshare or external closing/reuse of
+the capture's descriptors.
 
-## Publicacion, ausencia y fallos
+## Publication, absence, and failures
 
-ARRAY7 de u64: estado0/1, fallo sticky, group_dead, TGID, UID, start_ns, timestamp.
-Un escritor (ultimo hilo) escribe payload y publica estado al final mediante
-intercambio atomico. Fallo/identidad distinta/duplicado activa OR sticky, nunca
-wrap de contador. El lector revisa estado antes/despues y valida los7slots.
-Si la publicacion cruza la lectura, ausencia temporal/reintento sin resetear
-mapa; no se entrega payload parcial. Fallos reales cierran todos los recursos.
-Estado0 es observacion valida sin evento, NO prueba de que el proceso siga vivo.
-Pidfd listo sin evento es error/ausencia, no evento o contadores inventados.
+Seven-element u64 array: state 0/1, sticky failure, group_dead, TGID, UID,
+start_ns, timestamp. One writer (the last thread) writes the payload and
+publishes state last via atomic exchange. Failure, identity mismatch, or a
+duplicate sets a sticky bit via OR; no counter wraps. The reader checks state
+before and after and validates all seven slots. If publication overlaps a read,
+the result is temporarily absent and can be retried without resetting the map;
+no partial payload is returned. Actual failures close all resources. State 0
+is a valid observation without an event, NOT proof the process is still alive.
+A ready pidfd without an event is an error or absence, not a fabricated event
+or counters.
 
-`stop`/destructor cierran link/programa/mapa/pidfd; no pinning, archivos, servicios,
-configuracion de kernel persistente ni instalacion. Repetir sample del evento
-devuelve el MISMO timestamp, sin suma ni nueva observacion inventada.
+`stop` and the destructor close the link, program, map, and pidfd. No pinning,
+files, services, persistent kernel configuration, or installation. Sampling
+the event again returns the SAME timestamp, without summing it or fabricating
+a new observation.
 
-## Requisitos y reutilizacion
+## Requirements and reuse
 
-Proveedor opcional Linux64-bit little-endian con BTF, taskstats_exit attachable,
-trampolines FENTRY, helpers/atomics requeridos y privilegios BPF/ptrace/LSM.
-Ausencia/denegacion no ejecuta herramientas ni instala paquetes. Emite
-permission_required cuando el permiso es identificable; otros fallos quedan
-unsupported con motivo. No compatibilidad universal de distro/kernel.
+Optional provider for 64-bit little-endian Linux with BTF, an attachable
+taskstats_exit, FENTRY trampolines, required helpers/atomics, and BPF/ptrace/LSM
+permissions. Absence or denial does not run tools or install packages. It
+reports permission_required where a permission issue can be identified; other
+failures are reported as unsupported with a reason. Distro/kernel compatibility
+is not universal.
 
-Se reutilizan esquema/joins/lectura de mapas nativos de F03, NO trafico de red.
-Hoy el bootstrap de identidad aun exige el esquema BTF de red existente; es
-una dependencia interna declarada, no se afirma independencia universal de
-esos hooks. El resolver del hook de salida es independiente de los tipos socket.
+It reuses F03's schema, identity joins, and native map reads, NOT network
+traffic. Identity bootstrap still requires the existing network BTF schema.
+This is a declared internal dependency; universal independence from those
+hooks is not claimed. The exit hook resolver is independent of socket types.
 
-read_linux_kernel_btf_blob extrae el lector acotado64MiB con la misma validacion
-de archivo/identidad/truncamientos; read_linux_network_btf conserva su contrato.
-No cambio de layouts publicos/vtable/almacen ni nuevas funciones Windows.
+read_linux_kernel_btf_blob factors out the bounded 64 MiB reader with the same
+file, identity, and truncation validation. read_linux_network_btf retains its
+contract. No public layout, vtable, or store changes and no new Windows functions.
 
-## Evidencia
+## Evidence
 
-`tests/linux_startup_exit.cpp`: BTF minimo/prototipo exacto/ambiguedad/todos los
-truncamientos, decodificador/state/UID0/identidad/fallo/cero-no-evento, limites
-de bytecode y filtro antes de contexto/mapas, rechazo sin autorizacion. Release
-mantiene asserts. No solo fixtures como prueba de funcionamiento kernel.
+`tests/linux_startup_exit.cpp`: minimal BTF, exact prototype, ambiguity, all
+truncations, decoder/state/UID 0/identity/failure/zero-without-event, bytecode
+bounds, filtering before context/map access, and rejection without authorization.
+Release builds keep assertions enabled. Evidence of kernel behavior is not based
+on fixtures alone.
 
-`pcinsight-linux-startup-exit-native --authorized-private-exit` es MANUAL, no
-CTest. Usa autorizacion previa de sondas temporales filtradas a procesos
-privados, sin extenderla a captura general. Crea padre/objetivo nieto propios:
-waitid del observador devuelve ECHILD, setup con pidfd/joins nativos, salida de
-sentinela no seleccionado ignorada, copia fork rechazada sin afectar al padre.
-El padre real hace waitpid y confirma reaping ANTES de sample; procfs ausente,
-evento e identidad retenidos y pidfd de salida confirmado, replay estable.
+`pcinsight-linux-startup-exit-native --authorized-private-exit` is MANUAL, not
+CTest. It uses prior authorization for temporary probes filtered to private
+processes, without extending that authorization to general capture. The test
+creates its own parent and target grandchild. The observer's waitid returns
+ECHILD; setup uses native pidfd/identity joins; an unselected sentinel exit
+is ignored; and a forked copy is rejected without affecting the parent. The
+real parent calls waitpid and confirms reaping BEFORE sample. Procfs no longer
+has the process, the event and identity are retained, pidfd confirms exit, and
+repeated reads are stable.
 
-Se probaron DOS casos reales WSL: un hilo y multihilo con lider zombie mientras
-el worker sigue vivo. El primero no crea eventos ajenos; en el segundo no hay
-evento ni pidfd_exited al salir solo el lider, y si aparecen al salir el worker
-final, aun despues de reaping. Sin proceso objetivo siendo hijo directo del
-observador, sin baseline/final procfs posterior a la salida. No CPU/disco
-reconstruidos ni soporte de procesos nunca seleccionados. Sondas retiradas,
-FD census restaurado e hijos normales. Watchdogs25s/20s; ejecucion real<5s.
+TWO real WSL cases were tested: single-threaded and multithreaded, with the
+leader a zombie while the worker remains alive. The first does not create
+unrelated events. In the second, leader-only exit yields neither an event nor
+pidfd_exited; both appear when the final worker exits, even after reaping.
+The target is not a direct child of the observer, and no baseline or final
+sample is read from procfs after exit. No CPU/disk reconstruction or support
+for processes that were never selected. Probes were removed, the FD census
+was restored, and children exited normally. Watchdogs: 25 s/20 s; actual
+runtime under 5 s.
 
-Logs work/startup-exit-native.log y startup-exit-native-threaded.log preservan
-los positivos; fixture inicial tenia indices de mutacion incorrectos, corregidos
-sin relajar el esquema, log startup-exit-fixture.log retenido. Warning inicial
-de write de limpieza ignorado corregido conservando su resultado; logs intactos.
+Logs work/startup-exit-native.log and startup-exit-native-threaded.log preserve
+successful runs. The initial fixture had incorrect mutation indices, which
+were corrected without relaxing the schema; startup-exit-fixture.log was
+retained. The initial warning about an ignored cleanup write was fixed by
+preserving its result; logs were left intact.
 
-Pendiente I07: contadores finales CPU/disco verificables con semantica de hilos/
-grupo, cobertura de vidas cortas NO preseleccionadas/descendientes, vinculacion
-con evidencia fiable de autostart y recorder/inventario, diagnosticos durables.
-No activar host en login ni ampliar captura a apps reales por este componente.
+Remaining work for I07 at this revision: verifiable final CPU/disk counters
+with thread/group semantics, coverage of short lifetimes for processes and
+descendants NOT preselected, reliable autostart evidence and integration with
+the recorder/inventory, and durable diagnostics. This component does not
+authorize activating the host at login or expanding capture to real apps.

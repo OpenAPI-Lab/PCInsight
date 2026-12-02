@@ -1,123 +1,134 @@
-# Informe seleccionado en Monitor y Sampler
+# Selected network report in Monitor and Sampler
 
-Revision75 integra el [proveedor publico](LINUX_PROCESS_NETWORK.md) mediante
-SystemSnapshot.linux_process_network (Metric independiente) y
-SampleOptions.include_linux_process_network (false por defecto). No llena los
-campos legacy de red del proceso, sesion o app con datos parciales.
+Revision 75 integrates the [public provider](LINUX_PROCESS_NETWORK.md)
+through the separate SystemSnapshot.linux_process_network Metric and
+SampleOptions.include_linux_process_network (false by default). It does not
+populate legacy process, session, or app network fields with partial data.
 
-**Cambio de layout0.x:** recompilar biblioteca y TODOS sus consumidores:
-SystemSnapshot y SampleOptions cambiaron de tamano. Support/Metric conservan
-tipo/layout/semantica, ahora definidos en metric.hpp para evitar dependencia
-circular entre tipos generales y el reporte de red. No hay formato persistido
-nuevo, GUI ni componente Windows de captura nuevo.
+**0.x layout change:** rebuild the library and ALL consumers. SystemSnapshot
+and SampleOptions changed size. Support/Metric retain their types, layouts, and
+semantics. They are now defined in metric.hpp to avoid a circular dependency
+between general types and the network report. There is no new persisted format,
+GUI, or Windows capture component.
 
-## Dos pasos explicitos
+## Two explicit steps
 
 ```cpp
 #include <pcinsight/monitor.hpp>
 
-void observar(pcinsight::Monitor& monitor,
-              std::span<const pcinsight::LinuxProcessNetworkSelection> seleccion,
-              bool consentimiento)
+void observe(pcinsight::Monitor& monitor,
+             std::span<const pcinsight::LinuxProcessNetworkSelection> selection,
+             bool consent)
 {
-    const auto inicio = monitor.start_linux_process_network(consentimiento, seleccion);
-    if (!pcinsight::metric_is_known(inicio)) return; // mostrar support/note
+    const auto started = monitor.start_linux_process_network(consent, selection);
+    if (!pcinsight::metric_is_known(started)) return; // Show support/note.
 
-    pcinsight::SampleOptions opciones;
-    opciones.include_linux_process_network = true;
-    const auto muestra = monitor.sample(opciones);
-    // mostrar muestra.linux_process_network y sus Metrics; primera sin tasas
+    pcinsight::SampleOptions options;
+    options.include_linux_process_network = true;
+    const auto snapshot = monitor.sample(options);
+    // Show snapshot.linux_process_network and its Metrics; no rates in the first sample.
     monitor.stop_linux_process_network();
 }
 ```
 
-La seleccion/autorizacion se entrega a start_linux_process_network, NO a las
-opciones ni a sample. Flag true sin inicio explicito no carga BPF, devuelve
-ausencia motivada. Un inicio denegado conserva permission_required en el informe,
-sin fingir un vacio disponible. No nueva seleccion mientras captura activa:
-stop primero, o usar desde revision76 la
-[actualizacion explicita](LINUX_PROCESS_NETWORK_UPDATE.md) mediante
-update_linux_process_network_selection. start false no inicia captura ni retira
-una autorizacion activa.
+Pass selection and authorization to start_linux_process_network, NOT to the
+options or sample. A true flag without explicit start does not load BPF;
+it returns absence with a reason. A denied start preserves permission_required
+in the report rather than faking an available empty report. Do not start a
+new selection while capture is active: stop first or, since revision 76, use
+the [explicit update](LINUX_PROCESS_NETWORK_UPDATE.md) through
+update_linux_process_network_selection. Starting with false does not initiate
+capture or revoke an active authorization.
 
-Una muestra con flag false, incluida monitor.sample() con opciones por defecto,
-CIERRA captura antes de recoger el backend general y entrega informe desactivado.
-Volver a true NO reautoriza: necesita otro inicio explicito. stop, destruccion
-y excepcion del backend general cierran referencias. Error de lectura ordinario
-se refleja en Metric sin borrar otros grupos; excepcion del proveedor lo detiene.
-No se reutiliza un reporte viejo cuando falla la muestra actual.
+A sample with the flag false, including monitor.sample() with defaults,
+CLOSES capture before collecting the general backend and returns a disabled
+report. Setting true again does NOT reauthorize capture; another explicit
+start is needed. Stop, destruction, and exceptions from the general backend
+close references. An ordinary read error is reflected in the Metric without
+clearing other groups; a provider exception stops capture. A failed sample
+does not reuse an old report.
 
-## Worker y graficas
+## Worker and charts
 
 ```cpp
 #include <pcinsight/sampler.hpp>
-// opciones.include_linux_process_network = true ANTES de construir
-// pcinsight::Sampler fondo(std::chrono::seconds(1), 0, opciones);
-// fondo.start_linux_process_network(consentimiento, seleccion); // detenido
-// fondo.start();  ... leer latest()/timed_history() ...  fondo.stop();
+// Set options.include_linux_process_network = true BEFORE constructing.
+// pcinsight::Sampler background(std::chrono::seconds(1), 0, options);
+// background.start_linux_process_network(consent, selection); // Worker stopped.
+// background.start();  ... read latest()/timed_history() ...  background.stop();
 ```
 
-Sampler.start_linux_process_network exige worker detenido y flag habilitado en
-sus opciones de construccion; rechaza reconfiguracion en marcha ANTES de tocar
-descriptores. El setup usa el mismo Monitor privado. start del worker nunca
-autoriza captura, y stop/fin del worker/excepcion/fracaso al crear hilo la cierran.
-Para capturar en otro run, repetir setup autorizado con pidfds validos. Restart
-sin setup sigue leyendo otros grupos pero deja el informe de red ausente.
+Sampler.start_linux_process_network requires a stopped worker and an enabled
+flag in its construction options. It rejects setup while running BEFORE
+touching descriptors. Setup uses the same private Monitor. Starting the worker
+never authorizes capture; stopping, worker exit, exceptions, or thread-creation
+failure close it. To capture on another run, repeat the authorized setup with
+valid pidfds. Restarting without setup still reads other groups, but the network
+report remains absent.
 
-Revision77 permite [actualizar la seleccion con el worker activo](LINUX_PROCESS_NETWORK_WORKER.md)
-mediante update_linux_process_network_selection, con consentimiento nuevo,
-serializacion y reset de baselines. No confundirlo con start_linux_process_network,
-que sigue exigiendo worker detenido; no hay descubrimiento automatico.
+Revision 77 allows [updating selection with the worker running](LINUX_PROCESS_NETWORK_WORKER.md)
+through update_linux_process_network_selection, with fresh consent, serialization,
+and baseline reset. Do not confuse it with start_linux_process_network, which
+still requires a stopped worker. There is no automatic discovery.
 
-latest tras stop sigue siendo la ultima muestra historica, NO estado vivo de
-captura. start limpia historial/error como antes. No persistencia nueva de apps
-ni de red. El intervalo solicitado no garantiza cadencia: el muestreo BPF/joins
-es sincrono, stop puede esperar la operacion actual, sin plazo duro. No usar un
-Sampler con jthread heredado despues de fork; esa restriccion de threads es
-distinta del guard de identidad del Monitor/proveedor individual. Monitor solo
-y su captura movida/forked se prueban sin worker activo heredado.
+After stop, latest remains the last historical sample, NOT live capture
+state. Start clears history and errors as before. There is no new app or
+network persistence. The requested interval does not guarantee cadence:
+BPF sampling and joins are synchronous, and stop can wait for the current
+operation without a hard deadline. Do not use a Sampler with an inherited
+jthread after fork. That thread restriction is separate from the Monitor
+and individual provider identity guard. Monitor on its own and its moved or
+forked capture are tested without an inherited running worker.
 
-## Alcance y verificacion
+## Scope and verification
 
-Se heredan consentimiento,1..16 actores/cookies declarados, pidfds propios,
-identidades locales/iniciales separadas, brackets nominales, soporte/BTF/permisos,
-suma UID PARCIAL, ausencia distinta de0 y limites de [cobertura](LINUX_PROCESS_NETWORK.md).
-No se inicia captura global ni descubrimiento automatico. No se eleva permisos
-o instala paquetes/servicios/CLI. El consumidor puede enlazar desde IDE y dejar
-su CMake para despues del GUI, sin cambiar este contrato.
+The revision 75 contract retains consent, 1–16 actors with declared cookies,
+owned pidfds, separate local and initial identities, nominal brackets,
+support/BTF/permissions, PARTIAL UID sums, absence distinct from zero, and
+the [coverage limits](LINUX_PROCESS_NETWORK.md). It does not start global
+capture or automatic discovery, elevate privileges, or install packages,
+services, or CLI tools. Callers can link from an IDE and defer CMake setup
+until after the GUI without changing this contract.
 
-Revision79 agrega [setup con modo de buckets](LINUX_PROCESS_NETWORK_BUCKET_MONITOR.md)
-mediante tercer argumento a start_linux_process_network en Monitor/Sampler.
-Llamadas de dos argumentos conservan estricto SIEMPRE; modo no se activa por flag
-ni se hereda de una sesion anterior. Resto de este checkpoint75 es historico.
+Revision 79 adds [bucket-mode setup](LINUX_PROCESS_NETWORK_BUCKET_MONITOR.md)
+through a third argument to start_linux_process_network in Monitor/Sampler.
+Two-argument calls ALWAYS remain strict. The flag does not activate the mode
+and the mode is not inherited from an earlier session. The rest of this
+revision 75 checkpoint is historical.
 
-Adapter inyectable interno probado sin BPF: flag solo/consentimiento denegado/
-inicio invalido-excepcion/lectura denegada-excepcion/recuperacion/opt-out/rearmado/
-ausencia sin datos stale, sentinelas de campos legacy sin modificar y ciclo
-Monitor/Sampler/move. Callback falso solo prueba integracion, no kernel real.
+The internal injected adapter is tested without BPF: flag alone, denied
+consent, invalid or throwing startup, denied or throwing reads, recovery,
+opt-out, rearming, absence without stale data, unchanged legacy-field
+sentinels, and Monitor/Sampler/move lifecycle. A fake callback tests integration,
+not the real kernel.
 
-Manual NO CTest --authorized-private-monitor-window en WSL, dos hijos privados:
-4oraculos actor/UID parcial, intervalo nominal2.303687773s, FD entrada cerrado,
-move activo, padre excluido/idle0/fork-salida rechazados. Opt-out cierra FDs,
-flag true solo no rearma, worker autorizado entrega reporte, rechaza setup
-en marcha, stop cierra captura, restart queda sin ella, rearmado explicito tiene
-otra epoch/primera muestra sin tasas, limpieza sin fugaFD. Watchdogs privados
-60s/50s, no plazo duro BPF. work/network-monitor-native-linux.log.
+Manual `--authorized-private-monitor-window`, NOT CTest: two private WSL
+children, four actor and partial UID oracles, nominal 2.303687773 s interval,
+closed input FD, active move, parent exclusion, idle zero, and fork/exit
+rejection. Opt-out closes FDs; the flag alone does not rearm capture. An
+authorized worker delivers a report, rejects setup while running, closes
+capture on stop, and restarts without it. Explicit rearming gives a different
+epoch and a first sample without rates. Cleanup leaves no FD leaks. Private
+watchdogs are 60 s and 50 s, not hard BPF deadlines.
+Log: work/network-monitor-native-linux.log.
 
-Control oficial revision75 y logs work/network-monitor-* conservan regresion,
-instalacion y consumidor. MSVC solo compatibilidad focalizada del cambio comun,
-no funciones/captura Windows nuevas ni suite completa Windows actualizada.
-F03 sigue abierto: seleccion dinamica/buckets por namespace y cobertura general;
-una lista fija parcial no completa la solicitud general de red por app. H04/J04
-no se cierran ni se integran persistencia o sesiones en este checkpoint.
+The official revision 75 tracker and work/network-monitor-* logs retain
+regression, installation, and consumer results. MSVC checks focused compatibility
+of the shared change, not new Windows functionality or capture or an updated
+full Windows suite. At this checkpoint F03 remains open for dynamic selection,
+namespace buckets, and general coverage. A fixed partial list does not complete
+the general per-app network request. H04/J04 do not close, and persistence
+and sessions are not integrated.
 
-Verificado Linux126/126 Release sin skips y18tests red repetidos20veces cada uno;
-rebuild/suite repetidos y consumidor instalado final exit0. Logs verified-build,
-verified-suite,final-consumer-linux. Warnings make DrvFS iniciales (milisegundos
-futuros) preservados/rebuild limpio; shadow proto BTF detectado por MSVC corregido.
-MSVC2/2 pruebas focalizadas actuales pasan, sin nuevos warnings C++ en rebuild
-(D9025 inicial esperado para asserts activos). Consumidor general MSVC compila y
-enlaza contra instalacion actual pero reproduce0xC0000409; marcadores confirman
-checks nuevos pasados antes del fallo en recorrido posterior. NO demuestra causa
-ni ausencia de regresion, se registra en N03 y se difiere por prioridad Linux.
-Logs consumer-diagnostic/diagnostic2-msvc; no afirmar consumidor Windows exit0.
+Verified: Linux Release 126/126 without skips, 18 network tests repeated
+20 times each, repeated build and suite, and the final installed consumer
+exiting 0. See verified-build, verified-suite, and final-consumer-linux logs.
+Initial make warnings about DrvFS timestamps milliseconds in the future were
+retained, and the rebuild was clean. BTF prototype shadowing detected by MSVC
+was fixed. Two of two current focused MSVC tests pass, with no new C++ warnings
+on rebuild (initial D9025 is expected to keep assertions active). The general
+MSVC consumer builds and links against the current installation but reproduces
+0xC0000409. Markers show the new checks passed before the failure later in
+the run. This does NOT establish the cause or absence of a regression; it was
+recorded in N03 and deferred because Linux is the priority. See
+consumer-diagnostic/diagnostic2-msvc logs. Do not claim Windows consumer exit 0.

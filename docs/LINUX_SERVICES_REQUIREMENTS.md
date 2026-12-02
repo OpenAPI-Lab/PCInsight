@@ -1,72 +1,74 @@
-# N03: Servicios Linux para el GUI
+# N03: Linux services for the GUI
 
-**Idioma:** Español · [English](LINUX_SERVICES_REQUIREMENTS.en.md)
+**Language:** [Español](LINUX_SERVICES_REQUIREMENTS.es.md) · English
 
-Revisión 165, 2026-11-06. Traza R17 y acciones de servicio a K01–K04 y L05.
-**Inventario, vida del servicio y capacidad de control son cosas distintas.**
-La fuente seleccionada para leer no habilita ni selecciona la API de control.
+Revision 165, 2026-11-06. Maps R17 and service actions to K01–K04 and L05.
+**Inventory, service liveness, and control capability are separate.**
+The selected read source does not enable or select a control API.
 
-## Lectura y presentación
+## Reading and presentation
 
-`Monitor::sample` con `include_services=true` devuelve `services` y
-`linux_service_inventory_source`. Revisar valor, soporte y nota antes de
-mostrar filas: una lista vacía conocida no equivale a fuente indisponible.
-Un censo parcial no certifica cobertura. `legacy_default` conserva su fallback
-histórico por archivos; los modos explícitos no cambian de proveedor al fallar.
-No hay detección universal del init. [Selección](LINUX_SERVICE_SELECTION.md),
-[pruebas](../tests/linux_service_selection.cpp).
+`Monitor::sample` with `include_services=true` returns `services` and
+`linux_service_inventory_source`. Check value, support, and note before
+showing rows. A known empty list is not an unavailable source. A partial
+inventory does not establish coverage. `legacy_default` retains its historical
+file fallback; explicit modes do not switch providers on failure.
+There is no universal init detection. [Selection](LINUX_SERVICE_SELECTION.md),
+[tests](../tests/linux_service_selection.cpp).
 
-| Campo | API | Cómo interpretarlo |
+| Field | API | Interpretation |
 | --- | --- | --- |
-| Name | `ServiceInfo.id`, `linux_details.name` | Etiqueta y clave del ámbito observado, no autorización. Para systemd, usar el nombre canónico `.service` y el ámbito explícito. No pasar un filename, PID o ID de otro proveedor. |
-| PID | `linux_details.main_pid` | MainPID reportado por systemd: `0` conocido significa que no reporta PID principal. Ausente es desconocido. Ni siquiera un positivo es un pidfd o token para terminar un proceso. No promover PID crudo de supervisor a PID verificado. |
-| Description | `linux_details.description` | Descripción reportada o metadata según proveedor; cadena vacía conocida es válida. No rellenar ausencias con el nombre ni certificar procedencia comercial. |
-| Status | `linux_details.status`, `load_state`, `active_state`, `sub_state`, `unit_file_state` | Estado nativo/representación del proveedor. Estado de instalación no equivale a ejecución. Un candidato, record o marca puede existir sin proceso vivo; no normalizar todo a running/stopped. |
-| Group | `linux_details.group_kind` y `slice` | En systemd es agrupación Slice, no grupo de orden de carga Windows ni grupo Unix de credenciales. Un grupo vacío conocido difiere de uno desconocido. El campo `provider` va separado. |
+| Name | `ServiceInfo.id`, `linux_details.name` | A label and key within the observed scope, not authorization. With systemd, use the canonical `.service` name and explicit scope. Do not pass a filename, PID, or ID from another provider. |
+| PID | `linux_details.main_pid` | MainPID reported by systemd. A known `0` means no main PID is reported; absence means unknown. Even a positive value is not a pidfd or a process-termination token. Do not promote a raw supervisor PID to a verified PID. |
+| Description | `linux_details.description` | Provider-reported description or metadata. A known empty string is valid. Do not substitute the name for missing data or claim to authenticate a commercial source. |
+| Status | `linux_details.status`, `load_state`, `active_state`, `sub_state`, `unit_file_state` | Native state or provider representation. Installation state is not runtime state. A candidate, record, or marker can exist without a live process. Do not normalize all states to running or stopped. |
+| Group | `linux_details.group_kind` and `slice` | In systemd this is Slice grouping, not Windows load-order grouping or a Unix credential group. A known empty group is distinct from an unknown one. The `provider` field is separate. |
 
-Primero comprobar el Metric exterior `linux_details`, luego cada campo;
-evitar inferencias desde los strings/PID legacy. [Metadata systemd](LINUX_SERVICE_METADATA.md),
-[pruebas](../tests/linux_systemd.cpp).
+Check the outer `linux_details` Metric first, then each field. Avoid
+inferences from legacy strings or PIDs. [systemd metadata](LINUX_SERVICE_METADATA.md),
+[tests](../tests/linux_systemd.cpp).
 
-| Proveedor explícito | Qué informa y qué no |
+| Explicit provider | What it does and does not report |
 | --- | --- |
-| `systemd_system` / `systemd_current_user` | Managers separados, el segundo es del UID efectivo del caller. No unir por nombre de unidad ni usar el owner como autorización duradera. [API](../include/pcinsight/linux_services.hpp), [ámbitos](LINUX_USER_SERVICES.md). |
-| `sysv` | Catálogo y, con presupuesto, comentarios LSB como metadata. No se ejecutan scripts ni se obtiene vida por ver un archivo o enlace. [Proyección](LINUX_SYSV_SERVICES.md), [pruebas](../tests/linux_sysv_services.cpp). |
-| `runit` / `s6` | Reportes/records del supervisor con sus scopes, no prueba de vida actual ni readiness. [runit](LINUX_RUNIT_SERVICES.md), [s6](LINUX_S6_SERVICES.md), [pruebas runit](../tests/linux_runit_services.cpp), [pruebas s6](../tests/linux_s6_services.cpp). |
-| `openrc_configured` / `openrc_marked` | Dos vistas independientes: candidatos/referencias de configuración frente a marcas runtime. No unir por basename; `marked-started` no prueba vida, PID o permiso de control. [Proyección](LINUX_OPENRC_SERVICES.md), [pruebas](../tests/linux_openrc_services.cpp). |
+| `systemd_system` / `systemd_current_user` | Separate managers; the latter belongs to the caller's effective UID. Do not join by unit name or use ownership as lasting authorization. [API](../include/pcinsight/linux_services.hpp), [scopes](LINUX_USER_SERVICES.md). |
+| `sysv` | Catalog and, within the collection budget, LSB comments as metadata. No scripts are executed; a file or symlink does not establish liveness. [Projection](LINUX_SYSV_SERVICES.md), [tests](../tests/linux_sysv_services.cpp). |
+| `runit` / `s6` | Supervisor reports or records with their scopes, not proof of current liveness or readiness. [runit](LINUX_RUNIT_SERVICES.md), [s6](LINUX_S6_SERVICES.md), [runit tests](../tests/linux_runit_services.cpp), [s6 tests](../tests/linux_s6_services.cpp). |
+| `openrc_configured` / `openrc_marked` | Two independent views: configured candidates and references versus runtime markers. Do not join by basename. `marked-started` does not prove liveness, PID, or permission to control. [Projection](LINUX_OPENRC_SERVICES.md), [tests](../tests/linux_openrc_services.cpp). |
 
-Las raíces filesystem son elegidas explícitamente por el host, no rutas
-universales. Usar las consultas tipadas de cada proveedor cuando se necesiten
-sus records, relaciones o diagnósticos crudos; no forzarlos al modelo systemd.
+The host explicitly chooses filesystem roots; there are no universal paths.
+Use each provider's typed queries when you need raw records, relationships,
+or diagnostics. Do not force them into the systemd model.
 
-## Acciones separadas
+## Separate actions
 
-| Acción | Contrato |
+| Action | Contract |
 | --- | --- |
-| Open service | `open_linux_service(LinuxServiceTarget)` consulta detalles de un nombre observado, en su propio scope systemd. No abre aplicaciones, no carga unidades por nombre ni adivina aliases. El GUI presenta la vista. [Contrato](LINUX_USER_SERVICES.md), [pruebas](../tests/linux_services.cpp). |
-| Start / Stop / Restart systemd | `control_linux_service(target, action)` en el manager explícito; `SystemActions::control_service` conserva scope sistema. Solicitud expresa, permisos nativos, sin elevación ni fallback. Éxito es el job de esa solicitud con resultado `done`, no readiness ni estado permanente. Timeout no cancela. [Contrato](LINUX_SERVICE_ACTIONS.md). |
-| Control runit / s6 | Adaptador seleccionado explícitamente (`LinuxRunitService` o `LinuxS6Control`) y `request(action, autorización)`. Entrega al canal no certifica éxito de servicio; la observación posterior conserva sus límites y no prueba causalidad. [API runit](../include/pcinsight/linux_runit.hpp), [API s6](../include/pcinsight/linux_s6.hpp). |
-| Control OpenRC | `LinuxOpenrcService::open(config, name)` fija selección, y `request` exige consentimiento independiente. Opt-in, experimental. Conservar el runner hasta recolectarlo incluso ante error incierto; resultado del runner no es estado del servicio. `close` revoca futuras peticiones, no cancela un runner entregado. [Contrato](LINUX_OPENRC_CONTROL_PUBLIC.md), [pruebas](../tests/linux_openrc_control_public.cpp). |
-| Control SysV | No implementado ni autorizado por la excepción OpenRC. No ejecutar un script obtenido del catálogo como fallback. |
-| Run new task | Donde el GUI ofrezca esa acción, `launch_process(LaunchRequest)` es un lanzamiento independiente. No enviar comandos derivados de metadata ni presentarlo como control de servicios. [Contrato](LINUX_LAUNCH.md). |
+| Open service | `open_linux_service(LinuxServiceTarget)` queries details for an observed name in its systemd scope. It does not open applications, load units by name, or guess aliases. The GUI displays the view. [Contract](LINUX_USER_SERVICES.md), [tests](../tests/linux_services.cpp). |
+| Start / Stop / Restart systemd | `control_linux_service(target, action)` uses the explicit manager; `SystemActions::control_service` retains system scope. An explicit request and native permissions are required, with no elevation or fallback. Success means that request's job returned `done`, not readiness or permanent state. A timeout does not cancel it. [Contract](LINUX_SERVICE_ACTIONS.md). |
+| Control runit / s6 | Select the adapter explicitly (`LinuxRunitService` or `LinuxS6Control`) and use `request(action, authorization)`. Delivery to the channel is not service success. Later observation retains its own limits and does not prove causation. [runit API](../include/pcinsight/linux_runit.hpp), [s6 API](../include/pcinsight/linux_s6.hpp). |
+| Control OpenRC | `LinuxOpenrcService::open(config, name)` pins the selection; `request` requires separate consent. This is experimental and opt-in. Keep the runner until collected, even after an uncertain error. The runner result is not the service state. `close` revokes future requests, not a runner already dispatched. [Contract](LINUX_OPENRC_CONTROL_PUBLIC.md), [tests](../tests/linux_openrc_control_public.cpp). |
+| Control SysV | Not implemented or authorized under the OpenRC exception. Do not run a script from the catalog as a fallback. |
+| Run new task | If the GUI offers this action, `launch_process(LaunchRequest)` is an independent launch. Do not pass commands derived from metadata or present it as service control. [Contract](LINUX_LAUNCH.md). |
 
-No extrapolar autorización de una lectura previa. Una respuesta incierta no
-permite reintentar a ciegas, cancelar ni asumir que no se actuó. La aceptación
-con runtimes alternativos reales sigue abierta en K03, y el despliegue del
-helper privilegiado en L05 sigue aplazado. [Auditoría K03](LINUX_K03_AUDIT.md).
+Do not infer authorization from a prior read. An uncertain reply does not
+permit blindly retrying, canceling, or assuming nothing happened.
+Acceptance on real alternative runtimes is still open in K03, and deployment
+of the L05 privileged helper remains deferred. [K03 audit](LINUX_K03_AUDIT.md).
 
-## Ejemplo SDK
+## SDK example
 
-[linux_services.cpp](../examples/linux_services.cpp) consulta systemd sistema
-sin fallback con `--sample`; `--details UNIT.service` consulta metadatos en
-ese mismo scope. Ninguno llama APIs de control. `--self-test` verifica fuente
-indisponible con filas no mostradas, censo vacío conocido, MainPID 0, cadenas
-vacías conocidas, estado de instalación separado y marcas no promovidas a PID.
-El [consumidor externo](../tests/services_consumer/CMakeLists.txt) valida el SDK
-instalado; no impone el build del GUI. Sin cambios de ABI ni biblioteca.
+[linux_services.cpp](../examples/linux_services.cpp) queries the system
+systemd manager without fallback in `--sample` mode; `--details UNIT.service`
+queries metadata in the same scope. Neither calls control APIs.
+`--self-test` covers unavailable sources without displaying rows, a known
+empty inventory, MainPID 0, known empty strings, separate installation
+state, and markers that are not promoted to PIDs. The
+[external consumer](../tests/services_consumer/CMakeLists.txt) validates the
+installed SDK without imposing a GUI build. No ABI or library changes.
 
-Verificación: Linux Release 200/200, dos pruebas del ejemplo repetidas diez
-veces, diez recorridos portables MSVC y 25 enlaces locales comprobados. El
-consumidor del SDK instalado pasó self-test y muestra; observó 199 filas
-de systemd sistema en WSL sin fallback. Es una observación, no una garantía
-de cobertura universal ni validación de control real. Logs `work/services-contract-*`.
+Verification: Linux Release passed 200/200 tests. Both example tests were
+repeated ten times, and ten portable MSVC runs passed. Twenty-five local
+links were checked. The installed SDK consumer passed self-test and sample
+modes; the latter observed 199 system systemd rows on WSL without fallback.
+That observation neither guarantees universal coverage nor validates real
+control. Logs: `work/services-contract-*`.

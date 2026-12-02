@@ -1,72 +1,83 @@
-# Auditoría del control Run explícito
+# Auditing explicit Run control
 
-Revision48: el metodo tambien reconoce [HKLM32/64 por ID](WINDOWS_MACHINE_RUN_CONTROL.md).
-No se agrega virtual/operacion; target conserva hive/vista. Ahora se copia la
-observacion antes del sink para que el callback no cambie el request pendiente.
-Esto no permite mutacion concurrente durante la copia ni acredita autorizacion.
-KTM6801 sigue sin resolver; lecturas nativas positivas no equivalen a mutacion.
+Revision 48: the method also recognizes [HKLM32/64 by ID](WINDOWS_MACHINE_RUN_CONTROL.md).
+No virtual method or operation is added; the target retains hive and view.
+The observation is now copied before calling the sink so its callback
+cannot change the pending request. This does not permit concurrent
+mutation during the copy or establish authorization. KTM error 6801 remains
+unresolved; successful native reads are not successful mutations.
 
-`SystemActions::set_windows_run_registration_enabled(expected, enabled)` es la
-acción explícita para el [mecanismo propio Run](WINDOWS_RUN_CONTROL.md), separada
-de set_startup_enabled genérico y de StartupApproved. Windows delega al mismo
-proveedor transaccional de la función libre de startup.hpp; Linux y backends
-personalizados sin override devuelven not_supported. Añadir el método no autoriza
-ni cambia ninguna entrada al construir el backend.
+`SystemActions::set_windows_run_registration_enabled(expected, enabled)`
+is the explicit action for [PCInsight's Run mechanism](WINDOWS_RUN_CONTROL.md),
+separate from generic set_startup_enabled and from StartupApproved.
+Windows delegates to the same transacted provider as the free function in
+startup.hpp; Linux and custom backends without an override return
+not_supported. Adding the method neither authorizes nor changes an entry
+when the backend is constructed.
 
-`AuditedActions` ahora envuelve ese método. El consumidor puede pasar por el
-decorador para registrar intento/resultado con su propio sink; la función libre
-sigue disponible y no genera auditoría automáticamente. No es observación global
-del sistema ni una obligación impuesta a aplicaciones que omitan el decorador.
+`AuditedActions` now wraps this method. A consumer can use the decorator
+to record attempts and results through its own sink. The free function
+remains available and does not automatically generate audit records.
+This is not global system monitoring or a requirement imposed on apps
+that bypass the decorator.
 
-## Contrato y privacidad
+## Contract and privacy
 
-- AuditOperation::windows_run_registration es distinta de startup; se añade al
-  final del enum para conservar los ordinales anteriores.
-- requested/completed correlacionan el mismo ID local al decorador; enabled=false
-  solicita retirar a respaldo, true restaurar, no significa aprobación Windows.
-- target copia solo entry_id, con el límite existente4096B y metadata_truncated.
-  command, native_data y native_type no se copian al evento. Tampoco diagnósticos
-  ni excepciones del backend. ID/actor siguen siendo datos del caller y pueden
-  ser sensibles: el ID incluye nombre de valor codificado en hex, no anonimizado.
-  Si el caller introduce secretos en ID/actor, la biblioteca no puede detectarlos.
-- La solicitud completa, sin truncar ID/tipo/bytes/comando/estado, se entrega al
-  método explícito del backend; nunca cae al enable/disable genérico ni a una
-  llamada sin la observación esperada. No reinterpreta ni valida por su cuenta
-  si la observación autoriza la acción. Eso corresponde al proveedor checked.
+- AuditOperation::windows_run_registration is distinct from startup and
+  is appended to the enum to preserve earlier ordinal values.
+- requested and completed share a decorator-local ID. enabled=false
+  requests moving the registration to backup and true requests restoration;
+  neither means Windows approval.
+- The target copies only entry_id, with the existing 4,096-byte limit and
+  metadata_truncated. command, native_data, and native_type are not copied,
+  nor are backend diagnostics or exceptions. ID and actor remain caller
+  data and can be sensitive: the ID includes a hex-encoded value name, not
+  an anonymized name. The library cannot detect secrets placed in ID or actor.
+- The full request, with untruncated ID/type/bytes/command/state, goes to
+  the explicit backend method. It never falls back to generic enable/disable
+  or a call without the expected observation. The decorator does not itself
+  reinterpret or validate whether the observation authorizes the action.
+  That is the checked provider's responsibility.
 
-Se conserva la política de [auditoría general](AUDIT.md): por defecto, si no se
-puede registrar requested, no se invoca el backend. Best_effort debe elegirse
-explícitamente. Si falla completed, se mantiene el resultado ya devuelto por el
-backend y aumenta el diagnóstico, sin afirmar rollback. Excepciones del backend
-se registran como backend_threw/system_error y se propagan; no prueban ausencia
-de efectos. backend_invoked indica llamada al proveedor, no escritura realizada,
-éxito de commit ni ejecución al próximo login.
+The [general audit policy](AUDIT.md) is retained. By default, if
+requested cannot be recorded, the backend is not called. best_effort
+must be chosen explicitly. If completed fails, the backend's returned
+result is preserved and the diagnostic counter increases, without
+claiming rollback. Backend exceptions are recorded as
+backend_threw/system_error and propagated; they do not prove an absence
+of effects. backend_invoked indicates a provider call, not a write,
+successful commit, or execution at the next login.
 
-El sink debe copiar eventos si los retiene, ser thread-safe y no modificar los
-argumentos de la acción desde callbacks. El caller debe mantenerlos válidos y
-sin mutación durante la llamada. El backend se serializa por instancia, no entre
-otros procesos/decoradores. No existe persistencia de auditoría automática,
-autenticación de actor, reintentos destructivos, timeout de sink o helper elevado.
-El host sigue siendo responsable del consentimiento y de gestionar fallos del log.
+The sink must copy events it retains, be thread-safe, and not change
+action arguments from callbacks. The caller must keep those arguments
+valid and unchanged during the call. The backend is serialized per
+instance, not across other processes or decorators. No automatic audit
+persistence, actor authentication, destructive retries, sink timeout,
+or elevated helper. The host remains responsible for consent and log
+failures.
 
-API0.x ampliada (nuevo virtual y enum): recompilar biblioteca y consumidores;
-backends personalizados existentes conservan compatibilidad de fuente gracias
-al método default not_supported, no compatibilidad binaria de vtables anteriores.
+The 0.x API was extended with a new virtual method and enum value:
+rebuild the library and consumers. The default not_supported method
+preserves source compatibility for existing custom backends, not binary
+compatibility with older vtables.
 
-## Evidencia
+## Evidence
 
-2026-10-15: Release Windows76/76 y Linux56/56, paquetes y consumidores externos
-reconstruidos/ejecutados exit0 en ambos. Reconfirmado6801 del proveedor nativo
-en fixture privada; la auditoría no cambia esa disponibilidad.
+2026-10-15: Release Windows 76/76 and Linux 56/56. Packages and external
+consumers were rebuilt and run with exit code 0 on both. The native
+provider's 6801 was reconfirmed in a private fixture; auditing does not
+change that availability.
 
-Pruebas portables: forwarding exacto de todos los campos, separación del método
-genérico, resultados none/not_supported/permission_denied/stale_target/system_error,
-dos etapas e ID, flags, privacidad, truncación solo del evento, excepción original,
-fallos de sink requested/completed y best_effort. La prueba con backend real usa
-únicamente un objeto con ID vacío: Windows invalid_argument y Linux not_supported,
-sin solicitar una modificación válida del registro. Consumidor instalado usa
-también solo esa acción inválida y verifica ambos eventos.
+Portable tests cover exact forwarding of all fields, separation from
+the generic method, none/not_supported/permission_denied/stale_target/
+system_error results, two stages and ID, flags, privacy, event-only
+truncation, the original exception, requested/completed sink failures,
+and best_effort. The real backend test uses only an object with an empty
+ID: invalid_argument on Windows and not_supported on Linux, without
+requesting a valid registry change. The installed consumer also uses
+only that invalid action and checks both events.
 
-Esto verifica el decorador y el dispatch, **no** una retirada/restauración nativa
-exitosa. El pendiente6801 del proveedor permanece; una operación auditada no lo
-sortea ni se presenta como habilitada por existir un informe de Monitor.
+This verifies the decorator and dispatch, **not** a successful native
+removal or restoration. Provider error 6801 remains unresolved; an
+audited operation does not bypass it or become enabled merely because
+a Monitor report exists.

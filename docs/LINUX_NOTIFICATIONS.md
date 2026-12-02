@@ -1,179 +1,184 @@
-# Notificaciones Linux observadas: H05
+# Observed Linux notifications: H05
 
-Proveedor nativo opcional de captura desde que el consumidor lo activa.
-LinuxNotificationObserver se conecta directamente a D-Bus mediante libsystemd
-del sistema, si existe. No ejecuta dbus-monitor, gdbus, dbus-send, shells,
-gestores de paquetes ni aplicaciones auxiliares. No instala ni descarga nada.
+This optional native provider captures traffic only after the caller enables
+it. LinuxNotificationObserver connects directly to D-Bus through the system's
+libsystemd, if available. It does not run dbus-monitor, gdbus, dbus-send, shells,
+package managers, or helper apps. It installs and downloads nothing.
 
-## Uso y consentimiento
+## Usage and consent
 
 ```cpp
 #include <pcinsight/linux_notifications.hpp>
 
-pcinsight::LinuxNotificationObserver notifications; // No conecta ni captura.
+pcinsight::LinuxNotificationObserver notifications; // Does not connect or capture.
 pcinsight::LinuxNotificationOptions options;
-options.consent_to_monitor_notification_traffic = true; // Consentimiento del usuario.
+options.consent_to_monitor_notification_traffic = true; // User consent.
 auto started = notifications.start(options);
 if (started) {
-    auto observed = notifications.poll(); // Llamar regularmente desde el mismo hilo.
+    auto observed = notifications.poll(); // Call regularly from the same thread.
     if (observed.value) {
         for (const auto& row : observed.value->apps) {
-            // accepted_notify_calls: llamadas aceptadas, NO avisos mostrados/leidos.
-            // declared_desktop_entry: hint NO autenticado, puede estar ausente.
+            // accepted_notify_calls: accepted requests, NOT displayed/read notices.
+            // declared_desktop_entry: unauthenticated hint; may be absent.
         }
     }
-    notifications.stop(); // Cierra SOLO nuestra conexion, no el servicio.
+    notifications.stop(); // Closes ONLY our connection, not the service.
 }
 ```
 
-El GUI debe pedir consentimiento informado antes de poner el flag: monitorizar
-trafico de notificaciones puede revelar actividad de aplicaciones y la conexion
-recibe transitoriamente mensajes con contenido. PCInsight no conserva ni imprime
-app_name, titulo, cuerpo, icono, acciones ni otros hints. Solo retiene la identidad
-de conexion, desktop-entry cuando es utilizable, contadores y tiempos. El mensaje
-D-Bus crudo existe transitoriamente en buffers de la biblioteca de transporte;
-esto NO promete borrado criptografico de RAM ni invisibilidad ante depuradores.
-No hay escritura a disco ni persistencia automatica.
+The GUI must obtain informed consent before setting the flag. Monitoring
+notification traffic can reveal app activity, and the connection temporarily
+receives messages that contain content. PCInsight does not retain or print
+app_name, title, body, icon, actions, or other hints. It retains only the
+connection identity, the desktop-entry hint when usable, counters, and times.
+The raw D-Bus message exists temporarily in transport-library buffers; this
+does NOT promise cryptographic erasure from RAM or concealment from debuggers.
+There are no disk writes or automatic persistence.
 
-Sin flag start devuelve invalid_argument antes de abrir el bus. No se activa
-implicitamente desde Monitor, Sampler, un constructor, el consumidor de prueba
-ni al importar historial. Instalar la libreria no instala un servicio capturador.
+Without the flag, start returns invalid_argument before opening the bus.
+Monitor, Sampler, constructors, the test consumer, and history imports do not
+implicitly enable it. Installing the library does not install a capture service.
 
-## Que cuenta y como identifica
+## What is counted and how it is identified
 
-Se observan llamadas Notify del protocolo org.freedesktop.Notifications en su
-ruta estandar, dirigidas al servicio conocido o a su propietario unico fijado.
-Cada llamada con acuse se guarda temporalmente por (sender unico, serial).
-Solo una respuesta exitosa del propietario fijado, dirigida a ese mismo sender
-y con reply_serial coincidente, incrementa accepted_notify_calls. Respuesta
-repetida, ajena, anterior al periodo o sin llamada pendiente no vuelve a sumar.
-Respuesta de error del servicio incrementa rejected_calls, no aceptadas.
+The provider observes Notify calls in the org.freedesktop.Notifications
+protocol at its standard path, addressed to the well-known service or its
+pinned unique owner. Each call that expects a reply is held temporarily by
+(unique sender, serial). Only a successful reply from the pinned owner to that
+same sender with a matching reply_serial increments accepted_notify_calls.
+A duplicate, unrelated, pre-period, or unmatched reply does not increment it.
+A service error reply increments rejected_calls, not the accepted count.
 
-accepted_notify_calls incluye actualizaciones/reemplazos. replacement_calls es
-su subconjunto con replaces_id no cero, validando la identidad devuelta. No es
-una cuenta de ventanas de notificacion distintas, notificaciones mostradas,
-acciones del usuario ni mensajes leidos. DND, agrupacion o supresion visual no
-se pueden inferir de un acuse. El GUI debe rotular esta metrica como solicitudes
-aceptadas, manteniendo la nota de alcance, no como total universal de avisos.
+accepted_notify_calls includes updates and replacements. replacement_calls
+is the subset with a nonzero replaces_id and a validated returned identity.
+It does not count distinct notification windows, displayed notifications,
+user actions, or read messages. Do Not Disturb, grouping, and visual
+suppression cannot be inferred from a reply. The GUI should label this
+metric as accepted requests and preserve the scope note, not present it as
+a universal notification total.
 
-NO_REPLY_EXPECTED se contabiliza aparte como unconfirmed_no_reply_calls, sin
-esperar acuse ni presumir aceptacion/rechazo. Llamadas pendientes y expiradas
-sin respuesta tienen contadores separados; nunca se convierten en aceptadas0.
-Una llamada sin respuesta vence tras30s monotónicos observados por el consumidor.
+NO_REPLY_EXPECTED is counted separately as unconfirmed_no_reply_calls, without
+waiting for a reply or assuming acceptance or rejection. Pending and expired
+unanswered calls have separate counters; they are never converted into zero
+accepted calls. An unanswered call expires after 30 seconds of monotonic
+time observed by the caller.
 
-La agrupacion es (conexion sender unica, hint desktop-entry declarado). Este
-hint puede faltar, ser incorrecto o suplantar el nombre de otra app. No se
-verifica leyendo archivos ni se transforma en PID/exe/UID/username. app_name no
-se usa como identidad. Sin hint utilizable, la fila conserva contador por
-conexion y declared_desktop_entry ausente: atribucion por app desconocida.
-Dos conexiones con el mismo hint siguen separadas; un broker/portal puede
-representar varias apps y una app puede tener varias conexiones. No sumar por
-nombre como si demostrara origen causal. Las identidades solo valen en este bus
-y periodo, no entre reinicios/buses diferentes.
+Rows group by (unique sender connection, declared desktop-entry hint).
+The hint can be missing, incorrect, or impersonate another app. The provider
+does not verify it by reading files or turn it into a PID/executable/UID/username.
+It does not use app_name as identity. Without a usable hint, the row keeps its
+per-connection count and declared_desktop_entry remains absent: attribution to
+an app is unknown. Two connections with the same hint remain separate; a broker
+or portal can represent multiple apps and one app can use multiple connections.
+Do not sum by name as if it proved causal origin. Identities apply only within
+this bus and period, not across restarts or different buses.
 
-## Periodos y disponibilidad
+## Periods and availability
 
-El resultado es Metric<LinuxNotificationReport>, estimated y limitado a llamadas
-observadas con correlacion valida. Una lista vacia conocida solo significa que
-no se han observado aceptaciones: NO demuestra cero notificaciones de cada app.
-period_start/period_end son etiquetas wall-clock; observed_elapsed es monotónico.
-La captura comienza durante la solicitud de habilitacion del monitor, no al
-arrancar el SO. El tramo de setup puede tener huecos. No existe historial
-retroactivo ni garantia de entrega completa del bus.
+The result is Metric<LinuxNotificationReport>, estimated and limited to
+observed calls with a valid correlation. A known empty list means no
+acceptances were observed; it does NOT prove zero notifications for every app.
+period_start/period_end are wall-clock labels; observed_elapsed is monotonic.
+Capture starts while requesting monitor enablement, not at OS boot. Setup can
+have gaps. There is no retroactive history or guarantee of complete bus delivery.
 
-poll procesa sin espera explicita hasta1..4096mensajes (default256); no hay
-thread oculto ni wait infinito. poll_budget_reached indica que se alcanzo ese
-presupuesto, no prueba por si solo una perdida. El consumidor debe volver a
-llamar y dimensionar su cadencia/carga; el broker puede imponer limites y cortar
-una conexion lenta. report no drena el bus: devuelve la ultima observacion.
+poll processes up to the configured 1–4,096 messages (default 256) without
+explicitly waiting. There is no hidden thread or indefinite wait.
+poll_budget_reached says the budget was reached, not that loss occurred.
+The caller must call again and choose a cadence suited to the workload; the
+broker can impose limits and disconnect a slow reader. report does not drain
+the bus; it returns the last observation.
 
-stop conserva el informe finito de lo ya observado, running=false; su extremo
-final es el ultimo poll, no una promesa de haber drenado mensajes pendientes.
-Una nueva captura valida empieza un periodo nuevo y reinicia contadores.
-No reintentar/concatenar periodos como una cuenta acumulada unica sin conservar
-su identidad y cobertura. Error de conexion/protocolo/limite/overflow o cambio
-de propietario invalida el periodo actual y devuelve ausencia, no datos viejos
-o cero. Los informes previos que haya copiado el GUI siguen siendo observaciones
-historicas limitadas. No se reconecta automaticamente.
+stop keeps the finite report of observations already made, with running=false.
+Its endpoint is the last poll, not a promise that pending messages were drained.
+A new valid capture starts a new period and resets counters. Do not retry or
+concatenate periods as one cumulative count without preserving identity and
+coverage. Connection, protocol, limit, or overflow errors or a change in owner
+invalidate the current period and return absence, not stale data or zero.
+Earlier reports copied by the GUI remain limited historical observations.
+There is no automatic reconnect.
 
-Esta API NO llena el entero legacy AppHistoryEntry.notifications ni mezcla la
-identidad de desktop-entry con el historial CPU por ejecutable. El GUI puede
-presentar este informe como otra fuente de historial con su periodo/disponibilidad.
-HistoryStore no serializa este informe. H04/red y M08/Windows siguen separados.
+This API does NOT populate the legacy AppHistoryEntry.notifications integer or
+merge desktop-entry identity with per-executable CPU history. The GUI can
+present it as a separate history source with its own period and availability.
+HistoryStore does not serialize it. H04/network and M08/Windows remain separate.
 
-## Bus, permisos y fuentes ausentes
+## Bus, permissions, and unavailable sources
 
-Por defecto solo se usa /run/user/<geteuid>/bus. El consumidor puede seleccionar
-explicitamente otro socket Unix filesystem local mediante bus_socket_path;
-paths acotados y caracteres restringidos, no sintaxis de direccion D-Bus.
-No se usa DBUS_SESSION_BUS_ADDRESS, autolaunch, tcp, unixexec, direcciones
-abstractas, listas de endpoints ni fallback al bus de sistema. SO_PEERCRED
-debe indicar el mismo UID efectivo en las conexiones de control y monitor.
-Esto no autentica al software bajo ese mismo UID ni constituye un helper root.
+By default, only /run/user/&lt;geteuid&gt;/bus is used. The caller can
+explicitly choose another local filesystem Unix socket via bus_socket_path.
+Paths are bounded and character-restricted; the field is not a D-Bus address.
+There is no DBUS_SESSION_BUS_ADDRESS, autolaunch, tcp, unixexec, abstract
+address, endpoint list, or fallback to the system bus. SO_PEERCRED must
+indicate the same effective UID on the control and monitor connections.
+This does not authenticate software running under that UID and is not a root helper.
 
-Se consulta GetNameOwner sin iniciar el servicio y se fija su nombre unico;
-se verifica otra vez tras BecomeMonitor y se observa NameOwnerChanged del bus.
-Se pide solo Notify, respuestas/errores de ese propietario y cambios de su nombre,
-no una regla vacia que capture todo. No se mandan notificaciones ni se cierra
-ninguna existente. Tras convertirse en monitor no se hacen consultas sobre
-esa conexion; la conexion temporal de control es independiente y se cierra.
+The provider queries GetNameOwner without starting the service and pins its
+unique name. It verifies the owner again after BecomeMonitor and watches
+NameOwnerChanged from the bus. It requests only Notify, replies/errors from
+the owner, and changes to its name, not an empty rule that captures everything.
+It sends no notifications and closes none. After switching to monitor mode,
+it makes no queries on that connection; the separate temporary control
+connection is closed.
 
-BecomeMonitor requiere permiso segun el broker. Denegacion publica
-permission_required/permission_denied, sin elevar privilegios, relajar policy,
-activar eavesdropping legacy ni capturar a escondidas. Servicio/bus/API opcional
-ausente produce unsupported. libsystemd es un cliente de protocolo opcional:
-no exige que el init sea systemd; si no hay esa biblioteca compatible o un
-servicio/broker soportado la fuente queda ausente.
+BecomeMonitor requires broker permission. A denial reports
+permission_required/permission_denied without elevating privileges, relaxing
+policy, enabling legacy eavesdropping, or capturing covertly. A missing service,
+bus, or optional API results in unsupported. libsystemd is an optional protocol
+client; it does not require systemd as init. Without a compatible library or
+a supported service/broker, the source stays unavailable.
 
-Solo este protocolo FDO estandar esta cubierto. Interfaces GTK/GNotification,
-portales antes de su traduccion al servicio, KDE/vendor privadas, navegador,
-buffers anteriores, otros usuarios/namespaces/buses y notificaciones que nunca
-pasan por este endpoint NO se convierten en cero ni en cobertura completa.
-No se afirma soporte universal de cada compositor/distribucion o aplicacion.
+Only the standard FDO protocol is covered. GTK/GNotification interfaces, portal
+calls before translation to the service, private KDE/vendor interfaces, browsers,
+earlier buffers, other users/namespaces/buses, and notifications that never pass
+through this endpoint do NOT become zero or imply complete coverage. Support is
+not claimed for every compositor, distribution, or application.
 
-Limites:1024pendientes,2048filas,desktop hint hasta4096B,256hints por llamada,
-serial D-Bus valido y contadores uint64 con rechazo de overflow. Predicados de
-nombre unico cubren el formato numerico de los brokers probados. Setup usa
-timeouts de llamada de2s; no son un deadline total de todos los syscalls.
-Los limites propios no acotan exactamente el RSS/buffers/decodificacion de
-libsystemd o del broker. Clase confinada a un hilo; el host coordina su uso.
+Limits: 1,024 pending calls, 2,048 rows, desktop hints up to 4,096 B, and
+256 hints per call. D-Bus serials must be valid and uint64 counters reject
+overflow. Unique-name predicates cover the numeric format of the brokers
+tested. Setup uses 2-second call timeouts, not an overall syscall deadline.
+The provider's limits do not precisely bound RSS, buffers, or decoding in
+libsystemd or the broker. The class is confined to one thread; the host
+coordinates its use.
 
-## Pruebas y compatibilidad
+## Tests and compatibility
 
-tests/linux_notifications.cpp prueba consentimiento/moved-from/stop, periodos,
-identidad sender/serial, replicas, reemplazos, rechazo, app desconocida,
-expiracion, relojes y limites/overflow con assertions activas en Release.
-tests/linux_notifications_native.cpp conecta el API publico con un servidor
-de notificaciones simulado sobre un broker D-Bus REAL, privado, como usuario
-normal. Verifica aceptadas3/reemplazos1/rechazadas1/app-desconocida1/sin-acuse1,
-stop/nuevo periodo, cambio de owner y denegacion real de BecomeMonitor.
+tests/linux_notifications.cpp covers consent/moved-from/stop, periods,
+sender/serial identity, replies, replacements, rejection, unknown apps,
+expiration, clocks, and bounds/overflow with Release assertions enabled.
+tests/linux_notifications_native.cpp connects the public API to a simulated
+notification server over a REAL private D-Bus broker as a normal user. It
+checks 3 accepted calls, 1 replacement, 1 rejected call, 1 unknown app, and
+1 no-reply call, plus stop/new period, owner changes, and a real BecomeMonitor denial.
 
-Solo el harness usa dbus-daemon ya instalado como servidor privado, sin shell,
-con config/socket en mkdtemp; no consulta datos por CLI ni modifica el bus de
-la sesion/sistema. Retira/recolecta sus hijos y archivos. El target nativo se
-incluye en CTest cuando existe ese binario de prueba; su ausencia no cuenta
-como un positivo. El proveedor de produccion nunca lanza ese binario.
+Only the harness uses an already installed dbus-daemon as a private server,
+without a shell and with config/socket under mkdtemp. It does not query data
+via CLI or change the session/system bus. It cleans up and reaps its children
+and removes its files. The native target is included in CTest when that test
+binary exists; absence does not count as a pass. Production never launches it.
 
-Primera prueba nativa: faltaba completar Hello en el cliente del fixture;
-segunda: sd_bus_send con cookie nulo marcaba NO_REPLY_EXPECTED. Se conservaron
-ambos logs, se corrigio el harness y se anadio cobertura explicita de solicitudes
-sin acuse en produccion. No se debilitaron las aserciones ni se atribuyeron los
-fallos a CPU/historial N03. Logs work/notifications-focused-linux-{first,handshake}.log.
+In the first native test, the fixture client had not completed Hello. In the
+second, sd_bus_send with a null cookie marked NO_REPLY_EXPECTED. Both logs
+were retained, the harness was corrected, and explicit production coverage for
+no-reply requests was added. Assertions were not weakened, and the failures
+were not attributed to N03 CPU/history. Logs: work/notifications-focused-linux-{first,handshake}.log.
 
-API adicional linux_notifications.hpp y pimpl nuevos, sin modificar layouts
-existentes, ABI virtual, SystemSnapshot ni formatos de historial. Consumidores
-deben enlazar la nueva biblioteca para usar los simbolos. Windows ejecuta
-fixtures portables y rechazo del proveedor nativo, no una captura Linux real.
+The new linux_notifications.hpp API and pimpl do not change existing layouts,
+the virtual ABI, SystemSnapshot, or history formats. Consumers must link the
+new library to use the symbols. Windows runs portable fixtures and native-provider
+rejection tests, not real Linux capture.
 
-Verificado2026-10-19: Linux106/106 y Windows118/118 Release aprobadas;10/10
-repeticiones del fixture nativo y ejecucion directa final exit0, sin skip.
-Builds finales sin warnings; paquetes reinstalados y consumidores externos
-recompilados/relinkados/ejecutados ambos exit0 sin activar la captura del usuario.
-Logs work/notifications-{build,suite,install,consumer}-{linux,windows}.log,
-work/notifications-repeat-linux.log y work/notifications-native-linux.log.
-H05 P->C: observador opt-in con atribucion/privacidad/periodos declarados y
-positivo nativo, no solo campos/unsupported. H04/M08/N03 no se cierran.
+Verified on 2026-10-19: Linux 106/106 and Windows 118/118 Release passed;
+10/10 native fixture repetitions and the final direct run exited 0 without
+skips. Final builds had no warnings. Packages were reinstalled, and external
+consumers on both platforms were rebuilt, relinked, and ran to exit 0 without
+enabling user capture. Logs: work/notifications-{build,suite,install,consumer}-{linux,windows}.log,
+work/notifications-repeat-linux.log, and work/notifications-native-linux.log.
+H05 moves from P to C: an opt-in observer with documented attribution,
+privacy, periods, and a positive native result, not just fields or unsupported
+results. H04/M08/N03 remain open at this checkpoint.
 
-Referencias primarias: [protocolo Desktop Notifications](https://specifications.freedesktop.org/notification/latest/protocol.html),
+Primary references: [Desktop Notifications protocol](https://specifications.freedesktop.org/notification/latest/protocol.html),
 [D-Bus BecomeMonitor](https://dbus.freedesktop.org/doc/dbus-specification.html#bus-messages-become-monitor),
-[envio sd-bus y respuesta esperada](https://www.freedesktop.org/software/systemd/man/latest/sd_bus_send.html).
+[sd-bus sending and expected replies](https://www.freedesktop.org/software/systemd/man/latest/sd_bus_send.html).

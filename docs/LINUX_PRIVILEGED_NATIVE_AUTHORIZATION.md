@@ -1,112 +1,129 @@
-# L05/Linux: CheckAuthorization nativo, sin ejecutor
+# L05/Linux: native CheckAuthorization, without an executor
 
-Revisión149, 2026-11-02. Se implementa la consulta nativa y el enlace al coordinador
-146; NO se instala/activa helper, receptor, política, diálogo o acción privilegiada.
-Validación aislada con libsystemd ABI simulada y sockets Unix privados, no Authority
-real. No API pública/layout/formato/Monitor/SystemActions nuevos.
+Revision 149, 2026-11-02. Implements the native query and connects it to
+the [revision 146 coordinator](LINUX_PRIVILEGED_AUTHORIZATION.md). It does
+NOT install or activate a helper, receiver, policy, prompt, or privileged
+action. Isolated validation uses a simulated libsystemd ABI and private Unix
+sockets, not a real Authority. No new public API, layout, format, or
+Monitor/SystemActions integration.
 
-## Entrada y construcción cerrada
+## Input and fixed request construction
 
-check_native_privileged_authorization requiere mensaje entrante prestado dentro
-del dispatch, configuración de confianza del mecanismo, contexto esperado,
-solicitud explícita y reglas del mecanismo. Primero repite preflight145; sin
-intención/target/operación permitidos no consulta. Reobserva identidad147 y exige
-coincidencia exacta con el contexto fijado antes de enviar CheckAuthorization.
-No UID/nombre de subject arbitrario, ID polkit aportado por cliente ni root por defecto.
+check_native_privileged_authorization requires a borrowed incoming message
+during dispatch, trusted mechanism configuration, expected context, an explicit
+request, and mechanism rules. It first repeats [revision 145 preflight](LINUX_PRIVILEGED_PREFLIGHT.md).
+It makes no query without allowed intent, target, and operation. It repeats
+the [revision 147 identity observation](LINUX_PRIVILEGED_IDENTITY.md) and
+requires an exact match to the pinned context before sending CheckAuthorization.
+No arbitrary subject UID or name, client-supplied polkit ID, or root default.
 
-Construye mensaje para el owner ÚNICO ya verificado de Authority, path/interface
-PolicyKit1 Authority y método CheckAuthorization. Subject system-bus-name con
-name del sender del mensaje original; action_id fijo por start/stop/restart;
-details cerrados unit y verb de la solicitud validada/copiada. No argumentos,
-comandos, rutas, variables de entorno, scripts o expansión de texto.
-Flags de autostart y de autorización interactiva del mensaje D-Bus son0.
+The function builds a CheckAuthorization message for the already verified
+UNIQUE Authority owner, using the PolicyKit1 Authority path and interface.
+The system-bus-name subject uses the original message's sender name. The
+action_id is fixed for each start/stop/restart verb, and details contain
+only unit and verb from the validated, copied request. No arguments, commands,
+paths, environment variables, scripts, or text expansion. The D-Bus message's
+autostart and interactive-authorization flags are zero.
 
-Flag API polkit AllowUserInteraction por defecto0. Solo1 si hay intención explícita
-validada Y el mecanismo permite interacción. Las pruebas de1 usan exclusivamente
-la ABI simulada, sin diálogo en el sistema. No activar automáticamente un agente
-de autenticación ni consultar permisos desde el muestreo de datos.
+The polkit AllowUserInteraction API flag defaults to zero. It becomes one
+only when explicit intent is validated AND the mechanism allows interaction.
+Tests with one use only the simulated ABI, with no system prompt. The
+function does not automatically activate an authentication agent or check
+permission during data sampling.
 
-## Correlación, parseo y calidad
+## Correlation, parsing, and quality
 
-Una llamada síncrona sd_bus_call, timeout5s, sin retry ni fallback. La biblioteca
-transporta el mensaje y asigna su cookie: el reply debe ser method-return del
-owner fijado, firma exacta (bba{ss}), cookie de llamada no0 e igual a reply-cookie.
-El cuerpo contiene dos booleanos0/1 y array de pares string. Falta de datos,
-tipo/emisor/firma/cookie incorrectos, contenedor inválido o texto sobrante -> UNKNOWN.
+One synchronous sd_bus_call with a five-second timeout, no retry, and no
+fallback. The library transports the message and assigns its cookie. The reply
+must be a method return from the pinned owner, with exact (bba{ss}) signature
+and a nonzero call cookie matching the reply cookie. The body contains two
+booleans represented as 0/1 and an array of string pairs. Missing data,
+incorrect type/sender/signature/cookie, an invalid container, or trailing text
+yields UNKNOWN.
 
-Hasta64 detalles, key1..128 bytes, value0..4096, suma key+value hasta16KiB.
-Duplicados de cualquier key y exceso invalidan todo, sin elegir un valor ni
-truncar. Se preservan dismissed, retención tras challenge e ID temporal conforme
-a presencia no vacía; otras claves solo se omiten tras validarlas/acotarlas.
-La codificación D-Bus/UTF-8 depende del parser de libsystemd confiado, no se
-reinterpreta una respuesta desde bytes arbitrarios aportados por el cliente.
+Limits: 64 details, 1–128 bytes per key, 0–4,096 bytes per value, and up to
+16 KiB across keys and values. Duplicate keys and exceeded limits invalidate
+the entire result without picking a value or truncating. Dismissal, retention
+after a challenge, and temporary ID are preserved based on nonempty presence;
+other keys are omitted only after validation and bounds checks. D-Bus/UTF-8
+decoding relies on the trusted libsystemd parser. A reply is not reinterpreted
+from arbitrary client-supplied bytes.
 
-Después se reobserva identidad147: bus/caller/UID/Authority/generaciones deben
-coincidir con el contexto esperado. Cambios o fallos descartan el reply completo.
-Reply available es dato válido del adaptador, **no grant ni ejecución**. El
-coordinador146 aplica rechazo conservador de deny/challenge/dismissed/retención/
-temporales. No convertir un raw is_authorized=true en permiso reutilizable.
+The function then repeats revision 147 identity observation. Bus, caller, UID,
+Authority, and generations must match the expected context. Changes or failures
+discard the entire reply. An available reply is valid adapter data, **not a
+grant or execution**. The revision 146 coordinator conservatively rejects
+denial, challenges, dismissal, retention, and temporary authorization. Do
+not turn a raw is_authorized=true into reusable permission.
 
-## Adaptador por solicitud
+## Per-request adapter
 
-native_privileged_authorization_api congela configuración, solicitud y reglas;
-sus callbacks observe/check reutilizan el nativo147 y la consulta anterior.
-El plan recibido del coordinador debe coincidir con el snapshot exacto (unidad,
-operación, policy_action), o no se envía consulta. Cada llamada al coordinador
-consulta de nuevo, no caché. Mensaje y bus siguen prestados: toda la vida del
-adaptador y uso deben quedar dentro del handler válido/serializado, no retener
-callbacks después ni compartirlos entre solicitudes.
+native_privileged_authorization_api freezes configuration, request, and rules.
+Its observe/check callbacks reuse the revision 147 native observation and
+the query above. The coordinator's plan must match the exact snapshot
+(unit, operation, policy_action), or no query is sent. Each coordinator call
+queries again without a cache. Message and bus remain borrowed. The entire
+adapter lifetime and use must stay within the valid, serialized handler.
+Do not retain callbacks afterward or share them across requests.
 
-La configuración congelada no implementa un watcher de recarga. El mecanismo
-debe serializar cambios de reglas/credenciales/namespace/FD, usar generaciones
-correctas y construir un adaptador nuevo por solicitud. El receptor real y su
-parser de payload no existen todavía en esta ruta; no son sustituidos por C++
-structs que un fixture puede fabricar.
+Frozen configuration does not implement a reload watcher. The mechanism
+must serialize rule, credential, namespace, and FD changes, use correct
+generations, and construct a new adapter per request. This path does not
+yet have a real receiver or payload parser. C++ structs a fixture can
+fabricate do not replace them.
 
-## Lo que aún no se afirma
+## What this does not establish
 
-Sin helper desplegado, ejecución, elevación, reglas/root-owned config loader,
-bootstrap/loader seguro, aceptación con bus/Authority/agente reales o cancelación
-remota garantizada. cancellation_id vacío; un timeout local no asegura cancelar
-el trabajo de autenticación remota. Interacción0 es default, pero no reemplaza
-los requisitos de identidad y autorización. La política administrativa de polkit
-puede autorizar sin diálogo; no se promete prueba de contraseña fresca.
+No deployed helper, execution, elevation, rules or root-owned configuration
+loader, secure bootstrap/loader, acceptance with a real bus/Authority/agent,
+or guaranteed remote cancellation. cancellation_id is empty. Local timeout
+does not guarantee cancellation of remote authentication work. Interaction
+defaults to zero but does not replace identity or authorization requirements.
+Administrative polkit policy can authorize without prompting; fresh password
+verification is not promised.
 
-La consulta tiene timeout propio, pero las observaciones nativas147 hacen varias
-llamadas y no hay deadline total duro/atomicidad/ABA. Revalidar selección/identidad/
-política antes de una futura ejecución y consumir autorización en el mismo flujo
-sigue pendiente. Ningún ejecutor consume los reportes de esta unidad.
-Config, endpoint y libsystemd deben protegerse antes de usar código privilegiado;
-LD_LIBRARY_PATH de fixture NO es una configuración de despliegue admisible.
+The query has its own timeout, but revision 147 native observation makes
+several calls, with no hard overall deadline, atomicity, or ABA guarantee.
+Revalidating selection, identity, and policy before future execution and
+consuming authorization in the same flow remains pending. No executor
+consumes this unit's reports. Configuration, endpoint, and libsystemd must
+be protected before privileged use; the fixture's LD_LIBRARY_PATH is NOT
+an acceptable deployment configuration.
 
-## Evidencia y siguiente paso
+## Evidence and next step
 
-tests/linux_privileged_native_authorization.cpp usa ABI simulada que comprueba
-el mensaje completo/subject/target/verb/flags. Socket real/SO_PEERCRED privado,
-sin conexión al bus/polkit del host. Casos accept/deny/challenge/dismissed/retained/
-temporary/unknown, tipo/sender/firma/cookie/booleans/truncado/struct-array-entry,
-duplicados/bounds64-65/key/value/payload16KiB exacto-exceso/trailing, owner cambiado,
-timeout/buildfail sin retry, interacción0/1 simulada, contexto/plan distintos y
-falta de intención sin envío, FD sin fuga. MSVC solo argumentos/fallback.
+tests/linux_privileged_native_authorization.cpp uses a simulated ABI to check
+the full message, subject, target, verb, and flags. It uses a real private
+socket and SO_PEERCRED without connecting to host D-Bus or polkit. Cases cover
+accept/deny/challenge/dismissed/retained/temporary/unknown; type, sender,
+signature, cookie, booleans, truncation, and struct/array/entry shape;
+duplicates, 64/65 bounds, key/value limits, exact and excessive 16 KiB
+payloads, trailing data, changed owner, timeout or construction failure
+without retry, simulated interaction 0/1, mismatched context or plan, no
+send without intent, and no FD leaks. MSVC covers arguments and fallback only.
 
-Validación149: Linux176/176 +60 repeticiones L05, MSVC10 argumentos/fallback,
-dos consumidores SDK relinkados exit0. Avisos clockskew iniciales preservados;
-incremental final limpio y suite176 sin modificar reloj/mtime. Logs
-work/privileged-native-auth-*. No broker/Authority reales ni CI remota.
+Revision 149 validation: Linux 176/176 plus 60 L05 repetitions, ten MSVC
+argument/fallback runs, and two relinked SDK consumers exiting 0. Initial
+clock-skew warnings were preserved. The final incremental build and 176-test
+suite were clean without changing clocks or mtimes. Logs:
+work/privileged-native-auth-*. No real broker or Authority, or remote CI.
 
-Fuentes primarias: [Authority API](https://polkit.pages.freedesktop.org/polkit/eggdbus-interface-org.freedesktop.PolicyKit1.Authority.html),
-[sd_bus_call](https://www.freedesktop.org/software/systemd/man/latest/sd_bus_call.html)
-y [sd-bus ABI](https://raw.githubusercontent.com/systemd/systemd/main/src/systemd/sd-bus.h).
-Los límites, detalles unit/verb y política de rechazo son contratos PCInsight,
-no una réplica de toda política/implementación polkit.
+Primary sources:
+[Authority API](https://polkit.pages.freedesktop.org/polkit/eggdbus-interface-org.freedesktop.PolicyKit1.Authority.html),
+[sd_bus_call](https://www.freedesktop.org/software/systemd/man/latest/sd_bus_call.html),
+and [sd-bus ABI](https://raw.githubusercontent.com/systemd/systemd/main/src/systemd/sd-bus.h).
+The limits, unit/verb details, and rejection policy are PCInsight contracts,
+not replicas of all polkit policy or implementation behavior.
 
-Actualización150: [receptor cerrado](LINUX_PRIVILEGED_RECEIVER.md) implementado y
-probado con libsystemd/broker privados REALES, Authority simulada. La evidencia149
-anterior sigue histórica. Sin ejecutor/despliegue/política polkit real; L05 E.
-Siguiente: configuración protegida/ciclo de vida, sin instalar ni elevar.
+Update 150: the [restricted receiver](LINUX_PRIVILEGED_RECEIVER.md) was
+implemented and tested with REAL private libsystemd and broker and a simulated
+Authority. Revision 149 evidence remains historical. No executor, deployment,
+or real polkit policy; L05 remains E. Next: protected configuration and
+lifecycle without installation or elevation.
 
-Plan histórico149: receptor aislado con payload cerrado e identidad
-del transporte real, sin ejecutor/instalación ni activar servicios del usuario;
-después bootstrap/config segura e integración de ejecución aún pendientes.
-Permiso OpenRC148 conservado solo para control explícito; SysV no ampliado,
-K03/I07/UAC y restricciones de recopilación de datos intactos.
+Historical revision 149 plan: an isolated receiver with a fixed payload
+and real transport identity, without an executor, installation, or activation
+of user services. Secure bootstrap/configuration and execution integration
+were still pending. OpenRC revision 148 permission stays limited to explicit
+control; SysV is not included. K03/I07/UAC and data collection restrictions
+are unchanged.

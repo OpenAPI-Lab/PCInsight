@@ -1,98 +1,114 @@
-# Persistencia explícita del historial observado Windows
+# Explicit persistence for observed Windows app history
 
-`pcinsight/windows_history_store.hpp` expone `WindowsHistoryStore`: load, save,
-merge, retain_since, prune y reset para WindowsAppHistoryEntry. Es portable:
-Linux puede leer/escribir este informe, pero eso no activa un colector Win32.
-Monitor/Sampler no guardan automáticamente ni escogen rutas. El consumidor
-decide cuándo persistir y debe comprobar cada resultado antes de continuar.
+`pcinsight/windows_history_store.hpp` exposes `WindowsHistoryStore`:
+load, save, merge, retain_since, prune, and reset for WindowsAppHistoryEntry.
+It is portable: Linux can read and write this report, but that does not
+enable a Win32 collector. Monitor/Sampler do not save automatically or
+choose paths. The consumer decides when to persist and must check each
+result before continuing.
 
-Este almacén conserva valor opcional, Support y nota de CPU observado, red y
-notificaciones. Ausente no se convierte en cero medido; las estimaciones siguen
-siendo estimaciones. Persistir no añade colectores de red/notificaciones ni
-reconstruye CPU anterior a la captura. Ver WINDOWS_APP_HISTORY.md.
+The store preserves the optional value, Support, and note for observed CPU,
+network, and notifications. Missing does not become measured zero, and
+estimates remain estimates. Persistence does not add network or notification
+collectors or reconstruct CPU use before capture. See [Windows app
+history](WINDOWS_APP_HISTORY.md).
 
-## Uso y combinación
+## Usage and merging
 
-Para un archivo existente válido, cargar con load, comprobar success, combinar
-sus entries con el valor del Metric snapshot.windows_app_history mediante merge,
-y guardar el resultado con save. Para una ruta nueva, empezar con un vector
-vacío explícitamente; no tratar cualquier error de load como archivo nuevo.
-Si el Metric del snapshot no tiene valor, no sustituirlo por contadores cero.
-El programa debe serializar toda la secuencia load/merge/save, incluyendo prune
-y reset, entre hilos y procesos que compartan destino.
+For an existing valid file, use load, check success, merge its entries with
+the value from the snapshot.windows_app_history Metric, and save the result.
+For a new path, explicitly start with an empty vector; do not treat every
+load error as a new file. If the snapshot Metric has no value, do not
+substitute zero counters. The program must serialize the entire
+load/merge/save sequence, including prune and reset, across threads and
+processes that share the destination.
 
-La clave acumulativa es (id, period_start en milisegundos). Snapshots repetidos
-reemplazan esa fila, no suman de nuevo su CPU. Snapshots con period_end anterior
-se ignoran. Uno más reciente o igual no puede reducir un contador conocido ni
-perder su valor; merge lanza std::invalid_argument. Ausente a conocido sí está
-permitido. Un reset de contadores requiere periodo nuevo; distintos colectores
-no deben compartir id y comienzo de periodo en el mismo milisegundo. Periodos
-distintos permanecen separados. Nombre/notas/soporte proceden de la fila aceptada.
+The cumulative key is (id, period_start in milliseconds). Repeated
+snapshots replace the row rather than adding its CPU time again. Snapshots
+with an earlier period_end are ignored. A row with a later or equal
+period_end cannot reduce a known counter or drop its value; merge throws
+std::invalid_argument. A transition from missing to known is allowed.
+Resetting counters requires a new period. Different collectors must not
+share an ID and period start in the same millisecond. Distinct periods
+remain separate. Name, notes, and support come from the accepted row.
 
-retain_since conserva periodos completos cuyo final es igual o posterior al
-cutoff, ambos normalizados a milisegundos. No prorratea consumo de periodos que
-cruzan el límite. prune carga, filtra y guarda; no hay hilo de mantenimiento.
-reset elimina exclusivamente la ruta elegida y reporta errores; ausente ya está
-reseteado. Es una acción destructiva explícita, no recuperación de corrupción.
+retain_since keeps entire periods whose end is at or after the cutoff,
+with both times normalized to milliseconds. It does not prorate usage for
+periods crossing the cutoff. prune loads, filters, and saves; there is no
+maintenance thread. reset deletes only the chosen path and reports errors;
+an absent file is already reset. This is an explicit destructive action,
+not corruption recovery.
 
-## Formato y límites
+## Format and limits
 
-Formato propio v1, little-endian, distinto de HistoryStore legacy v1/v2:
+Separate little-endian v1 format, distinct from legacy HistoryStore v1/v2:
 
-- Magic de 8 bytes PCIWHST seguido de NUL; uint32 versión1 y uint32 filas.
-- Por fila: id y nombre (cada cadena lleva longitud uint32), inicio/final uint64
-  en milisegundos desde epoch, seguidos por CPU, red y notificaciones.
-- Por Metric: byte Support (0 available, 1 permission_required, 2 unsupported,
-  3 estimated), byte presencia0/1, uint64 de valor si presente, cadena de nota.
-  CPU se expresa en nanosegundos no negativos que caben en int64; otros dos son
-  contadores uint64. available/estimated requieren valor; los otros no lo admiten.
-- Trailer uint64 FNV-1a sobre todos los bytes anteriores. Detecta corrupción
-  accidental, no autentica datos ni impide manipulación deliberada.
+- Eight-byte magic: PCIWHST followed by NUL; uint32 version 1 and uint32
+  row count.
+- Per row: ID and name (each string has a uint32 length), start/end as
+  uint64 milliseconds since the epoch, then CPU, network, and notifications.
+- Per Metric: a Support byte (0 available, 1 permission_required,
+  2 unsupported, 3 estimated), a 0/1 presence byte, a uint64 value if
+  present, and a note string. CPU is nonnegative nanoseconds that fit in
+  int64; the other two are uint64 counters. available/estimated require
+  a value; the other statuses do not allow one.
+- A uint64 FNV-1a trailer over all preceding bytes. It detects accidental
+  corruption, not authenticity or deliberate tampering.
 
-Límites:64MiB por archivo codificado,100000filas,1MiB por cadena, identidad no
-vacía y sin NUL, nombre sin NUL, tiempos no negativos y final no anterior al
-inicio. Notas conservadas como bytes, sin validar UTF-8. Los tiempos se truncan
-a milisegundos. load rechaza formatos/versiones desconocidos, truncamientos,
-flags inválidos, intervalos/rangos inválidos y bytes sobrantes sin publicar filas
-parciales. format_version informa1 solo tras lectura correcta. Estos presupuestos
-no son límites de RAM total: hay copias de buffers, cadenas, mapas y filas.
+Limits: 64 MiB per encoded file, 100,000 rows, 1 MiB per string, nonempty
+NUL-free identity, NUL-free name, nonnegative times, and end no earlier
+than start. Notes are preserved as bytes without UTF-8 validation. Times
+are truncated to milliseconds. load rejects unknown formats or versions,
+truncation, invalid flags, intervals or ranges, and trailing bytes without
+publishing partial rows. format_version reports 1 only after a successful
+read. These budgets do not cap total RAM: there are copies of buffers,
+strings, maps, and rows.
 
-No hay conversión automática desde/hacia HistoryStore. Elegir un archivo distinto:
-el legacy no conserva disponibilidad por campo. Ambos lectores rechazan el otro
-formato; el formato legacy existente y su migración v1/v2 no cambian.
+There is no automatic conversion to or from HistoryStore. Choose a
+separate file: the legacy format does not preserve per-field availability.
+Each reader rejects the other format. The existing legacy format and its
+v1/v2 migration are unchanged.
 
-## Escrituras y seguridad
+## Writes and security
 
-save valida entradas y, si el destino existe, exige poder cargarlo como historial
-Windows válido antes de reemplazarlo. Rechaza destinos corruptos/legacy/ajenos;
-no los repara ni los sobrescribe deliberadamente. Esa comprobación es previa,
-no compare-and-swap: otro escritor puede cambiar la ruta después. El caller
-debe coordinar escritores y elegir un directorio de confianza; no es una defensa
-contra un atacante con control del directorio ni un mecanismo de bloqueo.
+save validates entries and, if the destination exists, requires it to
+load as valid Windows history before replacing it. It rejects corrupt,
+legacy, or unrelated destinations and does not deliberately repair or
+overwrite them. This is a prior check, not compare-and-swap: another
+writer may change the path afterward. The caller must coordinate writers
+and choose a trusted directory. This is neither protection from an
+attacker controlling the directory nor a locking mechanism.
 
-Se reutiliza el reemplazo del HistoryStore: temporal hermano exclusivo, flush,
-cierre y reemplazo del destino sin retirarlo primero ni usar backup compartido.
-Los fallos antes del reemplazo conservan el destino y limpian el temporal propio.
-Las garantías dependen del filesystem; no hay promesa universal ante corte de
-energía, Linux no fsync del directorio y en Windows el temporal hereda ACL del
-directorio, no conserva necesariamente metadatos del archivo sustituido.
-No hay cifrado; rutas de ejecutables, nombres y notas pueden ser sensibles.
-El consumidor elige permisos/ACL adecuados y maneja errores/excepciones de recursos.
+It reuses HistoryStore's replacement procedure: an exclusive sibling
+temporary file, flush, close, and replacement without first removing
+the destination or using a shared backup. Failures before replacement
+preserve the destination and clean up the store's own temporary file.
+Guarantees depend on the filesystem. There is no universal power-loss
+guarantee; on Linux there is no directory fsync, and on Windows the
+temporary file inherits the directory ACL and does not necessarily
+preserve the replaced file's metadata. There is no encryption; executable
+paths, names, and notes can be sensitive. The consumer chooses appropriate
+permissions and ACLs and handles resource errors and exceptions.
 
-## Verificación
+## Verification
 
-2026-10-15: Release Windows78/78 y Ubuntu WSL Linux58/58, instalación y consumidor
-externo reconstruidos/ejecutados exit0 en ambos. Nuevo test windows-history-store
-con assertions activas en Release: roundtrip de notas/soportes/Unicode, ausente
-frente a cero medido, merge repetido/stale/decreciente/pérdida de valor/periodos,
-retención, cada truncamiento de un fixture, checksum, flags y tamaños alterados,
-CPU overflow, tiempos invertidos/negativos, trailing bytes, formatos separados,
-save rechazado conservando archivos corruptos/legacy/válidos ante entradas
-inválidas, directorio destino, backup ajeno conservado, limpieza y reset repetido.
-El consumidor instalado incluye el header y enlaza load/save/merge con entradas
-vacías sin escribir datos del usuario. No se simula caída eléctrica ni se prueba
-concurrencia como transacción; no hay afirmación de bloqueo multiwriter.
-En Windows, ejecutar estas pruebas de filesystem con TMP/TEMP apuntando a work
-y acceso permitido a sus temporales privados, como la suite completa. Una pasada
-adicional sin ese entorno falló en el primer save; repetida con el entorno de la
-suite pasó1/1. No se cambió la implementación para eludir permisos del sistema.
+2026-10-15: Release Windows 78/78 and Ubuntu WSL Linux 58/58. Installation
+and the external consumer were rebuilt and run with exit code 0 on both.
+The new windows-history-store test keeps assertions active in Release.
+It covers round trips for notes, support and Unicode; missing versus
+measured zero; repeated, stale, or decreasing merges, dropped values,
+and distinct periods; retention; every truncation of a fixture; changed
+checksum, flags and sizes; CPU overflow; reversed or negative times;
+trailing bytes; separate formats; rejected saves preserving corrupt,
+legacy, or valid files on invalid inputs; directory destinations;
+preservation of an unrelated backup; cleanup; and repeated reset.
+The installed consumer includes the header and links load/save/merge
+with empty entries without writing user data. Power loss was not
+simulated and concurrency was not tested as a transaction; there is
+no claim of multiwriter locking.
+
+On Windows, run these filesystem tests with TMP/TEMP pointing to work
+and access allowed to their private temporary files, as in the full suite.
+An additional run without that environment failed on the first save;
+repeating it in the suite environment passed 1/1. The implementation
+was not changed to bypass system permissions.

@@ -1,83 +1,85 @@
-# M05: decision pendiente sobre aprobacion efectiva de Windows
+# M05: pending decision on effective Windows startup approval
 
-Revision49, 2026-10-19. Investigacion documental y revision de evidencia existente;
-no se cambia codigo ni se ejecutan pruebas nuevas en esta unidad. M05 permanece
-abierta y no se altera su criterio de cierre ni el denominador oficial.
+Revision 49, 2026-10-19. Documentation research and review of existing
+evidence only. This component changes no code and runs no new tests.
+M05 remains open, with unchanged completion criteria and official
+denominator.
 
-## Resultado de la investigacion
+## Research findings
 
-La [clase StartupTask](https://learn.microsoft.com/en-us/uwp/api/windows.applicationmodel.startuptask?view=winrt-26100)
-requiere una declaracion de startup en el manifiesto del paquete. Su enumeracion
-GetForCurrentPackageAsync corresponde al paquete actual. No es una enumeracion
-general de las entradas Run o los archivos Startup de otras aplicaciones.
-Ademas, [RequestEnableAsync](https://learn.microsoft.com/en-us/uwp/api/windows.applicationmodel.startuptask.requestenableasync?view=winrt-26100)
-no anula una desactivacion hecha por el usuario en el Administrador de tareas;
-el usuario debe volver a habilitarla manualmente.
+The [StartupTask class](https://learn.microsoft.com/en-us/uwp/api/windows.applicationmodel.startuptask?view=winrt-26100)
+requires a startup declaration in the package manifest.
+GetForCurrentPackageAsync enumerates the current package's tasks. It does
+not enumerate other apps' Run entries or Startup files.
+[RequestEnableAsync](https://learn.microsoft.com/en-us/uwp/api/windows.applicationmodel.startuptask.requestenableasync?view=winrt-26100)
+also cannot override a user disabling the app in Task Manager; the user
+must re-enable it manually.
 
-Por ello, implementar StartupTask para el paquete del host NO satisface la
-aprobacion efectiva ni enable/disable general pedidos para M05. Tampoco basta
-con que una entrada este presente en Run o en una carpeta de inicio. Los
-proveedores explicitos de PCInsight conservan su semantica de registro/retirada,
-no se renombran como aprobacion efectiva de Windows.
+Implementing StartupTask for the host package therefore does NOT satisfy
+effective approval or general enable/disable for M05. Presence in Run or
+in a Startup folder is not enough either. PCInsight's explicit providers
+retain their registration/removal semantics and are not renamed as
+effective Windows approval.
 
-Microsoft documenta la configuracion de aplicaciones desde
-[Configuracion/Administrador de tareas y las carpetas Startup](https://support.microsoft.com/en-us/windows/experience/startup-boot/configure-startup-applications-in-windows).
-Abrir esa interfaz puede ser una integracion de GUI, pero no es un proveedor de
-telemetria/control de esta biblioteca y no completa M05. No se abre ni automatiza
-esa interfaz como parte de la investigacion.
+Microsoft documents startup configuration through [Settings, Task Manager,
+and the Startup folders](https://support.microsoft.com/en-us/windows/experience/startup-boot/configure-startup-applications-in-windows).
+Opening that interface could be a GUI integration, but it is not a telemetry
+or control provider in this library and does not complete M05. The research
+did not open or automate the interface.
 
-No se encontro en las fuentes oficiales revisadas un contrato publico general
-de StartupApproved equivalente al control del Administrador de tareas. Esto es
-un resultado acotado de investigacion, NO una demostracion de que tal API no
-exista en ninguna version. No se deduce el significado de bytes del registro
-ni se ofrece un proveedor experimental como soporte universal certificado.
+The official sources reviewed did not reveal a general public
+StartupApproved contract equivalent to Task Manager's controls. This is
+a bounded research finding, NOT proof that no such API exists in any
+version. The meaning of private registry bytes is not inferred, and no
+experimental provider is presented as certified universal support.
 
-## Segundo pendiente independiente: transacciones Run
+## Separate pending item: Run transactions
 
-La evidencia final de revision48, work/machine-run-pinned-native-windows.log,
-registra ERROR_RM_NOT_ACTIVE (6801) al abrir una clave transaccional, en las dos
-ramas privadas redirigidas para probar las vistas HKLM32/64. Las consultas sin
-transacciones funcionan; no hubo escrituras del proveedor en esos intentos.
-El [catalogo Win32](https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes--6000-8199-)
-describe 6801 como infraestructura de transacciones no iniciada en el gestor
-de recursos especificado. Esto NO identifica por si solo la causa local ni
-demuestra que elevar privilegios lo resuelva.
+Revision 48's final evidence, work/machine-run-pinned-native-windows.log,
+records ERROR_RM_NOT_ACTIVE (6801) when opening a transacted key in both
+private redirected branches used to test the HKLM32/64 views. Nontransacted
+queries work; the provider performed no writes during those attempts.
+The [Win32 error catalog](https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes--6000-8199-)
+describes 6801 as transaction infrastructure not started in the specified
+resource manager. This does NOT by itself identify the local cause or
+establish that elevation would resolve it.
 
-No se repite el sondeo, no se reconfigura KTM, no se cambian ACL ni se agrega
-un fallback no transaccional. La prueba del modelo sigue sin equivaler a una
-mutacion nativa positiva. Resolver StartupApproved no resolveria automaticamente
-este segundo pendiente, y viceversa.
+The probe is not repeated, KTM is not reconfigured, ACLs are unchanged,
+and no nontransacted fallback is added. The model test is still not
+equivalent to a successful native mutation. Resolving StartupApproved
+would not automatically resolve this separate item, or vice versa.
 
-## Decision solicitada
+## Decision requested
 
-Continuacion revision50: se interpreta el siguiente "prosigue" como continuar
-con otra subtarea y aplazar M05, no como consentimiento para el proveedor
-experimental. M05 conserva su estado abierto y todos los pendientes de cierre.
-2026-10-21: el usuario confirma explicitamente "Aplazar M05 y continuar con otra
-subtarea"; revision51 registra esa decision, sin activar el proveedor experimental.
+Revision 50 continuation: the next "prosigue" was interpreted as moving
+to another subtask and deferring M05, not as consent for the experimental
+provider. M05 remains open with all completion items pending. On
+2026-10-21 the user explicitly confirmed "Defer M05 and continue with
+another subtask"; revision 51 records that decision without enabling
+the experimental provider.
 
-Se presentaron al usuario dos alternativas, sin cambiar el alcance por cuenta
-del asistente:
+The user was presented with two alternatives; the assistant did not
+change scope on its own:
 
-- Aplazar esta parte de M05 y continuar con otra subtarea oficial. M05 queda
-  abierta, sin credito parcial. No prolongar una investigacion sin evidencia.
-- Aceptar un proveedor experimental basado en estructuras internas no
-  documentadas, limitado por version. Aceptarlo solo autoriza su desarrollo:
-  no certifica el formato ni autoriza modificar entradas reales de otras apps,
-  elevar privilegios o cambiar configuracion del sistema en las pruebas.
+- Defer this part of M05 and continue with another official subtask.
+  M05 stays open without partial credit. Do not prolong an investigation
+  without evidence.
+- Accept an experimental, version-limited provider based on undocumented
+  internal structures. Acceptance would authorize only development, not
+  certify the format or authorize changes to other apps' real entries,
+  privilege elevation, or system configuration changes during tests.
 
-Si se elige la segunda opcion, antes de ofrecer mutaciones se debe establecer
-un contrato explicito: opt-in, alcance/versiones comprobadas, identificacion de
-fuente y vista, estado desconocido para formatos no reconocidos, observaciones
-obsoletas/conflictos, preservacion de bytes y politica de recuperacion. Las
-pruebas iniciales deben quedar aisladas en fixtures privadas. Una interpretacion
-experimental no debe prometer elegibilidad ni lanzamiento garantizado. Los
-limites restantes de M05 se mantienen visibles; no se reduce el criterio para
-cerrarla artificialmente.
+If the second option is chosen, define an explicit contract before
+offering writes: opt-in, verified scope and versions, source and view
+identification, unknown status for unrecognized formats, stale observations
+and conflicts, byte preservation, and recovery policy. Initial tests
+must stay isolated in private fixtures. An experimental interpretation
+must not promise eligibility or guaranteed launch. Keep M05's remaining
+limits visible; do not weaken the criteria to close it artificially.
 
-## Control
+## Tracking
 
-Sin nueva implementacion ni nueva validacion de hardware. Ultimas suites
-implementadas/verificadas: Windows126/126 y Linux110/110 Release (revision48),
-no reejecutadas aqui. C56/E11/P6/B2;75activas y3X excluidas:56/75=74,7% cerrado,
-19/75=25,3% abierto. No representa horas restantes.
+No new implementation or hardware validation. Latest implemented and
+verified suites: Windows 126/126 and Linux 110/110 Release (revision 48),
+not rerun here. C56/E11/P6/B2; 75 active and 3 X excluded: 56/75=74.7%
+closed and 19/75=25.3% open. This is not an estimate of remaining hours.

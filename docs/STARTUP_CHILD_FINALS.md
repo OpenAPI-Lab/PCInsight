@@ -6,7 +6,7 @@ release-observed scheduler runtime, not guaranteed post-final-switch lifetime
 CPU. The source does not synchronize with that switch; independently attached
 captures need not return bit-identical CPU. No probe/arithmetic change.
 
-Update111: STARTUP_BIRTH_PID.md adds namespace-qualified birth PID and flag32;
+Update111: [birth pid](STARTUP_BIRTH_PID.md) adds namespace-qualified birth PID and flag32;
 private record size15 u64. The110 final-counter offsets and semantics are intact.
 
 Revision110, 2026-10-29. LinuxStartupBirthCapture now has an OPTIONAL final stage:

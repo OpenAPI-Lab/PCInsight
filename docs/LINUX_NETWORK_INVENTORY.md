@@ -1,128 +1,148 @@
-# Inventario visible para seleccion de red (sin captura)
+# Visible process inventory for network selection (no capture)
 
-Revision88: [consulta con compuerta](LINUX_NETWORK_QUERY_SESSION.md) PASA nativo17
-completo/tasas/limpieza. Sin productor compartido ni64actores reales certificados.
+Revision 88: the [gated query](LINUX_NETWORK_QUERY_SESSION.md) passed the full
+17-actor native test, including rates and cleanup. This does not certify a
+shared producer or capture of 64 real actors.
 
-Revision87 (historica): [capacidad estructural64 y coste real](LINUX_NETWORK_CAPACITY64.md).
-El limite16/256 de procesos/filas citado debajo es historico; el limite16 cookies
-por actor NO cambia. Nativo17 falla por coste/vida acotada; NO captura escalable
-certificada. Se conserva la evidencia original de cada revision.
+Historical revision 87: [structural capacity for 64 and actual cost](LINUX_NETWORK_CAPACITY64.md).
+The 16-process/256-row limit below is historical; the limit of 16 cookies per
+actor does NOT change. The 17-actor native run failed because of cost and
+bounded target lifetimes. It did NOT certify scalable capture. The original
+evidence for each revision is retained.
 
-Revision86 agrega pcinsight/linux_network_inventory.hpp:
-read_linux_network_process_inventory(consentimiento) y el puente estricto
-linux_network_inventory_candidates. No BPF, sockets, senales, comandos externos,
-procesos auxiliares, privilegio elevado ni descriptores persistentes. F03 abierta:
-un inventario no es captura general ni elimina el limite16del recolector actual.
+Revision 86 adds pcinsight/linux_network_inventory.hpp:
+read_linux_network_process_inventory(consent) and the strict bridge
+linux_network_inventory_candidates. No BPF, sockets, signals, external
+commands, helper processes, elevation, or persistent descriptors. F03 remains
+open at this checkpoint: an inventory is not general capture and does not
+remove the collector's then-current 16-process limit.
 
-## Vista y disponibilidad
+## View and availability
 
-Se enumera SOLO el /proc de la vista actual del llamador, en un directorio fijado
-y comprobado como procfs por fstatfs y dev/inode del observador. Numeric entries
-validos se ordenan por PID, sin dedup silencioso; limite100000, exceso/fallo readdir
-da ausencia global, NO vector parcial. No seguir arbitrariamente otra raiz/procfs.
-enumeration_completed significa que ese barrido alcanzo EOF, no snapshot atomico,
-inventario del host entero ni garantia de que no existan procesos ocultos.
+The inventory enumerates ONLY /proc as visible to the current caller. It pins
+the directory, verifies it is procfs through fstatfs, and checks it against the
+observer's device/inode. Valid numeric entries are sorted by PID, without
+silently deduplicating. The limit is 100,000 entries. Exceeding the limit or a
+readdir failure yields no inventory, NOT a partial vector. It does not follow
+arbitrary alternative roots or procfs mounts. enumeration_completed means the
+sweep reached EOF, not an atomic snapshot, a host-wide inventory, or a
+guarantee that no processes are hidden.
 
-La vista puede estar restringida por namespaces/montaje/permisos. Procesos invisibles
-no generan filas y NO se declaran inexistentes. Un proceso puede aparecer/salir
-durante el barrido; no se combinan dos enumeraciones para inventar un censo estable.
-Identidad boot/procfs/PID-user namespaces del observador se comprueba por extremos,
-con bracket CLOCK_MONOTONIC y presupuesto cooperativo de5s. Reloj estimado/regresivo,
-cambio de observador, presupuesto agotado, fuente incompleta o excepcion rechazan
-TODO el inventario. No plazo duro/cancelacion mientras un syscall esta ejecutando.
+Namespaces, mounts, and permissions can restrict the view. Invisible processes
+do not produce rows and are NOT reported as nonexistent. Processes can appear
+or exit during the sweep; two enumerations are not combined to fabricate a
+stable census. The observer's boot/procfs/PID and user namespace identities
+are checked at both endpoints, using a CLOCK_MONOTONIC bracket and a
+cooperative 5-second budget. An estimated or backwards clock, observer change,
+exhausted budget, incomplete source, or exception rejects the ENTIRE inventory.
+There is no hard deadline or cancellation while a syscall is in progress.
 
-## Una fila por PID encontrado, incluso cuando falla
+## One row per PID found, including failures
 
-Para cada PID se abre pidfd temporal, se obtiene stat/start y se verifica mediante
-el lector pidfd/procfs existente: proyeccion Pid de fdinfo en la tablaFD del hilo,
-directorio de proceso fijado, stat/status UID y namespaces coherentes. poll antes/
-despues de inspeccion detecta terminacion. Se cierra pidfd antes de siguiente fila;
-no duplica sockets ni lee contenido de red. Los resultados NO garantizan vida futura.
+For each PID, the inventory opens a temporary pidfd, reads stat/start, and
+verifies them using the existing pidfd/procfs reader: the fdinfo Pid projection
+in the thread's FD table, the pinned process directory, consistent stat/status
+UID data, and namespaces. Polling before and after inspection detects exit.
+The pidfd closes before the next row. The inventory does not duplicate sockets
+or read network contents. Results do NOT guarantee future liveness.
 
-Estados publicos por fila:
+Public row states:
 
-- verified: candidate PID/start y observer_real_uid conocidos/available.
-- permission_denied: Metric ausentes/permission_required, motivo preservado.
-- disappeared: pidfd_open indica proceso ausente o poll verifica terminacion;
-  Metric ausentes/unsupported, NO ticks/UID0 inventados.
-- unavailable: otra identidad/fuente incompatible o fallo no clasificable como
-  terminacion/permiso, con motivo; no presentar todo fallo como proceso salido.
+- verified: the PID/start candidate and observer_real_uid are known/available.
+- permission_denied: Metrics are absent with permission_required; the reason is preserved.
+- disappeared: pidfd_open reports the process absent or poll confirms exit.
+  Metrics are absent/unsupported; no invented ticks or UID 0.
+- unavailable: another incompatible identity or source, or a failure that
+  cannot be classified as exit or permission denial. The reason is included;
+  not every failure means the process exited.
 
-UID real esta en dominio del OBSERVADOR procfs, no UID inicial kernel, usuario
-local resuelto ni sesion. UID0 conocido es valido. No comparar numericamente con
-informe BPF. candidate contiene solo PID/inicio local; el gestor/recolector vuelve
-a verificar vida e identidad al preparar/capturar, sin convertir ticks en ns.
+The real UID is in the procfs OBSERVER's domain, not the initial kernel UID,
+a resolved local user, or a session. A known UID 0 is valid. Do not compare it
+numerically with the BPF report. candidate contains only local PID/start.
+The selection owner and collector verify liveness and identity again at
+preparation or capture, without converting ticks to nanoseconds.
 
-Snapshot global available significa que el recorrido visible/comprobaciones de
-contexto terminaron. NO implica que TODAS las filas tengan identidad disponible.
-Cada fila tiene sus propios Metric. Un error por PID no se omite ni invalida
-otros PIDs verificados; una incoherencia estructural del proveedor SI rechaza todo.
+An available overall snapshot means the visible sweep and context checks
+finished. It does NOT mean every row has a known identity. Each row has its
+own Metrics. A per-PID error is not omitted and does not invalidate other
+verified PIDs; a structural inconsistency in the provider DOES reject the
+whole result.
 
-## Puente sin filtrado silencioso
+## Bridge without silent filtering
 
-linux_network_inventory_candidates exige inventario presente/available, enumeracion
-completa, metadata/brackets validos, orden/identidades exactas y TODAS las filas
-verified. Rechaza cualquier fila desconocida/denegada/salida; no selecciona solo
-las que pudo leer. Rechaza MAS DE16procesos con motivo de capacidad, aun cuando
-el inventario pueda informar muchos mas. No devuelve los primeros16ni rota sin
-avisar. Vacio conocido devuelve lista vacia; detener captura, no start/update vacio.
+linux_network_inventory_candidates requires a present, available inventory,
+a completed enumeration, valid metadata and brackets, exact ordering and
+identities, and verified state for EVERY row. It rejects unknown, denied, or
+exited rows rather than selecting only the ones it could read. At this
+revision it rejects MORE THAN 16 processes with a capacity reason, even if
+the inventory can report many more. It does not return the first 16 or rotate
+silently. Known empty yields an empty list: stop capture rather than passing
+an empty selection to start/update.
 
 ```cpp
 #include <pcinsight/linux_network_inventory.hpp>
 
-auto inventario = pcinsight::read_linux_network_process_inventory(true);
-// Mostrar estado y motivo de CADA fila, sin sustituir ausencias por0.
-auto candidatos = pcinsight::linux_network_inventory_candidates(inventario);
-if (candidatos.value) {
+auto inventory = pcinsight::read_linux_network_process_inventory(true);
+// Display each row's state and reason. Do not substitute zero for absence.
+auto candidates = pcinsight::linux_network_inventory_candidates(inventory);
+if (candidates.value) {
     pcinsight::LinuxProcessNetworkSelectionOwner owner;
-    auto preparado = owner.refresh(true, *candidatos.value);
-    // Si conocido y no vacio: owner.selections() da pidfds PRESTADOS/cookie0.
-    // Setup/update BPF requiere consentimiento SEPARADO y copia esos pidfds.
-    // No crear owner temporal si sus filas se usaran despues de destruirlo.
+    auto prepared = owner.refresh(true, *candidates.value);
+    // When known and nonempty, owner.selections() gives BORROWED pidfds and cookie zero.
+    // BPF setup/update requires SEPARATE consent and duplicates those pidfds.
+    // Do not use a temporary owner if its rows will outlive it.
 }
-// Si fuente/puente falla: no llamar a esto cobertura total; detener o mantener
-// EXPLICITAMENTE otra politica seleccionada, sin etiquetarla como inventario nuevo.
+// If the source or bridge fails, do not claim total coverage. Stop capture
+// or EXPLICITLY keep a different selection policy without calling it the new inventory.
 ```
 
-No captura ni auto-update desde include_linux_process_network o esta lectura.
-No integra aun una politica de admision automatica en Monitor/Sampler. El consumidor
-puede definir un subconjunto declarado, con cobertura explicita distinta; no alterar
-el inventario y seguir llamandolo conjunto completo de visibles. Preparar/capturar
-siempre revalida PID/start; una muestra antigua puede estar obsoleta inmediatamente.
-Llamar desde worker del GUI. Enlazar desde IDE sin exigir CMake de aplicacion antes
-del GUI; build interno de biblioteca se mantiene. Fuera de Linux autorizado da
-unsupported; consentimiento falso devuelve permission_required sin inspeccion.
+Neither include_linux_process_network nor this read starts capture or
+automatically updates it. This revision does not integrate automatic admission
+in Monitor/Sampler. The caller can define a declared subset with its own
+explicit coverage; do not modify the inventory and still label it the
+complete visible set. Preparation and capture always revalidate PID/start;
+an old sample can be stale immediately. Call from the GUI's worker. Consumers
+can link from their IDE without setting up app CMake before the GUI; the
+library retains its internal build. Outside Linux, an authorized call returns
+unsupported. False consent returns permission_required without inspection.
 
-## Evidencia
+## Evidence
 
-Nuevo linux-network-inventory con asserts activos Release: orden canonico/UID0/
-metadata/vacio,16->puente positivo,17->inventario positivo pero puente rechaza,
-estados denegado/salido/unavailable y mezcla conocido-desconocido conservando filas.
-21fallos de fuente/clock-presupuesto/contexto/duplicados/rango/100001entradas antes
-de inspect/identidad extrana/estimated/excepciones; filas de error incompatibles
-rechazadas.15inventarios alterados rechazados por puente (metadata, calidad,
-incompleto, identidad, orden/duplicados, UID, estado). No BPF en CTest.
+The new linux-network-inventory test keeps Release assertions active.
+It checks canonical ordering, UID 0, metadata, empty results, a positive
+bridge with 16 entries, and a positive inventory with 17 entries that the
+bridge rejects. It preserves rows with denied, exited, and unavailable states,
+including mixed known and unknown results. Twenty-one failures cover source,
+clock/budget, context, duplicates/range, 100,001 entries before inspection,
+foreign identity, estimated quality, and exceptions. Inconsistent error rows
+are rejected. The bridge rejects 15 altered inventories involving metadata,
+quality, incomplete results, identity, ordering/duplicates, UID, or state.
+CTest does not load BPF.
 
-Manual --native-readonly: barrido REAL de /proc visible (tambien procesos ajenos en
-modo solo identidad/lectura), dos hijos privados IPC verificados por PID/start,
-entregados como subconjunto EXPLICITAMENTE privado al owner pidfds y liberados.
-Puente de inventario real devuelve TODOS dentro de capacidad o ausencia motivada,
-nunca subconjunto silencioso. Ambos hijos terminan normalmente/FDs limpios; sin
-root/BPF/senales al objetivo/trafico capturado. Watchdogs parent20s/child15s para
-la prueba; no plazo duro de syscalls. Casos denegado/salido positivos son fixtures,
-no se afirma haber forzado hidepid/exit race real ni multiples namespaces.
+Manual `--native-readonly`: a REAL sweep of visible /proc, including
+read-only identity checks for unrelated processes. Two private IPC children
+are verified by PID/start, supplied to the pidfd owner as an EXPLICIT private
+subset, and released. The bridge returns ALL entries from the real inventory
+if within capacity, or absence with a reason, never a silent subset. Both
+children exit normally and FDs are cleaned up. No root, BPF, signals to the
+target, or traffic capture. Parent/child watchdogs are 20 s/15 s, not hard
+syscall deadlines. Positive denial and exit cases are fixtures; the test
+does not claim to have forced hidepid, a real exit race, or multiple namespaces.
 
-Primer build tuvo1warning de indentacion compacta; corregido/log conservado.
-Linux128/128 Release sin skips (nuevo test inventario),2tests20repeticiones,
-consumidor instalado recompilado/enlazado/ejecutado exit0/build final sin warnings.
-MSVC2/2 focalizadas de codigo compartido sin nuevos C++ warnings (D9025 esperado
-asserts activos). No suite/consumidor Windows completos nuevos: fallo consumidor75
-sigue N03/no compatibilidad total. Se ajustaron motivos de stat invalido para no
-reutilizar una nota positiva como explicacion de ausencia.
-Logs work/network-inventory-*. Nuevo header/tipos/funciones y test aditivos, no
-layout existente/GUI/persistencia/dependencia/CLI/config permanente/captura global.
+The first build had one warning about compact indentation. It was fixed and
+the log kept. Linux Release 128/128 without skips, including the new inventory
+test; two tests repeated 20 times; installed consumer rebuilt, linked, and
+exiting 0; and a clean final build. MSVC passed 2/2 focused shared-code tests
+without new C++ warnings (expected D9025 keeps assertions enabled). No new full
+Windows suite or consumer run. The revision 75 consumer failure remains N03,
+so full compatibility is not claimed. Invalid-stat reasons were corrected so
+an earlier success note would not explain absence. Logs: work/network-inventory-*.
+The header, types, functions, and test are additive. No existing layout,
+GUI, persistence, dependency, CLI, permanent configuration, or global capture
+changes.
 
-Siguiente: admision/retiro automaticos y arquitectura de captura que escale MAS
-DE16actores con capacidad/calidad explicitas. No cerrar F03 por un inventario
-read-only; H04/J04 siguen abiertas. No ampliar pruebas de trafico fuera de los
-procesos privados autorizados sin autoridad nueva.
+Next at this checkpoint: automatic admission and removal, and a capture
+architecture that scales beyond 16 actors with explicit capacity and quality.
+Do not close F03 on the strength of a read-only inventory. H04/J04 remain
+open. Do not expand traffic tests beyond authorized private processes without
+new authorization.

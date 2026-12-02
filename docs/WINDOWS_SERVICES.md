@@ -1,140 +1,144 @@
-# Servicios Windows: inventario y control explícito
+# Windows services: inventory and explicit control
 
-Implementado 2026-10-13. Se activa con `SampleOptions::include_services=true`;
-por defecto permanece desactivado para evitar enumeraciones innecesarias.
+Implemented on 2026-10-13. Enable it with `SampleOptions::include_services=true`.
+It defaults to off to avoid unnecessary enumeration.
 
-Se consulta el Service Control Manager local mediante APIs Win32. No se ejecutan
-`sc.exe`, PowerShell ni otras utilidades. Solo se solicitan permisos de conexión,
-enumeración y lectura de configuración; este proveedor no inicia, detiene,
-reinicia, elimina ni modifica servicios.
+The provider queries the local Service Control Manager through Win32 APIs.
+It does not run `sc.exe`, PowerShell, or other tools. It requests only
+connection, enumeration, and configuration-read permissions; the inventory
+provider does not start, stop, restart, delete, or modify services.
 
-## Campos y alcance
+## Fields and scope
 
-- `id`: nombre interno del servicio; `name`: nombre mostrado por Windows.
+- `id`: internal service name; `name`: Windows display name.
 - `status`: running, stopped, paused, start_pending, stop_pending,
-  continue_pending, pause_pending o unknown.
-- `pid`: solo cuando Windows proporciona un PID no nulo en un estado donde
-  es válido. No se publica un PID para servicios detenidos o iniciándose/deteniéndose.
-- `description`: descripción de configuración cuando es accesible. Referencias
-  indirectas a recursos de idioma se conservan tal como las devuelve Windows;
-  no se carga una DLL para resolverlas.
-- `group`: grupo de **orden de carga** (`lpLoadOrderGroup`), no el grupo de
-  alojamiento de svchost. No se infiere el grupo a partir de la línea de comandos.
+  continue_pending, pause_pending, or unknown.
+- `pid`: present only when Windows returns a nonzero PID in a state where
+  it is valid. No PID is published for stopped, starting, or stopping services.
+- `description`: configuration description when accessible. Indirect
+  references to language resources are kept as returned by Windows; no DLL
+  is loaded to resolve them.
+- `group`: **load-order** group (`lpLoadOrderGroup`), not the svchost hosting
+  group. The command line is not used to infer a group.
 
-Incluye servicios Win32 propios y compartidos, activos e inactivos. No enumera
-drivers del kernel. Windows puede omitir servicios si el usuario carece de
-permiso para consultar su estado; no se promete visibilidad administrativa.
-Un servicio eliminado o con configuración inaccesible conserva el inventario
-básico, con descripción/grupo vacíos. El inventario legacy no distingue una
-cadena vacía de una cadena que no pudo leerse por permisos. La nueva consulta
-[open_windows_service](WINDOWS_SERVICE_VIEW.md) sí proporciona disponibilidad
-por campo sin modificar el layout legacy.
+The inventory includes active and inactive Win32 services in their own or
+shared processes, not kernel drivers. Windows can omit services when the
+caller lacks permission to query their status; administrative visibility is
+not promised. A deleted service or inaccessible configuration leaves the
+basic inventory row with empty description/group fields. Legacy inventory
+does not distinguish an empty string from a string unavailable for permission
+reasons. The new [open_windows_service query](WINDOWS_SERVICE_VIEW.md)
+exposes per-field availability without changing the legacy layout.
 
-## Resiliencia
+## Resilience
 
-Enumeración paginada con buffers de 256 KiB, identificadores deduplicados,
-comprobación de límites y avance del cursor. Un fallo global lanza
-`std::system_error` sin presentar una lista parcial como exitosa. Máximo
-100000 registros y 1024 páginas. Configuración/descripcion usa buffers de
-8 KiB; si no cabe o falla, queda sin dato. Los handles se cierran en todas
-las rutas, incluidas excepciones. No hay caché: cada muestra vuelve a consultar
-el estado y la configuración. Los cambios concurrentes no forman un snapshot
-atómico, y los timeouts de llamadas RPC dependen de Windows.
+Enumeration uses 256 KiB pages, deduplicated identifiers, and checks bounds
+and cursor progress. A global failure throws `std::system_error` instead of
+presenting a partial list as successful. Limits are 100,000 records and 1,024
+pages. Configuration and description queries use 8 KiB buffers; insufficient
+space or failure leaves the field unavailable. Handles close on all paths,
+including exceptions. There is no cache: every sample queries state and
+configuration again. Concurrent changes are not captured atomically, and
+native RPC timeouts are controlled by Windows.
 
-## Acciones start/stop/restart
+## Start, stop, and restart actions
 
 `make_system_actions()->control_service(service.id, ServiceAction::restart)`
-usa el nombre interno UTF-8, no el nombre mostrado. Las acciones son explícitas,
-separadas del muestreo. No ejecutan comandos ni elevan privilegios: utilizan los
-derechos del proceso llamador. SCM solicita CONNECT; el servicio solicita
-QUERY_STATUS y START/STOP según la operación. El GUI debe autorizar cada acción
-y ejecutarla fuera del hilo de interfaz; el helper UAC sigue pendiente.
+uses the internal UTF-8 name, not the display name. Actions are explicit and
+separate from sampling. They run no commands and do not elevate privileges;
+they use the caller's rights. The SCM connection requests CONNECT, and the
+service handle requests QUERY_STATUS and START/STOP as appropriate. The GUI
+must authorize each action and run it off the UI thread. The UAC helper remains
+pending.
 
-Start/stop son idempotentes si ya se observa el estado objetivo. Restart sobre
-un servicio detenido lo inicia. Se espera a que terminen las transiciones antes
-de actuar y se verifica running/stopped después; aceptar la petición no equivale
-a completarla. Start no reanuda un servicio pausado. Restart puede detenerlo e
-iniciarlo. No se detienen dependientes automáticamente ni se termina el proceso
-anfitrión. Un fallo al iniciar después de detener informa «reinicio parcial»;
-no hay rollback y un timeout no cancela una petición ya aceptada por Windows.
+Start and stop are idempotent if the target state is already observed.
+Restart starts a stopped service. The implementation waits for transitions
+before acting and verifies running/stopped afterward. Acceptance does not
+mean completion. Start does not resume a paused service; restart can stop
+and start it. Dependents are not automatically stopped, and the host process
+is not terminated. A start failure after a stop reports a partial restart.
+There is no rollback, and timeout does not cancel a request Windows accepted.
 
-El sondeo tiene un presupuesto compartido de 30 segundos por operación, con
-intervalos de 100 ms; las llamadas RPC nativas pueden exceder ese tiempo.
-El éxito solo confirma el estado observado, que puede cambiar inmediatamente.
-Permisos y servicio inexistente se distinguen en ActionError; otros fallos
-incluyen el código Win32 en message. Entradas vacías, NUL, barras, UTF-8 inválido,
-nombres mayores de 256 caracteres UTF-16 y enums inválidos se rechazan antes
-de abrir SCM. No se cambia el tipo de inicio de un servicio deshabilitado.
+Polling shares a 30-second budget per operation with 100 ms intervals.
+Native RPC calls may exceed that budget. Success confirms only the observed
+state, which can change immediately. ActionError distinguishes permission
+denial and a missing service; other errors include the Win32 code in message.
+Empty input, NUL, slashes, invalid UTF-8, names longer than 256 UTF-16 code
+units, and invalid enums are rejected before opening SCM. A disabled service's
+startup type is not changed.
 
-## Pruebas y pendientes
+## Tests and remaining work
 
-Fixtures inyectados cubren dos páginas, permisos de SCM y de configuración,
-fallo después de la primera página, conteos/punteros inválidos, cursor detenido,
-estados/PID y liberación de handles. La prueba de integración es solo lectura:
-comprobó 323 servicios en la máquina de desarrollo. Windows Release 9/9;
-Linux WSL 5/5. Ningún servicio fue creado ni alterado por las pruebas.
+Injected fixtures cover two pages, SCM and configuration permissions,
+failure after the first page, invalid counts or pointers, a stalled cursor,
+states/PIDs, and handle cleanup. Read-only integration observed 323 services
+on the development machine. Windows Release passed 9/9 and Linux WSL 5/5.
+Those tests created or changed no services.
 
-Las acciones se prueban con APIs inyectadas: orden stop/start,
-permisos mínimos, fallos, handles cerrados, entrada inválida, pausas, transiciones,
-idempotencia, dependientes activos, inicio fallido y presupuesto compartido.
-Además, el2026-10-19 se ejecutó el harness nativo manual descrito abajo,
-con autorización explícita y confirmación UAC. No se tocaron servicios existentes.
+Injected action tests cover stop/start order, minimal permissions, errors,
+handle cleanup, invalid input, pauses, transitions, idempotency, active
+dependents, failed startup, and the shared budget. The manual native harness
+below was also run on 2026-10-19 with explicit authorization and UAC
+confirmation. No existing services were touched.
 
-Revision37 completa la consulta dedicada de detalles y disponibilidad tipada
-de descripción/grupo: [WINDOWS_SERVICE_VIEW.md](WINDOWS_SERVICE_VIEW.md).
-Junto con las acciones nativas sobre proceso hijo privado cierra M07 en su
-alcance documentado. El helper UAC productivo permanece L05; no se anuncian
-resolución de descripciones indirectas, grupo de alojamiento svchost, modo
-de eficiencia combinado ni cobertura de más versiones/equipos.
+Revision 37 completes the dedicated detail query with typed availability
+for description and group: see [Windows service details](WINDOWS_SERVICE_VIEW.md).
+Together with native actions on a private child, this closes M07 within its
+documented scope. The production UAC helper remains L05. Indirect descriptions,
+svchost hosting groups, combined efficiency mode, and coverage of more
+versions or machines are not claimed.
 
-## Validación nativa manual y acotada (2026-10-19)
+## Limited manual native validation (2026-10-19)
 
-El target `pcinsight-service-native-test` NO está registrado con CTest. Sin
-`--run-private-service-test` devuelve2 sin mutaciones; sin privilegios devuelve1
-y registra Win32=5 antes de crear nada. No se eleva por sí mismo. Para ejecutarlo,
-el operador debe autorizar la prueba y elevar explícitamente el proceso.
+The `pcinsight-service-native-test` target is NOT registered with CTest.
+Without `--run-private-service-test` it returns 2 without making changes.
+Without privileges it returns 1 and records Win32=5 before creating anything.
+It does not elevate itself. Running it requires explicit operator authorization
+and elevation.
 
-Usa un nombre único `PCInsight_Private_SCM_<pid>_<tick>`, CreateService exclusivo,
-inicio manual, proceso propio, cuenta LocalService y sin dependencias. No cambia
-servicios existentes ni políticas. Copia el ejecutable estático MinGW a un
-directorio exclusivo de ProgramData con DACL protegida: SYSTEM/Administrators
-control total, LocalService lectura/ejecución. No abre permisos del perfil del
-usuario ni ejecuta el servicio como LocalSystem. Fija ambos ejecutables contra
-reemplazo ordinario durante la prueba. Este harness no es un helper de producción
-ni una frontera de seguridad frente a otros administradores.
+It uses a unique `PCInsight_Private_SCM_<pid>_<tick>` name, exclusive
+CreateService, manual startup, an own-process service, the LocalService
+account, and no dependencies. It changes no existing services or policies.
+It copies the static MinGW executable into an exclusive ProgramData directory
+with a protected DACL: SYSTEM/Administrators have full control and LocalService
+has read/execute access. It does not open up the user profile or run the service
+as LocalSystem. Both executables are pinned against ordinary replacement
+during the test. This harness is not a production helper or a security boundary
+against other administrators.
 
-El servicio privado solo acepta stop/interrogate, no abre red y se apaga solo
-en60s si pierde al controlador. El controlador prueba la API pública de acciones:
-stop detenido, start, start idempotente conservando PID, restart corriendo,
-stop, restart detenido y stop final. En cada fase verifica SCM y el inventario
-real de la librería: nombre interno, estado, PID válido/ausente, descripción y
-grupo de carga vacío. No exige un PID distinto tras restart: Windows puede
-reutilizarlo. Fixtures conservan pausas, dependientes y fallos; no se provocan
-esos escenarios en servicios reales de terceros.
+The private service accepts only stop/interrogate, uses no network, and shuts
+down within 60 seconds if it loses the controller. The controller tests the
+public API: stop while stopped, start, idempotent start preserving PID, restart
+while running, stop, restart while stopped, and final stop. Each phase checks
+SCM and the library's real inventory: internal name, state, valid/absent PID,
+description, and empty load-order group. Restart need not produce a different
+PID because Windows may reuse it. Pauses, dependents, and failures remain
+fixture cases and are not induced in unrelated real services.
 
-La limpieza usa únicamente el handle devuelto por SU CreateService exitoso:
-espera stop, DeleteService, cierra handle y verifica ERROR_SERVICE_DOES_NOT_EXIST;
-borra su copia y su directorio no recursivamente. Cualquier limpieza incompleta
-deja RESULT FAIL con diagnóstico. Un apagón/terminación forzada del controlador
-puede dejar registro/archivos para limpieza administrativa; el watchdog solo
-limita el proceso vivo, no promete limpieza ante un crash del controlador.
+Cleanup uses only the handle from ITS successful CreateService: wait for stop,
+call DeleteService, close the handle, and verify ERROR_SERVICE_DOES_NOT_EXIST.
+It removes its copy and directory non-recursively. Incomplete cleanup produces
+RESULT FAIL with a diagnostic. Power loss or forced controller termination may
+leave registration or files for administrative cleanup. The watchdog bounds
+the live process; it does not guarantee cleanup after a controller crash.
 
-Resultado real: servicio `PCInsight_Private_SCM_18672_36777171`, todas las fases
-PASS, registro/copia/directorio eliminados, RESULT PASS. Reconsulta independiente
-confirmó registro/directorio ausentes. Evidencia:
+Native result: service `PCInsight_Private_SCM_18672_36777171`, all phases
+PASS, registration/copy/directory removed, RESULT PASS. An independent query
+confirmed the registration and directory were absent. Evidence:
 `work/build-release/pcinsight-service-native-test.exe.result_18672_36777171.txt`.
-Primer intento elevado desde perfil de usuario falló StartService Win32=5;
-registro eliminado, fallo conservado en result_2664_36728984.txt. La copia con
-ACL acotada resolvió el arranque sin modificar ACLs existentes.
+The first elevated attempt from the user profile failed at StartService with
+Win32=5. Registration was removed and the failure retained in
+result_2664_36728984.txt. The restricted ACL on the copy resolved startup
+without modifying existing ACLs.
 
-Regresión: Windows119/119 Release y Linux108/108. Solo cambia el harness/CMake/
-documentación; no cambia código productivo, API/ABI/layout ni historial, por lo
-que esa unidad no requería migrar consumidores. Revision36 no cerraba M07 entero, L05,
-CI remota ni cobertura de otras versiones/VMs/hardware.
+Regression: Windows Release 119/119 and Linux 108/108. Only the harness, CMake,
+and documentation changed in that unit; no production code, API/ABI/layout,
+or history changes required consumer migration. Revision 36 did not close all
+of M07, L05, remote CI, or coverage of other versions, VMs, or hardware.
 
-Fuentes: [enumeración SCM](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-enumservicesstatusexw),
-[configuración](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-queryserviceconfigw)
-y [descripción](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-queryserviceconfig2w).
+Sources: [SCM enumeration](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-enumservicesstatusexw),
+[configuration](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-queryserviceconfigw),
+and [description](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-queryserviceconfig2w).
 Control: [StartServiceW](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-startservicew),
-[detener servicios](https://learn.microsoft.com/en-us/windows/win32/services/stopping-a-service),
-[consultar estado](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-queryservicestatusex).
+[stopping services](https://learn.microsoft.com/en-us/windows/win32/services/stopping-a-service),
+and [querying state](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-queryservicestatusex).

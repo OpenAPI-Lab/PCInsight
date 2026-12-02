@@ -1,124 +1,145 @@
-# Monitor/Sampler: cookies observados opt-in
+# Monitor/Sampler: opt-in observed cookies
 
-Revision93: estas mismas rutas publicas usan ahora el
-[backend compartido](LINUX_NETWORK_SHARED_PUBLIC.md), no fanout por actor.
-Nativo positivo Monitor/Sampler-worker/owner con updates, gap/epoch/limpieza.
-No cambio de API ni rearmado implicito; admision general sigue pendiente.
+Revision 93: these public paths now use the
+[shared backend](LINUX_NETWORK_SHARED_PUBLIC.md), not per-actor fan-out.
+Native Monitor, Sampler worker, and owner tests passed with updates, gaps,
+epochs, and cleanup. No API change or implicit rearming; general admission
+was still pending.
 
-Continuacion revision85: [gestion de candidatos/pidfds](LINUX_NETWORK_SELECTION_OWNER.md)
-para el consumidor; NO enumeracion/seleccion general ni rearmado automatico.
+Revision 85 follow-up: [candidate and pidfd management](LINUX_NETWORK_SELECTION_OWNER.md)
+for callers, NOT general enumeration or selection or automatic rearming.
 
-Revision84 conecta observed_namespace_buckets al ciclo de vida existente de
-Monitor y Sampler. Se reutilizan las sobrecargas publicas de tres argumentos:
-no nuevo metodo, layout, flag u otro formato de persistencia. El cambio de layout
-de revision83 sigue requiriendo recompilar TODOS si se viene de headers anteriores.
-F03 abierta: esto es seleccion explicita, NO inventario/captura general de apps.
+Revision 84 connects observed_namespace_buckets to the existing Monitor and
+Sampler lifecycle. It reuses the public three-argument overloads, with no
+new method, layout, flag, or persistence format. The revision 83 layout
+change still requires rebuilding ALL consumers using older headers.
+F03 remains open: this is explicit selection, NOT general app inventory or
+capture.
 
-## Uso
+## Usage
 
 ```cpp
 #include <pcinsight/monitor.hpp>
 #include <pcinsight/sampler.hpp>
 
-pcinsight::Metric<std::uint64_t> preparar_monitor(
+pcinsight::Metric<std::uint64_t> prepare_monitor(
     pcinsight::Monitor& monitor,
-    std::span<const pcinsight::LinuxProcessNetworkSelection> seleccion,
-    bool consentimiento)
+    std::span<const pcinsight::LinuxProcessNetworkSelection> selection,
+    bool consent)
 {
-    //1..16 PID/start/pidfd verificados; cookie0 en TODAS las filas.
-    return monitor.start_linux_process_network(consentimiento, seleccion,
+    // 1–16 verified PID/start/pidfd entries; zero cookie in ALL rows.
+    return monitor.start_linux_process_network(consent, selection,
         pcinsight::LinuxProcessNetworkSelectionMode::observed_namespace_buckets);
 }
 
-// Tras setup exitoso, en el worker del consumidor:
-// pcinsight::SampleOptions opciones;
-// opciones.include_linux_process_network = true;
-// auto s = monitor.sample(opciones);
-// Comprobar metric_is_known(s.linux_process_network) y cada Metric.
+// After successful setup, on the caller's worker:
+// pcinsight::SampleOptions options;
+// options.include_linux_process_network = true;
+// auto s = monitor.sample(options);
+// Check metric_is_known(s.linux_process_network) and each Metric.
 ```
 
-Para Sampler, construir con include_linux_process_network=true, hacer setup
-autorizado de tres argumentos MIENTRAS ESTE DETENIDO y despues start() del worker.
-include flag solo no autoriza BPF. No instalar CLI/dependencias, no elevacion
-automatica ni obligacion de crear CMake del consumidor antes del GUI. No bloquear
-el hilo GUI con setup/sample/parada: las APIs son sincronas, sin plazo duro BPF.
+For Sampler, construct with include_linux_process_network=true, run authorized
+three-argument setup WHILE STOPPED, then call the worker's start(). The include
+flag alone does not authorize BPF. No CLI or dependencies are installed, no
+automatic elevation is performed, and callers need not create CMake before
+their GUI. Keep setup, sampling, and shutdown off the GUI thread: these APIs
+are synchronous, with no hard BPF deadline.
 
-## Reglas de ciclo de vida
+## Lifecycle rules
 
-- Sobrecarga de DOS argumentos SIEMPRE estricta, tambien tras detener observado.
-  No hereda el modo anterior. Pasar tres argumentos explicitamente para observado.
-- Setup en captura activa rechaza cambio/reemplazo; en Sampler exige worker
-  detenido y flag habilitado. Sin consentimiento no llama proveedor ni cambia
-  una captura activa. Enum desconocido rechazado sin llamar proveedor.
-- Adaptador inyectado antiguo sin start_mode solo permite estricto: nunca activar
-  observado mediante callback viejo. Fallo/epoch0/estimated/excepcion de setup
-  limpia proveedor, sin captura parcial ni rearmado silencioso.
-- Monitor sample con flag=false cierra captura/pidfds y retira resultado; volver
-  a true no rearma. Stop del worker tambien cierra captura. Reiniciar worker NO
-  reautoriza, ni iniciar/actualizar captura desde stopped la reactiva.
-- update_linux_process_network_selection requiere consentimiento NUEVO. Sampler
-  permite hacerlo en vivo, serializado con Monitor/coleccion/parada, prioridad
-  de update pendiente y wakeups protegidos existentes. Conserva modo observado,
-  retained counters, epoch/reset conjunto; readd nuevo no replay de trafico del gap.
-- Actualizacion fallida en el adaptador cierra captura, incluso si backend rechazo
-  forma sin mutar. Worker sigue muestreando otras metricas y reporta red ausente;
-  otro update no autoriza una sesion nueva. Rearmar requiere setup explicito.
+- The TWO-argument overload is ALWAYS strict, even after stopping observed
+  capture. It does not inherit the previous mode. Explicitly pass three
+  arguments for observed mode.
+- Setup rejects replacing or changing an active capture. Sampler requires a
+  stopped worker and the flag enabled. Without consent, it neither calls the
+  provider nor changes active capture. Unknown enums are rejected before
+  invoking the provider.
+- An older injected adapter without start_mode supports only strict mode.
+  Never activate observed mode through the old callback. Setup failure,
+  epoch zero, estimated results, or exceptions clean up the provider without
+  partial capture or silent rearming.
+- Monitor sample with the flag false closes capture and pidfds and withdraws
+  the result. Setting it true again does not rearm. Stopping the worker also
+  closes capture. Restarting the worker does NOT reauthorize it; worker
+  start or a selection update cannot reactivate stopped capture.
+- update_linux_process_network_selection requires FRESH consent. Sampler
+  supports live updates, serialized with Monitor, collection, and stop,
+  using existing pending-update priority and guarded wakeups. It preserves
+  observed mode and retained counters, changes the epoch, and resets baselines
+  together. A re-added actor does not replay traffic from the gap.
+- A failed adapter update closes capture even if the backend rejected input
+  shape without mutating. The worker continues sampling other metrics and
+  reports network absent. Another update does not authorize a new session.
+  Rearming requires explicit setup.
 
-## Resultado e historial en memoria
+## Results and in-memory history
 
-SystemSnapshot.linux_process_network conserva coverage observada y todas las
-asociaciones observed_processes, incluso actores que aun tienen0buckets. Lista
-processes contiene BUCKETS, no proceso con cero inventado. Primer bucket nuevo
-sin tasa, segundo limpio puede dar tasa cero/positiva. Sumatoria UID inicial es
-parcial, no total ni cuenta local. completed_updates es actor-wide/repetido por
-bucket, no sumar. Ver [contrato publico](LINUX_PROCESS_NETWORK_OBSERVED.md).
+SystemSnapshot.linux_process_network retains observed coverage and all
+observed_processes associations, including actors with zero buckets.
+processes contains BUCKETS, not a fabricated zero-valued process row.
+A new bucket has no rate at first; a second clean observation can give a
+zero or positive rate. Initial UID sums are partial, not totals or local
+accounts. completed_updates is actor-wide and repeats by bucket; do not
+sum it. See the [public contract](LINUX_PROCESS_NETWORK_OBSERVED.md).
 
-Sampler guarda estas muestras en historial EN MEMORIA con epoch/brackets/metadata.
-Muestras viejas no se reescriben al actualizar seleccion. No calcular deltas entre
-epochs o desde una fila ausente; consultar Metric/nominal_interval_ns. Sin formato
-de historial durable ni union app/usuario general en esta revision: H04/J04 abiertas.
-Campos legacy ProcessInfo/UserSession/AppHistoryEntry no reciben totales inventados.
+Sampler stores these samples IN MEMORY with epochs, brackets, and metadata.
+Selection updates do not rewrite old samples. Do not calculate deltas across
+epochs or from an absent row; check Metric and nominal_interval_ns. This
+revision adds no durable history format or general app/user join; H04/J04
+remain open. Legacy ProcessInfo/UserSession/AppHistoryEntry fields do not
+receive invented totals.
 
-## Verificacion
+## Verification
 
-linux-process-network-monitor prueba modos declarado/observado, consentimiento,
-enum invalido, setup activo/default estricto tras stop, falta de callback start_mode,
-cuatro fallos setup por modo, cinco fallos update tambien observado, lectura
-denegada/recuperada/excepcion, opt-out/no rearmado y preservacion metadata vacia.
-Checks de Sampler flag apagado/running setup rechazan antes de tocar descriptores.
-Consumer instalado enlaza ambas sobrecargas observadas y denegacion sin capturar.
+linux-process-network-monitor tests declared and observed modes, consent,
+invalid enums, active setup and strict default after stop, missing start_mode
+callback, four setup failures by mode, five update failures including
+observed mode, denied/recovered/throwing reads, opt-out without rearming,
+and preservation of empty metadata. Sampler tests verify a disabled flag
+and setup while running are rejected before touching descriptors. The
+installed consumer links both observed-mode overloads and tests denial
+without capture.
 
-Manual --authorized-private-observed-monitor usa API Monitor/SystemSnapshot con
-dos hijos privados propios, pidfds originales cerrados, move activo, metadata
-vacia y llegada tardia sin tasa. A TCP12288/12288 UDP768/768 peek24 y B doble,
-dos hilos concurrentes por actor: cuatro tasas y suma UID contra oracle entero,
-padre excluido/fork rechazado/consentimiento update/retiro-readd-gap/epochs/reset/
-exited rechaza grupo dos veces/remover recupera/stop-restart vacio. Default setup
-estricto tras stop; opt-out cierra FDs y flag solo no rearma. Sin fugaFD.
+Manual `--authorized-private-observed-monitor` uses the Monitor/SystemSnapshot
+API with two private children, closes original pidfds, moves an active
+capture, and verifies empty metadata and late arrival without a rate.
+Two concurrent threads per actor produce A TCP 12,288/12,288, UDP 768/768,
+and 24 peeks, with twice that for B. Checks include four rates and UID sum
+against an integer oracle, parent exclusion, fork rejection, update consent,
+removal/re-addition and gap handling, epochs and resets, group rejection
+twice after exit, recovery after removal, and an empty stop/restart.
+Default setup returns to strict after stop. Opt-out closes FDs and the flag
+alone does not rearm. No FD leaks.
 
-Manual --authorized-private-observed-worker prueba setup observado/worker real,
-dos actores seleccionados/cookie0, metadata inicial vacia y buckets posteriores.
-Verifica cuatro deltas/tasas y UID en historial con intervalos nominales comunes;
-primer bucket sin tasa/known-missing correctos. AB->B->AB con worker activo,
-updater concurrente y lecturas historial, retained origin/new actor sin gap,
-epoch/reset conjunto. Update denegado no cambia captura, update fallido cierra
-captura pero worker sigue; update nuevo no rearma, default setup estricto tras
-stop y restart desarmado, FDs limpios/ambos hijos terminan.
+Manual `--authorized-private-observed-worker` tests observed setup with a
+real worker, two selected actors with input cookie zero, initially empty
+metadata, and later buckets. It checks four deltas and rates and UID sums in
+history with common nominal intervals, first-bucket absence of rates, and
+correct known/missing coverage. It exercises AB→B→AB with the worker running,
+concurrent updates and history reads, retained counter origin, no gap replay
+for the new actor, and group-wide epochs and reset. Denied update does not
+change capture; failed update closes capture while the worker continues.
+Another update does not rearm, default setup is strict after stop, and
+restart is unarmed. FDs are cleaned up and both children exit.
 
-SOLO UN namespace real compartido, hijos inicializan SO_NETNS_COOKIE para oracle
-independiente; no cookies entrada al productor, multiples netns reales ni prueba
-global/16actores reales. Watchdogs parent60s/child50s, esperas de frames acotadas12s,
-no plazo duro BPF. Sondas solo actores privados autorizados; sin configuracion
-permanente, nuevo paquete, CLI o captura global.
+Only ONE real namespace was shared. Children initialize SO_NETNS_COOKIE
+for an independent oracle; the producer receives no input cookies. This
+does not test multiple real namespaces, global capture, or 16 real actors.
+Parent/child watchdogs are 60 s/50 s, with frame waits bounded to 12 s;
+there is no hard BPF deadline. Probes are limited to authorized private
+actors. No permanent configuration, new package, CLI, or global capture.
 
-Regresion nativa Monitor de buckets declarados positiva. Linux126/126 Release
-sin skips,3tests20repeticiones cada uno, consumidor instalado recompilado-enlazado-
-ejecutado exit0/build sin warnings. MSVC3/3 focalizadas de codigo compartido,
-sin C++ warnings nuevos (D9025 esperado asserts activos). No suite/consumidor
-Windows completos nuevos, fallo general revision75 sigue N03/no compatibilidad
-total. No layout nuevo sobre revision83 ni GUI/persistencia/dependencias nuevos.
+The native declared-bucket Monitor regression passed. Linux Release 126/126
+without skips, three tests repeated 20 times each, an installed consumer
+rebuilt, linked, and exiting 0, and no build warnings. MSVC passed 3/3
+focused shared-code tests with no new C++ warnings; expected D9025 keeps
+assertions active. No new full Windows suite or consumer run. The revision
+75 general consumer failure remains N03; full compatibility is not
+established. No new layout beyond revision 83, GUI, persistence, or dependency.
 
-Logs work/network-observed-monitor-*. Proxima unidad: politica de seleccion y
-cobertura general de procesos con identidad/retiros/limites explicitos, manteniendo
-pruebas privadas acotadas y solicitando autoridad si se necesita ampliar captura.
-No cerrar F03 por el exito de una seleccion manual; H04/J04 siguen pendientes.
+Logs: work/network-observed-monitor-*. Next at this checkpoint: general
+process selection and coverage policy with explicit identity, removals,
+and bounds, keeping tests private and bounded and requesting authorization
+if capture needs expansion. Do not close F03 on the success of a manual
+selection; H04/J04 remain pending.

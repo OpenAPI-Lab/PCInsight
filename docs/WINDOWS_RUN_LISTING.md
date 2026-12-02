@@ -1,99 +1,106 @@
-# Listado de registros Run y respaldos PCInsight
+# Listing Run registrations and PCInsight backups
 
-Revision48: [listado HKLM32/64 separado](WINDOWS_MACHINE_RUN_CONTROL.md) mediante
-list_windows_machine_run_registrations(view). El listado descrito aqui sigue
-siendo SOLO HKCU/shared, sin ampliar Monitor silenciosamente.
+Revision 48 adds a [separate HKLM32/64 listing](WINDOWS_MACHINE_RUN_CONTROL.md)
+through list_windows_machine_run_registrations(view). The listing described
+here remains HKCU/shared ONLY; Monitor's scope is not silently expanded.
 
-Unidad terminada: `list_windows_run_registrations()`, en pcinsight/startup.hpp.
-Permite reconstruir el listado desde el registro, incluidos valores retirados
-del Run ordinario y conservados en el almacén PCInsight. No necesita IDs guardados
-por el proceso anterior ni activa acciones de escritura.
+Completed component: `list_windows_run_registrations()` in pcinsight/startup.hpp.
+It reconstructs the list from the registry, including values removed from
+ordinary Run and retained in the PCInsight store. It needs no IDs saved
+by an earlier process and does not trigger writes.
 
 ```cpp
 auto listing = pcinsight::list_windows_run_registrations();
 if (listing.value) {
     for (const auto& row : *listing.value) {
-        // entry_id, state; command/native_type/native_data si no hay conflicto.
-        // Mostrar procedencia y listing.support (estimated).
+        // entry_id, state; command/native_type/native_data if there is no conflict.
+        // Display provenance and listing.support (estimated).
     }
 }
-// Sin valor: mostrar error/ausencia del proveedor, no una lista vacía ficticia.
+// Without a value, show the error or provider unavailability, not a fabricated empty list.
 ```
 
-## Semántica y alcance
+## Semantics and scope
 
-Solo HKCU Run del contexto actual y HKCU Software/PCInsight/StartupDisabled/v1/Run.
-RegOpenCurrentUser(KEY_READ), RegOpenKeyExW(KEY_QUERY_VALUE), RegEnumValueW y cierre
-RAII. Sin KTM, creación de claves, set/delete, ejecución, elevación, utilidades
-externas ni consultas de aprobación Windows. Linux devuelve unsupported.
+Only the current context's HKCU Run and HKCU Software/PCInsight/StartupDisabled/v1/Run.
+Uses RegOpenCurrentUser(KEY_READ), RegOpenKeyExW(KEY_QUERY_VALUE), RegEnumValueW,
+and RAII cleanup. No KTM, key creation, set/delete, execution, elevation,
+external utilities, or Windows approval queries. Linux returns unsupported.
 
-Una fila por nombre de valor incluido en alguna ubicación:
+One row per value name included in either location:
 
-- registered: solo Run; no significa enabled por Windows ni ejecución garantizada.
-- disabled_by_pcinsight: solo almacén PCInsight; no prueba autenticidad/autoría.
-- conflict: ambas ubicaciones; no sobrescribe ni elige un comando para restaurar.
+- registered: Run only; does not mean Windows has enabled it or guarantee execution.
+- disabled_by_pcinsight: PCInsight store only; does not prove authenticity or authorship.
+- conflict: both locations; no overwrite and no command selected for restoration.
 
-No emite filas absent: un ID que desaparezca se puede reconsultar con el lector
-individual. La comparación ordinal Unicode ignora mayúsculas con CompareStringOrdinal;
-por ejemplo Same y sAME se agrupan como conflicto, no dos aplicaciones.
-Usa para el ID el nombre reportado por Run cuando existe, o el del respaldo.
-Codificación de ID compatible winrun:hkcu:shared:HEX_UTF8_MAYÚSCULAS. Orden ordinal
-case-insensitive, no orden de ejecución, nombre comercial ni orden localizado GUI.
+The listing emits no absent rows. A vanished ID can be rechecked through the
+individual reader. Ordinal Unicode comparison ignores case via
+CompareStringOrdinal. For example, Same and sAME are grouped as a conflict,
+not two apps. The ID uses the name reported by Run when present and the
+backup name otherwise. It uses the compatible winrun:hkcu:shared:HEX form,
+with UTF-8 encoded as uppercase hex. Ordering is ordinal and case-insensitive,
+not execution order, product name order, or localized GUI order.
 
-En filas registered/disabled conserva comando UTF-8 sin expandir, tipo nativo y
-bytes exactos de origen (incluido terminador si existía). En conflict deja esos
-campos vacíos/no seleccionados; no oculta la existencia del conflicto. En el Run
-ordinario ignora valores sin nombre, comandos vacíos y tipos no textuales, como
-el inventario actual. En respaldos esos casos son errores, no descartes silenciosos.
-Texto malformado/tipo de respaldo no soportado rechaza el listado completo.
+For registered/disabled rows, the reader preserves the unexpanded UTF-8
+command, native type, and exact source bytes, including a terminator if one
+existed. Conflict rows leave those fields empty or unselected but still
+report the conflict. Ordinary Run skips unnamed values, empty commands,
+and nontext types, as the current inventory does. In backups those cases
+are errors, not silent skips. Malformed text or an unsupported backup
+type rejects the entire listing.
 
-## Consistencia y límites
+## Consistency and limits
 
-Enumera Run/respaldo dos veces (cuatro recorridos), compara mapas por nombre
-exacto/tipo/bytes y solo entonces devuelve Support::estimated. La comparación
-detecta incluso cambios de case entre pasadas. No snapshot atómico, protección
-ABA ni garantía de ausencia de cambios posteriores/intermedios. La comparación
-no certifica estabilidad de valores ignorados ni completitud de todos los autoruns.
-No anuncia que la acción transaccional esté disponible solo porque el listado funciona.
+Run and backup are enumerated twice (four passes). Maps are compared by
+exact name, type, and bytes before returning Support::estimated. The
+comparison detects even case changes between passes. It provides no atomic
+snapshot, ABA protection, or guarantee against changes during or after
+the reads. It does not establish stability of ignored values or completeness
+of all autoruns. A working listing does not establish that the transactional
+action is available.
 
-Máximo10000 valores visitados por clave/pasada, incluidos ignorados; nombre hasta
-16383 wchar_t, datos hasta65536B. Acumulado raw16MiB para los cuatro recorridos
-(nombres UTF-16 y datos, también ignorados) y16MiB de valores de salida (IDs,
-comandos y bytes nativos). Unión como máximo20000 filas. UTF-16/UTF-8 estricto,
-sin NUL intermedio. Duplicados/case-equivalentes dentro de una pasada, cambios,
-ERROR_MORE_DATA, permisos o exceso de límites dejan el Metric sin valor, no
-resultado parcial. Se preserva permission_required y diagnóstico nativo cuando
-aplica. Clave inexistente es vacía; fallo de consulta no lo es. No hay deadline
-duro sobre APIs del registro.
+Up to 10,000 visited values per key per pass, including skipped entries;
+16,383 wchar_t units per name and 65,536 bytes per value. The four passes
+share a 16 MiB raw budget (UTF-16 names and data, including skipped values)
+and a 16 MiB output budget (IDs, commands, and native bytes). The union
+has up to 20,000 rows. UTF-16/UTF-8 is strict, with no embedded NUL.
+Duplicates or case-equivalent names within a pass, changes, ERROR_MORE_DATA,
+permission failures, or exceeded limits leave the Metric without a value,
+not a partial result. permission_required and native diagnostics are
+preserved where applicable. A nonexistent key is empty; a failed query
+is not. Registry APIs have no hard deadline.
 
-Los datos pueden contener rutas/argumentos sensibles. El almacén PCInsight es
-configuración editable por el usuario, no firma ni frontera de seguridad. El GUI
-debe volver a leer antes de actuar y no presentar el texto como un comando autorizado.
-Listado a demanda, también integrado como informe Monitor/Sampler con opt-in
-defaultfalse (WINDOWS_RUN_MONITOR.md), evitando escaneos en cada tick por defecto.
-Auditoría de la acción explícita ahora disponible por decorador opt-in
-(WINDOWS_RUN_AUDIT.md), sin cambiar disponibilidad de escritura. API0.x ampliada:
-recompilar consumidores contra la instalación actualizada.
+Data can contain sensitive paths and arguments. The PCInsight store is
+user-editable configuration, not a signature or security boundary.
+The GUI should reread before acting and not present the text as an authorized
+command. The listing is available on demand and as a [Monitor/Sampler
+report](WINDOWS_RUN_MONITOR.md) with opt-in off by default, so it is not
+scanned on every tick by default. The explicit action can be [audited through
+an opt-in decorator](WINDOWS_RUN_AUDIT.md) without changing write availability.
+The 0.x API was extended: rebuild consumers against the updated installation.
 
-## Verificación
+## Verification
 
-2026-10-15: Windows74/74 y Linux54/54 Release; instalación y consumidores externos
-reconstruidos/ejecutados exit0 en ambos. Consumidor Windows verifica listado estimado
-y scopes HKCU sin mutación; Linux verifica unsupported.
+2026-10-15: Windows 74/74 and Linux 54/54 Release. Installed packages and
+external consumers were rebuilt and run with exit code 0 on both. The
+Windows consumer verifies estimated listing and HKCU scope without
+mutation; Linux verifies unsupported.
 
-Prueba nativa con claves privadas fuera de Startup: valores Run, respaldo Unicode
-sin Run y conflicto Same/sAME;3 filas correctas, dos invocaciones independientes,
-sin IDs previos ni estado en memoria del proveedor. No se reinició Windows ni se
-ejecutó otro proceso para afirmar una prueba de reboot. El listado real HKCU
-reportó16 filas de solo lectura. Se eliminaron únicamente los valores/claves de
-la fixture propia, por nombres exactos, sin borrado recursivo ni tocar Startup real.
+A native test used private keys outside Startup: Run values, a Unicode
+backup without Run, and a Same/sAME conflict. Three correct rows and two
+independent calls, without previous IDs or in-memory provider state.
+Windows was not rebooted and no other process was run to claim a reboot test.
+The read-only real HKCU listing reported 16 rows. Only the fixture's own
+values and keys were removed by exact names, without recursive deletion
+or changes to real Startup.
 
-Proveedor inyectado sin callbacks KTM/escritura: estados, duplicados por case,
-cambio de case entre pasadas, errores tardíos/permisos/MORE_DATA, campos inválidos,
-tipos ignorados vs respaldo inválido, lista vacía válida, límites10000 y16MiB,
-API incompleta y cierre de handles. Esto no resuelve la validación nativa positiva
-de retirada/restauración (6801), ni implementa otras fuentes de Startup.
+The injected provider has no KTM or write callbacks. Tests cover states,
+case-equivalent duplicates, case changes between passes, late failures,
+permissions, MORE_DATA, invalid fields, ignored types versus invalid backups,
+a valid empty list, 10,000 and 16 MiB limits, incomplete APIs, and handle
+cleanup. This does not resolve successful native removal/restoration
+validation (6801) or implement other Startup sources.
 
-Fuentes oficiales:
+Official sources:
 [RegEnumValueW](https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regenumvaluew),
 [CompareStringOrdinal](https://learn.microsoft.com/en-us/windows/win32/api/stringapiset/nf-stringapiset-comparestringordinal).

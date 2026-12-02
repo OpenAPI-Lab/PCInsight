@@ -1,89 +1,100 @@
-# L05/Linux: preflight interno de operaciones cerradas
+# L05/Linux: internal preflight for a fixed set of operations
 
-Revisión145. Inicio de L05, **no helper privilegiado operativo**. Se terminó antes
-la [auditoría K03](LINUX_K03_AUDIT.md): K03 sigue abierta/aplazada por control no
-autorizado y aceptación real, no por falta de otra proyección de inventario.
+Revision 145. This starts L05; **there is no operational privileged helper**.
+The [K03 audit](LINUX_K03_AUDIT.md) came first: K03 remains open or deferred
+because of unauthorized control paths and real-world acceptance, not because
+it needs another inventory projection.
 
-Código interno linux_privileged_preflight.hpp/.cpp, no header instalado ni nueva
-API pública. Función pura sin callbacks, IPC, lectura de archivos, daemon, socket,
-polkit, reglas, setuid, elevación, instalación, servicio o ejecución. No conexión
-a Monitor/SystemActions ni cambio de formatos/layouts. No empieza UAC/Windows.
+The internal linux_privileged_preflight.hpp/.cpp code is not an installed
+header or a new public API. It is a pure function: no callbacks, IPC, file
+reads, daemon, socket, polkit, rules, setuid, elevation, installation, service,
+or execution. It does not connect to Monitor/SystemActions or change formats
+or layouts. It does not start work on UAC/Windows.
 
-## Primera superficie admitida
+## First supported surface
 
-Solo planificación de start/stop/restart systemd **del sistema** sobre nombre
-canónico .service permitido literalmente por el futuro mecanismo. No comandos,
-argv, PATH, shell, environment, cwd, archivos, PID/UID aportados por el cliente,
-startup/reset/logout/efficiency ni scripts OpenRC/SysV en esta petición.
-Esto NO elimina esos requisitos del proyecto: quedan fuera de esta primera
-superficie y no se añaden por fallback.
+Only planning for start/stop/restart on the **system** systemd manager, using a
+canonical .service name literally allowed by the future mechanism. The request
+does not accept commands, argv, PATH, environment, cwd, files, client-supplied
+PID/UID, startup/reset/logout/efficiency actions, or OpenRC/SysV scripts. It
+does not use a shell. This does NOT remove those requirements from the project;
+they are outside this first surface and are not added through a fallback.
 
-PrivilegedServiceRequest contiene unidad, ServiceAction e intención explícita
-declarada. false -> sin plan; true NO es identidad/autenticación/autorización.
-Se valida nombre con el validador común de servicios y enum cerrado sin máscara
-calculada a partir de un enum arbitrario. No se interpretan IDs de inventario
-como autoridad de ejecución.
+PrivilegedServiceRequest contains a unit, a ServiceAction, and declared explicit
+intent. False yields no plan; true is NOT identity, authentication, or
+authorization. The name is checked by the shared service validator and the
+action by a closed enum, with no mask calculated from an arbitrary enum value.
+Inventory IDs are not treated as authority to execute.
 
-Reglas: configuración del **mecanismo**, no lista enviada por el cliente.
-Hasta256 nombres exactos; start1/stop2/restart4, cero deniega y bits desconocidos
-invalidan configuración. Nombre inválido o duplicado, incluso ajeno a la unidad
-pedida, deniega todo el preflight; no se ignoran reglas defectuosas. Lista vacía,
-unidad ausente u operación no concedida -> sin plan. No wildcards/regex/prefijos
-ni autorización de otra instancia de una plantilla por compartir nombre base.
-No cargador de configuración todavía: los tests suministran reglas privadas.
+Rules come from the **mechanism's** configuration, not a client-supplied list.
+Up to 256 exact names are allowed. The bits are start=1, stop=2, restart=4;
+zero denies, and unknown bits invalidate configuration. An invalid or duplicate
+name, even for a different unit, rejects the entire preflight. Bad rules are
+not ignored. An empty list, missing unit, or ungranted operation yields no
+plan. There are no wildcards, regexes, prefixes, or authorization of another
+template instance just because it shares a base name. There is no configuration
+loader yet; tests supply private rules.
 
-Éxito devuelve una copia propia de unidad/operación y un ID de política fijo por
-verbo, provisional para el futuro mecanismo: org.pcinsight.helper.systemd.start,
-stop o restart. No se registra ninguna acción con polkit. Metric available significa
-**preflight sintáctico/de alcance**, no permiso del sistema, grant ni prueba de
-usuario. El struct interno puede fabricarse en C++; no es una frontera de seguridad
-ni token que un ejecutor deba aceptar como autorización. Hoy no hay ejecutor.
-El host serializa acceso a strings/reglas; no se promete copia atómica concurrente.
+Success returns an owned copy of the unit and operation and a fixed policy ID
+per verb, provisional for the future mechanism:
+org.pcinsight.helper.systemd.start, org.pcinsight.helper.systemd.stop, or
+org.pcinsight.helper.systemd.restart. No action is registered with polkit.
+An available Metric means **syntax and scope preflight**, not OS permission,
+a grant, or proof of user identity. Internal structs can be constructed in C++;
+they are not a security boundary or a token an executor should accept as
+authorization. There is no executor at this checkpoint. The host serializes
+access to strings and rules; concurrent copying is not guaranteed atomic.
 
-## Próxima frontera de seguridad (NO implementada145)
+## Next security boundary (not implemented in revision 145)
 
-Identidad del solicitante obtenida del transporte autenticado, nunca de UID/PID/
-bus-name reclamado en payload; sujeto ligado a esa conexión y propietario válido.
-Congelar solicitud completa antes de autorizar, comprobar cambios/desconexión,
-respuestas del Authority correcto y resolver toda ambigüedad/error como rechazo.
-No reutilizar resultados entre solicitudes ni convertir un plan en ticket.
+Obtain requester identity from authenticated transport, never from a UID, PID,
+or bus name claimed in the payload. Bind the subject to that connection and
+a valid owner. Freeze the full request before authorization, check for changes
+and disconnection, require replies from the correct Authority, and reject any
+ambiguity or error. Do not reuse results across requests or turn a plan into
+a ticket.
 
-Polkit separa subject, action_id y resultado: is_authorized es autorización;
-is_challenge indica que podría obtenerse tras más información, no éxito. Interacción
-de usuario es una opción distinta, no una elevación implícita. Referencia primaria:
+Polkit separates subject, action_id, and result. is_authorized is authorization;
+is_challenge says authorization might be obtained with more information, not
+that it succeeded. User interaction is a separate option, not implicit
+elevation. Primary reference:
 [Authority API](https://polkit.pages.freedesktop.org/polkit/eggdbus-interface-org.freedesktop.PolicyKit1.Authority.html).
 
-Diseño pendiente: backend de IPC, comprobación de peer/Authority, consulta por
-solicitud sin caché propia, diálogo solo por evento explícito, cancelación/timeouts,
-rechazos/retención/política local y resultado final nativo separado. La arquitectura
-de mecanismos/subjects/agentes está documentada en
+Pending design: IPC backend, peer and Authority checks, per-request queries
+without a local cache, interaction only on explicit events, cancellation and
+timeouts, rejection and retention, local policy, and separate final native
+results. The mechanism, subject, and agent architecture is documented in
 [PolkitAuthority](https://polkit.pages.freedesktop.org/polkit/PolkitAuthority.html).
-No basta con comprobar un booleano aportado por el cliente o ejecutar pkexec.
+A client boolean or a call to pkexec is not enough.
 
-También pendientes antes de despliegue: configuración root-owned/sin writable
-por cliente, instalación/activación explícitas, límites de payload y concurrencia,
-revalidación de manager/target, auditoría opt-in, tratamiento de efectos sobre
-dependencias, pruebas de rechazo y aceptación real. Las reglas de usuario/sistema
-polkit pueden afectar alcance/retención; no se promete impedir política root.
-No se incorpora un helper root genérico ni se instala uno en esta unidad.
+Also required before deployment: root-owned configuration not writable by the
+client, explicit installation and activation, payload and concurrency limits,
+manager and target revalidation, opt-in auditing, handling dependency effects,
+rejection tests, and real acceptance. User and system polkit rules can affect
+scope and retention; this does not promise to override root policy. This unit
+does not add or install a generic root helper.
 
-## Evidencia y estado
+## Evidence and status
 
-tests/linux_privileged_preflight.cpp: tres verbos/IDs fijos, default deny/sin
-intención/target ausente/op no concedida, máscara0/bits desconocidos/enum inválido,
-nombres/rutas/NUL/control no válidos, duplicados/config ajena inválida, bound256/
-257, instancias exactas y copia independiente frente a cambios posteriores.
-Tests puros, no polkit/daemon autenticados, acciones reales o privilegios.
+tests/linux_privileged_preflight.cpp covers all three verbs and fixed IDs,
+default deny, missing intent or target, denied operation, zero mask, unknown
+bits, invalid enums, invalid names/paths/NUL/control characters, duplicates,
+invalid unrelated configuration, the 256/257 boundary, exact instances, and
+an independent copy unaffected by later changes. These are pure tests, not
+authenticated polkit/daemon tests, real actions, or privilege tests.
 
-Validación145: Linux171/171 +10 repeticiones de preflight, MSVC10 puro y dos
-consumidores SDK relinkados exit0. Builds Linux inicial/final limpios. Logs
-work/privileged-preflight-*. Sin autenticación polkit, CI remota o integración de helper root.
+Revision 145 validation: Linux 171/171 plus ten preflight repetitions, ten
+pure MSVC runs, and two relinked SDK consumers exiting 0. Initial and final
+Linux builds were clean. Logs: work/privileged-preflight-*. No polkit
+authentication, remote CI, or root-helper integration.
 
-L05 P->E, no C: aún faltan identidad IPC, autorización, ejecución cerrada y
-aceptación; UAC compartido aplazado por Linux primero. Siguiente unidad: frontera
-de identidad/autorización con fallos cerrados y fixtures privados, antes de conectar
-un ejecutor o instalar política. K03/OpenRC132/I07 y restantes criterios intactos.
+L05 moves P → E, not C. IPC identity, authorization, restricted execution,
+and acceptance remain pending. The shared UAC work is deferred under the
+Linux-first priority. Next: an identity and authorization boundary that fails
+closed, with private fixtures, before connecting an executor or installing
+policy. K03/OpenRC revision 132/I07 and other criteria remain unchanged.
 
-Revisión146 añade [coordinación interna de autorización](LINUX_PRIVILEGED_AUTHORIZATION.md):
-snapshot/binding/revalidación/denegaciones con fixtures, todavía sin adaptador
-nativo, autenticación de peer real, política instalada o ejecutor privilegiado.
+Revision 146 adds [internal authorization coordination](LINUX_PRIVILEGED_AUTHORIZATION.md):
+snapshotting, binding, revalidation, and denials with fixtures, still without
+a native adapter, real peer authentication, installed policy, or privileged
+executor.

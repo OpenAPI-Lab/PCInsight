@@ -1,6 +1,6 @@
 # PCISTART v3: historical birth captures without identity/clock coercion
 
-Update119: STARTUP_BIRTH_OVERLAY.md adds an explicit historical presentation helper
+Update119: [historical birth overlay](STARTUP_BIRTH_OVERLAY.md) adds an explicit historical presentation helper
 with accepted-context guards/declared-association consent; not automatic live/app
 attribution. The pending-overlay note below is historical.
 

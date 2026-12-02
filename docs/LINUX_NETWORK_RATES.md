@@ -1,75 +1,85 @@
-# Tasas de red Linux: continuidad y reinicios
+# Linux network rates: continuity and resets
 
-Unidad: corrección de `NetworkAdapter::receive_bytes_per_second` y
-`send_bytes_per_second` obtenidos por Monitor desde sysfs, sin comandos externos.
-No añade contabilidad por proceso/usuario/app, ni historial de notificaciones.
+This work corrects `NetworkAdapter::receive_bytes_per_second` and
+`send_bytes_per_second`, which Monitor obtains from sysfs without external
+commands. It does not add per-process, per-user, or per-app accounting or
+notification history.
 
-## Correcciones
+## Corrections
 
-Antes, el backend dividía diferencias de contadores retenidos por el intervalo
-global de la última muestra de Monitor. Ese instante avanzaba incluso cuando
-include_networks=false: al reactivar podía dividir tráfico de una pausa larga
-por un intervalo corto. Además restaba uint64 sin comprobar reinicios, y retenía
-interfaces desaparecidas. Ahora hay una línea base propia de red por interfaz,
-reemplazada completamente en cada muestra correcta, con reloj steady_clock.
+Previously the backend divided differences in retained counters by the
+global interval since Monitor's last sample. That clock advanced even with
+include_networks=false, so reenabling could divide traffic from a long
+pause by a short interval. It also subtracted uint64 counters without
+checking for resets and retained disappeared interfaces. Network now has a
+per-interface baseline with its own steady_clock, replaced in full on
+each successful sample.
 
-Una tasa exige dos muestras consecutivas del mismo nombre e ifindex no cero,
-tiempo creciente y ambos contadores no decrecientes. Un reinicio de cualquiera
-de las direcciones invalida las dos tasas del intervalo, sin wraparound, y crea
-la nueva baseline. Lo mismo ocurre con identidad cambiada, tiempo igual o hacia
-atrás. Las interfaces ausentes se olvidan; renombrar no conserva continuidad.
-Desactivar include_networks limpia todas las baselines. Tras reactivar, la primera
-muestra no tiene tasas. Fallos que abortan fill_networks también limpian el tracker.
+A rate requires two consecutive samples with the same name and nonzero
+ifindex, increasing time, and two nondecreasing counters. A reset in
+either direction invalidates both rates for the interval without wraparound
+and establishes a new baseline. The same applies to identity changes or
+equal or backward time. Absent interfaces are forgotten, and renaming
+does not preserve continuity. Disabling include_networks clears every
+baseline. The first sample after reenabling has no rates. Failures that
+abort fill_networks also clear the tracker.
 
-Tasas en bytes/s, redondeadas hacia abajo, no bits/s ni porcentaje. Diferencia
-cero entre muestras válidas sí produce valor0; ausencia de baseline no. Valores
-fuera de uint64 se devuelven ausentes/unsupported en esa dirección, no saturados
-ni convertidos fuera de rango. La conversión usa un límite superior exclusivo
-2^64 y evita restar durations enteras con signo a través de todo su rango.
-Las tasas válidas llevan Support::estimated y nota: son diferencias de contadores
-de interfaz divididas por tiempo de muestreo; las lecturas sysfs no son atómicas.
+Rates are bytes/s rounded down, not bits/s or percentages. A zero
+difference between valid samples yields a known zero; a missing baseline
+does not. Values outside uint64 are absent and unsupported for that
+direction, rather than saturated or converted out of range. Conversion
+uses an exclusive upper bound of 2^64 and avoids subtracting signed
+integer durations across their full range. Valid rates carry
+Support::estimated and a note: they are interface counter differences
+divided by sample time. sysfs reads are not atomic.
 
-## Lectura y límites
+## Reading and limits
 
-Por fila se lee ifindex, rx_bytes y tx_bytes, y se vuelve a leer ifindex para
-rechazar un cambio visible durante esa lectura. Los números aceptan decimal
-uint64 completo y whitespace final; negativos, signos, overflow, texto sobrante
-y lecturas vacías fallan. Como los totales legacy de NetworkAdapter no son Metric,
-una fila sin contadores/identidad válidos se omite en vez de publicar ceros. Al
-omitirse se pierde su baseline, así que recuperarla exige otra muestra antes de
-publicar tasas. El consumidor no debe interpretar un adaptador ausente como
-tráfico cero. Un error global de enumeración continúa propagándose al caller.
+For each row, the reader reads ifindex, rx_bytes, and tx_bytes, then reads
+ifindex again to reject a visible change during collection. Numbers must
+be complete decimal uint64 values, with optional trailing whitespace.
+Negatives, signs, overflow, trailing text, and empty reads are rejected.
+Because the legacy NetworkAdapter totals are not Metrics, a row without
+valid counters or identity is omitted rather than given zeros. Omission
+clears its baseline, so recovery requires another sample before rates can
+be published. Consumers must not interpret an absent adapter as zero
+traffic. A global enumeration error still propagates to the caller.
 
-El tracker rechaza IDs vacíos/con NUL, nombres mayores de4096B, duplicados y más
-de100000filas; no publica resultado parcial. La enumeración limita a100000filas
-aceptadas. No es un presupuesto total de RAM ni un deadline de filesystem. La lista
-getifaddrs tiene liberación RAII, también ante excepciones al copiar direcciones.
-No hay cambio público de layout ni nuevas dependencias.
+The tracker rejects empty IDs, NUL, names longer than 4,096 B, duplicates,
+and more than 100,000 rows, without publishing partial results.
+Enumeration accepts up to 100,000 rows. This is not a total RAM budget
+or a filesystem deadline. The getifaddrs list is released by RAII, also
+if copying addresses throws. The public layout is unchanged and no new
+dependencies are introduced.
 
-Nombre+ifindex no es una identidad persistente: una interfaz recreada entre polls
-con ambos iguales y contadores crecientes puede no detectarse. No se detectan
-todos los resets entre muestras. Usar un Monitor dentro del mismo network namespace;
-al cambiar namespace recrearlo. Lecturas de contadores, direcciones y metadatos no
-son un snapshot atómico. Datos corresponden a lo visible en sysfs/getifaddrs del
-caller y pueden incluir tráfico de otros procesos. No equivalen a bytes útiles
-de una aplicación ni prueban velocidad negociada o capacidad física del enlace.
-Actualizacion F02: modelo/tipo de conexion ya no usan la heuristica previa.
-Ver LINUX_NETWORK_IDENTITY.md: informe con disponibilidad, ARPHRD/marcadores,
-PCI/USB y procedencia; no identidad comercial exacta universal ni inferencia por
-nombre. F01 conserva calculo de tasas y politica de contadores.
+Name plus ifindex is not persistent identity. An interface recreated
+between polls with both values unchanged and increasing counters may go
+undetected. Not all resets between samples are detected. Use a Monitor
+within the same network namespace and recreate it when switching
+namespaces. Counters, addresses, and metadata do not form an atomic
+snapshot. Data reflects what is visible through the caller's sysfs and
+getifaddrs and can include other processes' traffic. It is not an
+application's payload and does not establish negotiated speed or physical
+link capacity. F02 update: model and connection type no longer use the
+old heuristic. See [network identity](LINUX_NETWORK_IDENTITY.md) for
+availability, ARPHRD and markers, PCI/USB, and provenance. It does not
+provide universal exact commercial identity or infer identity by name.
+F01 retains its rate calculation and counter policy.
 
-## Verificación
+## Verification
 
-2026-10-15: Release Linux59/59 y Windows79/79; paquetes reinstalados y consumidores
-externos reconstruidos/ejecutados exit0 en ambos. Test linux-network-rates con
-assertions activas en Release: intervalos, cero medido, reset de cada contador,
-cambio de ifindex/nombre, desaparición, reset explícito, reloj igual/atrás, tasa
-fuera de rango, truncación de fracciones, límites de filas/nombres, duplicados,
-parseo uint64 y rango completo del reloj sin overflow de duration.
+On 2026-10-15, Linux Release passed 59/59 and Windows Release passed
+79/79. Packages were reinstalled and rebuilt external consumers exited 0
+on both platforms. The linux-network-rates test keeps assertions enabled
+in Release and covers intervals, measured zero, each counter resetting,
+ifindex or name changes, disappearance, explicit reset, equal or backward
+time, out-of-range rates, fraction truncation, row and name limits,
+duplicates, uint64 parsing, and full clock range without duration overflow.
 
-Linux nativo: UDP entre un socket privado y sí mismo en127.0.0.1,16datagramas de
-1024B, recepción acotada por poll; crecimiento de totales y tasas positivas en
-loopback comprobados. Monitor opt-out/reenable deja tasas ausentes. No configura
-interfaces, no envía tráfico externo, no requiere root ni instala aplicaciones.
-Windows ejecuta los fixtures del cálculo portable, no la captura sysfs nativa.
-No se ha probado hotplug/reset real de un adaptador físico; esos casos son fixtures.
+The native Linux test sent 16 UDP datagrams of 1,024 B from a private
+socket to itself on 127.0.0.1, with poll-bounded receipt. Loopback totals
+increased and rates were positive. Monitor opt-out and reenabling leave
+rates absent initially. The test does not configure interfaces, send
+external traffic, require root, or install applications. Windows runs
+portable calculation fixtures, not native sysfs collection. Physical
+adapter hotplug or reset was not tested; those cases use fixtures.

@@ -1,17 +1,18 @@
-# L05 — carga protegida de reglas y generaciones de recarga
+# L05 — protected rule loading and reload generations
 
-Revision151, 2026-11-02. Unidad interna implementada y probada; no helper
-instalado/activado, ejecutor ni despliegue privilegiado. L05 sigue E.
+Revision 151, 2026-11-02. Internal unit implemented and tested. No installed
+or activated helper, executor, or privileged deployment. L05 remains E.
 
-src/linux_privileged_policy.hpp/.cpp añade parser cerrado, lector Linux anclado
-a descriptor y PrivilegedPolicyStore. No obtiene rutas/UID/FD del cliente, de
-variables de entorno ni de comandos externos. El descriptor de directorio y su
-UID de confianza proceden de un futuro bootstrap seguro; el UID predeterminado
-es0. Las pruebas privadas pasan explícitamente su UID actual, sin cambiar dueño
-de archivos ni elevar privilegios. Esto NO declara segura una raíz arbitraria:
-se comprueba el ancla misma, no todos sus ancestros ni cómo la abrió el llamador.
+src/linux_privileged_policy.hpp/.cpp adds a restricted parser, a descriptor-
+anchored Linux reader, and PrivilegedPolicyStore. It obtains no paths, UIDs,
+or FDs from the client, environment variables, or external commands. The
+directory descriptor and trusted UID come from a future secure bootstrap;
+the default UID is zero. Private tests explicitly pass their current UID
+without changing file ownership or elevating privileges. This does NOT make
+an arbitrary root safe. The reader checks the anchor itself, not all its
+ancestors or how the caller opened it.
 
-## Formato cerrado
+## Restricted format
 
 ```text
 PCINSIGHT-SERVICE-POLICY 1
@@ -19,97 +20,110 @@ private.service 7
 blocked.service 0
 ```
 
-Header exacto y LF final obligatorios. Cada línea: nombre literal de unidad,
-un espacio y un dígito0..7. Bits start1/stop2/restart4;0 deniega. No comentarios,
-CR, tabs, líneas vacías, NUL, expansiones, comodines, duplicados ni reglas
-parcialmente aceptadas. Nombres validados con el contrato145. Header sin reglas
-es válido pero deniega toda operación. Máximo256 reglas y96KiB en total.
+The exact header and a final LF are required. Each rule line contains a
+literal unit name, one space, and one digit from 0 to 7. Bits are start=1,
+stop=2, and restart=4; zero denies. No comments, CR, tabs, blank lines, NUL,
+expansion, wildcards, duplicates, or partial rule acceptance. Names follow
+the [revision 145 contract](LINUX_PRIVILEGED_PREFLIGHT.md). A header
+without rules is valid but denies every operation. Limits: 256 rules and
+96 KiB total.
 
-## Lectura nativa
+## Native reading
 
-Ruta relativa de hasta4096 bytes/16 componentes, cada componente hasta255 bytes
-y alfabeto ASCII cerrado (letras/dígitos/guion/punto/guion bajo), sin componentes
-vacíos, `.` o `..`. No rutas absolutas ni dependencia del working directory.
-Duplica el FD de entrada con CLOEXEC; no cierra ni cambia el offset del original.
-Recorre directorios mediante openat/O_DIRECTORY/O_NOFOLLOW/CLOEXEC y verifica
-propietario esperado y ausencia de escritura de grupo/otros o bits especiales
-en ancla, directorios y archivo. Solo archivo regular con un único enlace duro.
-fstatat sin seguir symlinks comprueba el tipo antes de abrir el archivo; compara
-la identidad después de abrir. O_NONBLOCK evita la espera de FIFO; estos se
-rechazan antes de leer. No escribe ni corrige permisos automáticamente.
+The relative path may have up to 4,096 bytes and 16 components, each up to
+255 bytes and restricted to ASCII letters, digits, hyphen, dot, and underscore.
+Empty components, `.`, and `..` are rejected. There are no absolute paths or
+working-directory dependencies. The reader duplicates the input FD with
+CLOEXEC without closing it or changing its offset. It traverses directories
+with openat/O_DIRECTORY/O_NOFOLLOW/CLOEXEC and checks the expected owner and
+absence of group/other write bits or special bits on the anchor, directories,
+and file. Only a regular file with one hard link is accepted. fstatat without
+following symlinks checks the type before opening; identity is compared after
+opening. O_NONBLOCK prevents waiting on a FIFO, and FIFOs are rejected before
+reading. The reader does not write or automatically repair permissions.
 
-Lee con límite96KiB; coteja tamaño leído, identidad/UID/GID/modo/enlaces/tamaño y
-mtime/ctime antes/después, tanto en descriptor como en nombre. Revalida los
-directorios fijados y sus enlaces al padre. Cualquier fallo descarta el conjunto,
-sin reglas parciales ni fallback. Descriptores propios se cierran por RAII.
-El estado de stat no es una transacción atómica: se presupone filesystem/ancla/
-UID administrador fiables, sin escritor privilegiado adversario. Un propietario
-privilegiado todavía puede mover nodos o escribir después del cotejo final.
+Reads are limited to 96 KiB. The reader checks the number of bytes read and
+compares identity, UID, GID, mode, link count, size, mtime, and ctime before
+and after, both through the descriptor and by name. Pinned directories and
+their links to parents are revalidated. Any failure discards the entire set,
+without partial rules or fallback. Owned FDs close through RAII. Stat checks
+are not an atomic transaction: the filesystem, anchor, and administrator UID
+are assumed trustworthy, with no hostile privileged writer. A privileged
+owner can still move nodes or write after the final check.
 
-## Recarga y receptor
+## Reload and receiver
 
-PrivilegedPolicyStore arranca inactivo. Cada refresh invalida primero la política
-anterior y avanza generación, incluso para igual contenido o una lectura fallida.
-Publica solo snapshot propio completo; invalidate explícito también revoca.
-No reutiliza la última política válida tras error. Los refresh se serializan;
-snapshot/is_current/invalidate están protegidos por mutex. Invalidación durante
-una carga impide publicar su resultado. Contador sin wrap: agotamiento mantiene
-estado inactivo. Revoca el valor antes de asignar notas que podrían fallar por
-memoria. Cada copia de snapshot conserva sus datos, pero NO vigencia ni permiso.
+PrivilegedPolicyStore starts inactive. Each refresh first invalidates the
+previous policy and advances the generation, even if content is unchanged or
+the read fails. It publishes only a complete, owned snapshot; explicit
+invalidate also revokes it. Refreshes are serialized. A mutex protects
+snapshot/is_current/invalidate. Invalidation during a load prevents its result
+from being published. The counter does not wrap; exhaustion keeps the store
+inactive. The value is revoked before allocating notes that could fail.
+Each snapshot copy keeps its data, but NOT current validity or permission.
 
-receive_native_privileged_policy_request toma snapshot del almacén, fija la
-generación en el contexto y verifica vigencia antes/después de observaciones
-de identidad y de CheckAuthorization. Una recarga/invalidez detectada descarta
-la respuesta, aun si Authority devolvió autorización positiva. El almacén debe
-vivir todo el handler. La variante150 que acepta vector directamente sigue
-siendo un contrato de adaptador confiable interno, no entrada del cliente.
+receive_native_privileged_policy_request takes a store snapshot, binds its
+generation to the context, and checks that it is current before and after
+identity observation and CheckAuthorization. A detected reload or invalidation
+discards the reply even when Authority returned a positive authorization.
+The store must outlive the handler. The
+[revision 150 variant](LINUX_PRIVILEGED_RECEIVER.md) accepting a vector
+directly remains a trusted internal adapter contract, not client input.
 
-NO hay watcher: cambios de archivo sin refresh/invalidate no actualizan solos
-el almacén. Tampoco hay garantía atómica entre la última comprobación y un uso
-posterior del reporte: sigue siendo observación, no ticket/ejecutor. La futura
-ejecución debe revalidar y coordinar configuración/identidad justo antes de actuar.
+There is NO watcher. File changes without refresh/invalidate do not update
+the store by themselves. There is also no atomic guarantee between the final
+check and later use of the report. It remains an observation, not a ticket
+or executor. Future execution must revalidate and coordinate configuration
+and identity immediately before acting.
 
-## Evidencia151
+## Revision 151 evidence
 
-tests/linux_privileged_policy.cpp: parser portable, máscaras0..7, header vacío de
-reglas, formato/NUL/duplicados/bounds256-257; Linux real con directorio privado,
-lectura anidada, rutas/UID inválidos, symlinks intermedio/final, hardlink, FIFO,
-modo inseguro de archivo/directorio/ancla, tamaño excesivo, error de contenido,
-generaciones, no stale fallback, recuperación, desaparición y FD sin fuga.
+tests/linux_privileged_policy.cpp covers the portable parser, masks 0–7,
+a header with no rules, format/NUL/duplicates, and 256/257 bounds. Real Linux
+tests use a private directory and cover nested reads, invalid paths/UIDs,
+intermediate and final symlinks, hardlinks, FIFO, insecure file/directory/
+anchor modes, excessive size, invalid contents, generations, no stale fallback,
+recovery, disappearance, and no FD leaks.
 
-tests/linux_privileged_receiver.cpp usa ahora política cargada, no reglas literales
-inyectadas al receptor. El broker/libsystemd siguen REALES y privados; Authority
-SIMULADA. Por recorrido21 solicitudes/8checks: conserva los casos150 y añade
-invalidación desde el callback de Authority mientras está pendiente la consulta
-(respuesta positiva descartada como desconocida), siguiente petición sin consulta,
-recuperación, recarga con permisos inseguros sin fallback y recuperación final.
-Sin polkitd/bus del host/activación/diálogos/servicios reales/elevación.
+tests/linux_privileged_receiver.cpp now uses a loaded policy rather than
+literal rules injected into the receiver. Broker and libsystemd remain REAL
+and private; Authority is SIMULATED. Each run uses 21 requests and eight
+checks, retaining revision 150 cases and adding invalidation from the Authority
+callback while the query is pending (the positive reply becomes unknown),
+the next request making no query, recovery, reload with insecure permissions
+and no fallback, and final recovery. No polkitd, host bus, activation,
+prompts, real services, or elevation.
 
-Linux179/179 +90 ejecuciones focales L05 (nueve tests10 veces,10 brokers privados),
-MSVC20 parser/argumentos/fallback (sin Linux simulado), dos consumidores SDK
-reinstalados/relinkados exit0. Builds Linux inicial/full/final limpios; logs
-work/privileged-policy-*. Sin API pública/layout/formatos/CI remota nuevos.
+Linux 179/179 plus 90 focused L05 runs (nine tests repeated ten times, including
+ten private-broker runs); 20 MSVC parser/argument/fallback runs (without simulated
+Linux); two reinstalled and relinked SDK consumers exiting 0. Initial, full,
+and final Linux builds were clean. Logs: work/privileged-policy-*. No new
+public API, layout, formats, or remote CI.
 
-## Pendiente
+## Remaining work
 
-Actualización152: [ancla y conector propios](LINUX_PRIVILEGED_CONNECTION.md)
-implementados: apertura absoluta validada y receptor unido a conexión propia,
-generaciones/revocación ante cambios. Bootstrap de proceso/cargador y aceptación
-siguen pendientes; los números151 de esta página son evidencia histórica.
+Update 152: the [owned anchor and connector](LINUX_PRIVILEGED_CONNECTION.md)
+are implemented, with validated absolute opening, a receiver bound to its own
+connection, and generations and revocation on changes. Process/loader bootstrap
+and acceptance remain pending; revision 151 numbers are historical evidence.
 
-Bootstrap protegido de proceso/ancla y entorno/cargador dinámico, configuración
-fiable de endpoint/UID de broker y Authority, conexión/lifetime/recargas del host,
-límites de transporte/FD/cola y deadline agregado, política/consentimiento polkit
-reales, ejecutor cerrado y aceptación bajo autorización específica. No se detectan
-descriptores/mappings de escritura preexistentes; bootstrap no debe adoptar archivos
-creados por un propietario no fiable. O_NONBLOCK no impone deadline a archivos
-regulares o filesystems remotos; no se garantiza cancelación remota. No defensa
-contra root/kernel/filesystem comprometidos ni sustituto del aislamiento del host.
+Remaining work includes protected process/anchor bootstrap and environment
+and dynamic loader, trusted endpoint/broker and Authority UID configuration,
+host connection lifetime and reloads, transport/FD/queue limits and an
+aggregate deadline, real polkit policy and consent, a restricted executor,
+and acceptance under specific authorization. Existing writable descriptors or
+mappings are not detected. Bootstrap must not adopt files created by an
+untrusted owner. O_NONBLOCK does not impose a deadline on regular files or
+remote filesystems. Remote cancellation is not guaranteed. This does not
+defend against compromised root, kernel, or filesystem or replace host isolation.
 
-Siguiente: bootstrap/conexión y condiciones de despliegue sin instalar, elevar ni
-activar nada. OpenRC148 solo control explícito intacto; SysV/K03/I07/UAC conservados.
-Conteo oficial auditado: C60/E10/P3/B2,3X excluidas;60/75=80%,15/75=20% abierto.
+Next at this checkpoint: bootstrap, connection, and deployment conditions
+without installing, elevating, or activating anything. OpenRC revision 148
+stays limited to explicit control; SysV/K03/I07/UAC are unchanged.
+Audited official count: C60/E10/P3/B2, with three X excluded; 60/75 = 80%
+closed and 15/75 = 20% open.
 
-Fuentes primarias para las primitivas usadas: [open/openat](https://man7.org/linux/man-pages/man2/open.2.html)
-y [stat/fstatat](https://man7.org/linux/man-pages/man2/stat.2.html).
-La gramática, límites, epochs y restricciones adicionales son decisiones PCInsight.
+Primary sources for the primitives used:
+[open/openat](https://man7.org/linux/man-pages/man2/open.2.html) and
+[stat/fstatat](https://man7.org/linux/man-pages/man2/stat.2.html).
+The grammar, bounds, epochs, and additional restrictions are PCInsight decisions.

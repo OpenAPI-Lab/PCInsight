@@ -1,108 +1,115 @@
-# Cambios autenticados de seleccion compartida Linux
+# Authenticated changes to the Linux shared selection
 
-Continuacion revision93: [backend publico observado](LINUX_NETWORK_SHARED_PUBLIC.md)
-ya activa esta ruta en LinuxProcessNetworkSampler/Monitor/Sampler/owner, con
-pruebas nativas especificas. El pendiente de activacion92 debajo es historico;
-admision general e integraciones de historia/app/sesion siguen pendientes.
+Revision 93 follow-up: the [public observed backend](LINUX_NETWORK_SHARED_PUBLIC.md)
+enables this path in LinuxProcessNetworkSampler, Monitor, Sampler, and the
+selection owner, with dedicated native tests. The pending activation below
+is historical. General admission and history/app/session integration were
+still pending.
 
-Revision92, 2026-10-22. Unidad interna F03 terminada:
-`LinuxSharedSelectedNetworkSampler::update_selection`. No sustituye aun al
-backend PUBLICO, Monitor o Sampler. No hay admision automatica. F03/H04/J04
-siguen abiertas hasta completar sus criterios, no se asigna credito parcial.
+Revision 92, 2026-10-22. This internal F03 unit completes
+`LinuxSharedSelectedNetworkSampler::update_selection`. It does not yet replace
+the PUBLIC backend, Monitor, or Sampler. There is no automatic admission.
+F03/H04/J04 remain open until their criteria are met, with no partial credit.
 
-## Contrato de la transicion
+## Transition contract
 
-Cada update requiere consentimiento nuevo y1..64 PID/start/pidfd unicos, cookie0.
-Errores de consentimiento/forma/capacidad dejan la seleccion y tasas intactas.
-Vacio se rechaza (usar stop). Se retienen las copias de pidfd de las filas con
-PID/start coincidentes; los nuevos reciben copias propias. Igual que el update
-publico anterior, el descriptor propuesto para un retenido no sustituye al que
-ya posee el sampler. No se almacenan permisos como resultados vigentes.
+Each update requires fresh consent, 1–64 entries with unique PID/start/pidfd
+selections, and zero cookies. Consent, shape, and capacity errors leave the
+selection and rates unchanged. An empty list is rejected; use stop. The
+sampler keeps its pidfd copies for matching PID/start rows and obtains its
+own copies for new actors. As in the earlier public update, a proposed FD
+for a retained actor does not replace the one already owned by the sampler.
+Permission results are not cached as current authorization.
 
-Todos los actores propuestos se autentican ANTES y DESPUES del cambio mediante
-joins actuales; cada join nativo contiene dos consultas kernel independientes.
-Tokens kernel, boot y observador han de ser consistentes y unicos. Los retenidos
-deben seguir coincidiendo con su identidad original. Contexto cambiado entre
-los extremos, permiso denegado, actor muerto o excepcion en runtime cierran
-TODA la sesion, incluida la query y pidfds; no se mantiene una seleccion parcial.
-Los pidfds nuevos tienen guardia RAII independiente hasta el commit.
+Fresh joins authenticate every proposed actor BEFORE and AFTER the change.
+Each native join contains two independent kernel queries. Kernel tokens,
+boot, and observer context must be consistent, with unique actor identities.
+Retained actors must still match their original identities. A context change
+between endpoints, denied permission, exited actor, or runtime exception
+closes the ENTIRE session, including the query and pidfds. No partial selection
+is kept. New pidfds have independent RAII guards until commit.
 
-Cada exito, incluso solo reordenar, recibe epoch nuevo y descarta TODAS las
-baselines de tasas, contextos y bracket previo. Los bytes/cookies/secuencias de
-los actores retenidos conservan su origen de captura. Reincorporar un actor
-retirado NO conserva su origen anterior y nunca incluye el intervalo ausente.
+Every success, including a reorder, creates a new epoch and discards ALL
+rate baselines, contexts, and the previous bracket. Retained actors keep
+the origin of their bytes, cookies, and sequences. Readmitting a removed
+actor does NOT preserve its previous origin or count the interval it was absent.
 
-## Batches disjuntos, sin slots reciclados
+## Disjoint batches without recycled slots
 
-`LinuxSharedNetworkSet` compone productores compartidos por lote de admision.
-Empieza con un solo lote. Antes de dar de alta reemplazos, retira del HASH de
-cada lote las filas que salen; los registros retirados nunca se borran/reusan.
-Despues inicia un NUEVO productor compartido para todas las altas de ese update.
-Un lote sin actores activos se cierra por completo. Los retenidos nunca se
-desconectan, reinician ni migran a otro mapa.
+`LinuxSharedNetworkSet` combines shared producers by admission batch.
+It starts with one batch. Before adding replacements, it removes departing
+rows from each batch's HASH; retired records are never cleared or reused.
+It then starts a NEW shared producer for all additions in that update.
+A batch with no active actors is closed entirely. Retained actors are never
+detached, restarted, or moved to another map.
 
-Esto evita reasignar un slot al que una invocacion antigua todavia podria
-escribir. Una invocacion ya admitida solo termina en el registro retirado del
-mapa anterior, que no se publica como actor activo. Las nuevas invocaciones
-del actor retirado salen antes de leer contexto/contadores. No se promete
-revocar eventos que ya estaban en curso. Ver LINUX_NETWORK_SHARED_RETENTION.md.
+This avoids reassigning a slot that an older invocation may still write to.
+An already admitted invocation finishes only in its retired record in the
+old map, which is not published as an active actor. New invocations for a
+removed actor exit before reading context or counters. In-flight events are
+not guaranteed to be revoked. See [safe removal](LINUX_NETWORK_SHARED_RETENTION.md).
 
-Coste con N actores activos y G lotes no vacios: N pidfds +6 FDs de query
-reutilizable +8G FDs de trafico (2mapas/3programas/3links por lote).
-1<=G<=N<=64. Inicio: N+14. Churn puede fragmentar hasta64 lotes (limite582FDs
-persistentes al terminar la operacion en este modo nativo); no se promete tres sondas constantes despues de
-updates ni una mejora universal frente al fanout anterior. Hay como maximo64
-registros originales por lote; memoria/links acotados por lotes vivos, NO por
-el numero de updates de toda la vida. No hay presupuesto de64 altas vitalicias.
-Durante la preparacion del update pueden coexistir hasta64 copias NUEVAS de
-pidfd con las anteriores (hasta646FDs persistentes/provisionales propios antes
-del commit, ademas de FDs transitorios de las consultas/BTF). El censo nativo
-publicado es despues de cada operacion, no un pico medido dentro del syscall.
+For N active actors and G nonempty batches, the cost is N pidfds, six reusable
+query FDs, and 8G traffic FDs (two maps, three programs, and three links per
+batch). At this revision, 1 <= G <= N <= 64; startup costs N+14. Selection
+changes can fragment capture into up to 64 batches, with at most 582 persistent
+FDs after an operation in this native mode. There is no promise of three
+constant probes after updates or universal improvement over earlier fan-out.
+Each batch has at most 64 original records. Memory and links are bounded by
+live batches, NOT by the lifetime number of updates. There is no lifetime
+budget of 64 additions. Update preparation can hold up to 64 NEW pidfd copies
+alongside the old ones (up to 646 owned persistent/provisional FDs before
+commit), plus transient query/BTF FDs. Published native FD counts are taken
+after each operation, not at a measured peak inside a syscall.
 
-## Lectura y calidad
+## Reads and quality
 
-Cada lote mantiene su bracket writer/secuencia y antirregresion anteriores,
-incluidos registros retirados para cuadrar su secuencia global. La salida se
-reordena por las identidades propuestas, no por indices reciclados.
-El barrido de TODOS los lotes tiene orden temporal comprobado y maximo1s.
-No es un corte atomico entre lotes: los contadores de un lote pueden cambiar
-mientras se lee otro. Tasas nominales y sumas UID permanecen estimated/parciales,
-no throughput global, paquetes de enlace, totales de app/usuario ni socket-owner.
+Each batch retains its writer/sequence bracket and regression checks, including
+retired records to reconcile its global sequence. Output follows proposed
+identities, not recycled indices. The sweep of ALL batches checks time order
+and takes at most one second. It is not an atomic cut across batches: one
+batch's counters can change while another is being read. Nominal rates and
+UID sums remain estimated and partial, not global throughput, link-layer
+packet counts, app/user totals, or socket ownership.
 
-Fallo de cualquier lote, overflow de suma de secuencias, contexto/clock/joins o
-forma rechaza TODO el frame y descarta todas las baselines del sampler. Los
-checkpoints raw ya leidos permanecen antirregresion; no se borran para recuperar
-una calidad sticky. El siguiente frame valido vuelve a calentar las tasas.
+A batch failure, sequence-sum overflow, or context/clock/join/shape failure
+rejects the ENTIRE frame and clears all sampler baselines. Already-read raw
+checkpoints still guard against regression; they are not cleared to recover
+from sticky quality failure. The next valid frame establishes rate baselines.
 
-## Evidencia de esta unidad
+## Evidence for this unit
 
-- Fixtures de retencion/reordenacion/alta/reincorporacion: bytes conservados,
-  gap de1000bytes ausente, nuevos buckets sin tasa inicial, epoch nuevo y reset
-  de todos los intervalos. Copias propias y cierre de pidfds retirados.
--80updates alternados conservando un actor:2 lotes vivos/16FDs de trafico,
-  contador retenido crece y cada reincorporacion empieza fresca.
-- Peor fragmentacion64lotes/64actores/1024buckets: tasas por cuatro lanes,
-  capacidad65 rechazada sin mutacion; reduccion a1lote conserva bytes y libera63.
-- Fallo y excepcion inyectados en CADA operacion del update, incluido borrado,
-  nueva carga/attach y ultimo join: todos los recursos cerrados. UID/kernel
-  duplicado/boot/observador/fork/calidad incorrectos rechazados.
-- Calidad perdida en un lote rechaza todo/reset tasas. Barridos locales de
-  menos1s cuyo conjunto excede1s tambien se rechazan.
-- Nativo privado17 inicial y reinicio16:16->15->16 con el actor retirado aun
-  enviando. Conservados mantienen bytes TCP/UDP, reincorporado sin bucket viejo
-  ni bytes del gap. Nuevo lote añade exactamente8FDs. Ventanas TCP/UDP IPv4/IPv6,
-  cuatro tasas/intervalo nominal y suma UID por oracle entero; reordenar no
-  reconstruye productores pero resetea tasas/epoch. Owner original liberado,
-  copia fork rechazada, actor muerto rechaza todo, hijos/FDs finales limpios.
+- Retention/reordering/addition/readmission fixtures verify preserved bytes,
+  absence of a 1,000-byte gap, no initial rate for new buckets, a new epoch,
+  reset of all intervals, owned copies, and closure of retired pidfds.
+- 80 alternating updates retaining one actor: two live batches and 16 traffic
+  FDs. The retained counter grows and each readmission starts fresh.
+- Worst-case fragmentation: 64 batches, 64 actors, 1,024 buckets, four rate
+  lanes, and rejection of 65 without mutation. Reducing to one batch preserves
+  bytes and releases 63.
+- Injected failure and exception at EVERY update operation, including deletion,
+  new load/attach, and the last join: all resources close. Tests reject bad
+  UID, duplicate kernel identity, boot, observer, fork, and quality.
+- Quality loss in one batch rejects the whole frame and resets rates. Local
+  sweeps under one second are also rejected if their combined sweep exceeds it.
+- Private native startup with 17 actors and restart with 16: 16→15→16
+  while the removed actor keeps sending. Retained actors keep TCP/UDP bytes;
+  the readmitted actor has no old bucket or gap bytes. A new batch adds exactly
+  eight FDs. TCP/UDP IPv4/IPv6 windows, four rates per nominal interval, and
+  UID sums are checked against an integer oracle. Reordering does not rebuild
+  producers but resets rates and epoch. The original owner is released,
+  the forked copy is rejected, an exited actor rejects the whole result,
+  and children and FDs are cleaned up.
 
-Logs `work/network-shared-update-*`: Linux Release130/130 sin skips y40ejecuciones
-focales, consumidor instalado exit0. MSVC40ejecuciones focales, no certificacion
-Windows total ni correccion N03. Build final sin nuevos warnings C++, D9025
-esperado. Espejo92 confirmado: comentario90140272299452; TXT siempre manda.
-Prueba nativa: solo1namespace real/17hijos privados;64/1024 son fixtures, no
-certificacion fisica universal. Sin CLI de captura/dependencias/instalaciones,
-configuracion permanente, historial, GUI o layout publico nuevos.
+Logs: `work/network-shared-update-*`. Linux Release 130/130 without skips
+and 40 focused runs; installed consumer exited 0. MSVC ran 40 focused tests,
+not full Windows certification or an N03 fix. Final build had no new C++
+warnings; D9025 is expected. Revision 92 mirror confirmed: comment
+90140272299452. The TXT remains authoritative. Native testing used only
+one real namespace and 17 private children. The 64/1,024 cases are fixtures,
+not universal native certification. No new capture CLI, dependency, installation,
+permanent configuration, history, GUI, or public layout.
 
-Siguiente paso: activar y verificar este backend en el proveedor observado
-publico y sus rutas Monitor/Sampler/owner; no declarar esa integracion hecha
-porque la proyeccion privada ya acepta frames internos.
+Next at this checkpoint: enable and verify this backend in the public observed
+provider and its Monitor/Sampler/owner paths. A private projection accepting
+internal frames is not evidence that public integration is complete.

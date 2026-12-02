@@ -1,8 +1,8 @@
-# s6 en ServiceInfo: evidencia de archivo, no vida actual
+# s6 in ServiceInfo: file evidence, not current liveness
 
-Revisión142/K03. Consulta explícita de un árbol de escaneo s6 confiado por el host,
-sin cambiar Monitor ni consultas systemd/SysV/runit. Sin detección automática de
-init, CLI, shell, scripts, instalación ni solicitudes de control.
+Revision 142/K03. This explicitly queries an s6 scan tree trusted by the host
+without changing Monitor or systemd/SysV/runit queries. There is no automatic
+init detection, CLI, shell, script execution, installation, or control request.
 
 ```cpp
 #include <pcinsight/linux_s6_services.hpp>
@@ -10,90 +10,105 @@ auto result = pcinsight::query_linux_s6_service_inventory("/service");
 if (pcinsight::metric_is_known(result)) {
     for (const auto& service : result.value->services) {
         const auto& status = service.linux_details.value->status;
-        // Comprobar Metric; las etiquetas record-* NO son running/readiness.
+        // Check the Metric; record-* labels do NOT establish running or readiness.
         (void)status;
     }
 }
 ```
 
-La ruta es un ejemplo, no una ubicación universal. `source` conserva el inventario
-s6 original, sus records/diagnósticos y metadatos de loggers/FIFO. `services[i]`
-corresponde solo a `source.entries[i]` en esta llamada. El proyector privado es
-puro, no vuelve a leer archivos ni cruza snapshots por nombre.
+The path is an example, not a universal location. `source` retains the
+original s6 inventory, its records and diagnostics, and logger/FIFO metadata.
+`services[i]` corresponds only to `source.entries[i]` from the same call.
+The private projection is pure: it does not reread files or join snapshots
+by name.
 
-## Campos y disponibilidad
+## Fields and availability
 
-Proveedor `s6-status-record-inventory`, Metric linux_details estimated por tratarse
-de reportes de archivos y no enumeración autenticada de un gestor activo. Nombre:
-entrada relativa observada, available en censo coherente o estimated si parcial.
-IDs opacos `s6-record:` más hex de los bytes del nombre relativo; el separador
-del logger también se codifica. Sin colisiones dentro de ese inventario, NO
-identidad global, ruta, comando ni token para acciones. La GUI debe representar/
-escapar filenames con bytes no UTF-8/controles. Scope lógico no implica confinamiento
-físico: aliases de directorio pueden resolver fuera del árbol.
+The provider is `s6-status-record-inventory`. The linux_details Metric is
+estimated because it reports files rather than authenticated enumeration
+from an active supervisor. The name is the observed relative entry, available
+in a consistent inventory or estimated in a partial one. Opaque IDs are
+`s6-record:` followed by the relative name's bytes in hexadecimal, including
+the logger separator. They are collision-free within the inventory, NOT
+global identities, paths, commands, or action tokens. The GUI must represent
+or escape filenames with non-UTF-8 bytes or control characters. Logical scope
+does not imply physical confinement: directory aliases can resolve outside
+the tree.
 
-Status proyectado, solo para record available y censo coherente:
+Projected status, only with an available record and consistent inventory:
 
-- PID crudo distinto de0: `record-pid-present`;
-- PID crudo0: `record-pid-zero`;
-- finishing añade `/finishing`, paused añade después `/paused`.
+- Nonzero raw PID: `record-pid-present`.
+- Raw PID zero: `record-pid-zero`.
+- Finishing appends `/finishing`; paused then appends `/paused`.
 
-Metric status es estimated con nota de origen histórico. Ninguna etiqueta afirma
-supervisor/proceso vivo, running/stopped, readiness o peer autenticado. No se
-publica ready como conclusión: `ready_reported` con PID0 sigue siendo un record
-válido. want_up tampoco se interpreta como enabled. Los dos TAI64N permanecen
-crudos, no Unix/uptime. Nanosegundos inválidos hacen status UNKNOWN; un u64 PID
-grande NO se trunca a32 bits ni se rechaza como record solo por no caber en PID local.
+The status Metric is estimated with a note identifying the historical source.
+No label asserts supervisor or process liveness, running/stopped, readiness,
+or an authenticated peer. Ready is not published as a conclusion:
+`ready_reported` with PID 0 remains a valid record. want_up is not interpreted
+as enabled. Both TAI64N stamps remain raw, not Unix time or uptime. Invalid
+nanoseconds make status UNKNOWN. A large u64 PID is NOT truncated to 32 bits
+or rejected solely because it does not fit in a local PID.
 
-PID común ausente y main_pid UNKNOWN siempre. PID u64 y wait word u16 íntegros
-quedan en source: no número de host verificado, token de proceso ni exit code.
-No se siguen /proc/pidfiles ni se envían señales por ese número. Descripción y
-grupo vacíos; description/load_state/active_state/sub_state/unit_file_state/slice
-UNKNOWN, group_kind vacío. Logger/parent_name es asociación de un nivel en
-source, NO grupo Windows/systemd/credencial ni metadatos del script.
+The common PID is always absent and main_pid always UNKNOWN. The full u64
+PID and u16 wait word remain in source: neither is a verified host number,
+process token, or exit code. The provider does not follow /proc entries or
+pidfiles or signal that number. Description and group are empty. The
+description/load_state/active_state/sub_state/unit_file_state/slice metrics
+are UNKNOWN, and group_kind is empty. Logger/parent_name is a one-level
+association in source, NOT a Windows/systemd group, credential, or script
+metadata.
 
-Fuente sin record available, permisos o censo parcial/inestable: status unknown
-y Metric sin valor con motivo/permiso. No último valor reutilizado. Support
-exterior describe coherencia del inventario filesystem, no cobertura activa:
-un censo completo puede contener entradas unmanaged/records no disponibles.
+With no available record, denied permission, or a partial or unstable
+inventory, status is unknown and the Metric has no value but preserves the
+reason or permission status. The last value is not reused. Outer Support
+describes filesystem inventory consistency, not active coverage. A complete
+inventory can contain unmanaged entries and unavailable records.
 
-## Alcance, guardas y acciones
+## Scope, guards, and actions
 
-Se conserva query_linux_s6_inventory: directorios/aliases visibles directos más
-UN nivel log, límites1..4096 filas/16384 visitas/8MiB payload y64 diagnósticos,
-records35 bytes dobles y guardas de pin/contexto/metadata. El proyector rechaza
-nombres/paths/duplicados incoherentes, logger anidado o sin padre directo en
-el resultado y payload excesivo. No corrige ni reasocia una fila desplazada.
+This retains the [query_linux_s6_inventory contract](LINUX_S6_INVENTORY.md):
+visible direct directories and aliases plus ONE log level, bounds of 1–4,096
+rows/16,384 visits/8 MiB payload and 64 diagnostics, double reads of 35-byte
+records, and pin/context/metadata guards. The projection rejects inconsistent
+names/paths/duplicates, a nested logger or one without a direct parent in the
+result, and oversized payloads. It does not repair or reassign a misplaced row.
 
-`real_control_fifo` de source indica SOLO tipo/presencia, no permisos, lector,
-versión, supervisor vivo o capability. No se abre escritor ni se escribe para
-comprobar vida/control. Un archivo status sin supervisor sigue siendo histórico;
-la proyección no aumenta su garantía ni la convierte en un heartbeat fresco.
-Sin nuevo I/O, worker, caché, persistencia, snapshot atómico/ABA o deadline duro.
+`real_control_fifo` in source indicates ONLY type/presence, not permission,
+a reader, version, live supervisor, or capability. It does not open the
+write end or write to check liveness or control. A status file without a
+supervisor remains historical; projection does not strengthen its guarantee
+or turn it into a fresh heartbeat. There is no new I/O, worker, cache,
+persistence, atomic snapshot, ABA guarantee, or hard deadline.
 
-La vista no devuelve handles de control. Sus IDs no se pasan a systemd ni su PID
-a acciones de proceso. LinuxS6Control conserva selección fijada/consentimiento y
-su contrato de entrega separado; LinuxS6Observation conserva condiciones crudas,
-NO completion/readiness/causa. Un path antiguo no autoriza a actuar sobre cualquier
-reemplazo. Sin cambios a contratos133..136 ni al layout ServiceInfo común.
+The view returns no control handles. Its IDs do not go to systemd, and its
+PID does not go to process actions. LinuxS6Control retains pinned selection,
+consent, and its separate delivery contract. LinuxS6Observation preserves raw
+conditions, NOT completion, readiness, or causation. An old path does not
+authorize acting on any replacement. Revisions 133–136 and the common
+ServiceInfo layout are unchanged.
 
-## Evidencia y siguiente unidad
+## Evidence and next unit
 
-tests/linux_s6_services.cpp: proyección pura, parent/logger y orden conservados,
-u64 máximo sin truncar, PID0+ready válido, finishing/paused, timestamps inválidos,
-permisos/Support/partial, IDs rawbytes, aliases lógicos, duplicados/logger huérfano/
-anidado/directorio fuera de scope y vacío. PID común siempre ausente.
-Linux privado: directorio alias, UN nivel log frente a log/log ignorado, fila
-unmanaged, bound, logger roto, FIFO sin bytes y luego sin lector, records sin
-supervisor real, sentinel de script no ejecutado y conteo de FD. MSVC prueba
-proyección/argumentos/fallback, NO backend Linux. SDK instalado enlaza el símbolo.
+tests/linux_s6_services.cpp covers pure projection, preserved parent/logger
+and ordering, maximum u64 without truncation, valid PID 0 with ready,
+finishing/paused, invalid timestamps, permission/Support/partial coverage,
+raw-byte IDs, logical aliases, duplicates, orphaned and nested loggers,
+out-of-scope directories, and empty results. Common PID is always absent.
+Private Linux tests cover a directory alias, ONE log level with log/log
+ignored, an unmanaged row, bounds, a broken logger link, a FIFO receiving no
+bytes and then with no reader, records without a real supervisor, a sentinel
+script never run, and FD counts. MSVC tests projection, arguments, and
+fallback, NOT the Linux backend. The installed SDK links the symbol.
 
-Validación142: Linux168/168 +50 repeticiones s6, MSVC10 puro/fallback y dos
-consumidores SDK instalado exit0. Logs work/s6-services-*. Avisos clockskew
-iniciales /mnt/c <1s conservados; incremental final limpio y suite168 sin tocar
-reloj/mtime. Pruebas locales, no CI remota ni aceptación s6 real.
+Revision 142 validation: Linux 168/168 plus 50 s6 repetitions; 10 MSVC pure
+and fallback runs; two installed SDK consumers exited 0. Logs: work/s6-services-*.
+Initial /mnt/c clock-skew warnings below 1 s were retained; the final
+incremental build and 168-test suite were clean without changing clocks or
+mtimes. These are local tests, not remote CI or real s6 acceptance.
 
-K03 sigue E por OpenRC/proveedores, integración y aceptación con gestores reales.
-Siguiente unidad funcional: proyección explícita del catálogo/observaciones OpenRC
-al modelo común, sin convertir marcas/directorios en liveness ni ejecutar scripts.
-OpenRC132/controlscript SysV sin excepción autorizada; I07 observador intacto.
+At this revision, K03 remains E for OpenRC/providers, integration, and
+acceptance with real supervisors. The next functional unit projects the
+OpenRC catalog and observations explicitly into the common model, without
+treating markers or directories as liveness or executing scripts. At this
+checkpoint, OpenRC revision 132 and SysV script control had no authorized
+exception. The I07 observer is unchanged.

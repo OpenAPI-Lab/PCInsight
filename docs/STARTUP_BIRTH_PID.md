@@ -1,6 +1,6 @@
 # Namespace-qualified child PID at birth (internal)
 
-Update112: the public owning API is described in STARTUP_BIRTH_OBSERVER.md.
+Update112: the public owning API is described in [birth observer](STARTUP_BIRTH_OBSERVER.md).
 Kernel/namespace identity and caller-declaration limits remain in force.
 
 Revision111,2026-10-29. LinuxStartupBirthCapture can now retain the child's TGID

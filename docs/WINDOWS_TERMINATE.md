@@ -1,100 +1,104 @@
-# Windows: End task forzado
+# Windows: forced End task
 
-Implementado 2026-10-13. `SystemActions::terminate_process_checked(pid, creation, true)` usa
-OpenProcess, IsProcessCritical, TerminateProcess y WaitForSingleObject. No
-ejecuta taskkill, PowerShell ni otros programas. No habilita privilegios ni UAC.
+Implemented on 2026-10-13. `SystemActions::terminate_process_checked(pid, creation, true)`
+uses OpenProcess, IsProcessCritical, TerminateProcess, and WaitForSingleObject.
+It does not run taskkill, PowerShell, or other programs, or enable privileges
+or UAC elevation.
 
-## Contrato y seguridad
+## Contract and safety
 
-- `force=false` devuelve `not_supported` sin abrir ni terminar el proceso.
-  No existe un cierre cooperativo universal: WM_CLOSE solo aplica a ventanas,
-  puede abrir confirmaciones y no garantiza terminar el proceso. Nunca hay
-  escalamiento automático de un cierre normal a uno forzado.
-- Se rechazan PID 0–4 y el propio proceso llamador. Se solicita únicamente
-  PROCESS_TERMINATE, PROCESS_QUERY_LIMITED_INFORMATION y SYNCHRONIZE, sin
-  herencia del handle. Acceso denegado se comunica sin intentar eludirlo.
-- IsProcessCritical se resuelve desde kernel32 ya cargado. Si falta, falla o
-  devuelve crítico, no se solicita la terminación. Esta comprobación no es
-  atómica con la terminación: no garantiza seguridad frente a un cambio de
-  criticidad concurrente. Tampoco identifica toda aplicación importante.
-- Se usa un único handle desde la apertura hasta la verificación final y se
-  cierra mediante RAII. No se recorren hijos, sesiones ni árboles de procesos.
-  Terminar un anfitrión compartido puede afectar todos sus servicios: para
-  servicios, usar control_service en vez de terminar su PID.
-- Usar la llamada checked con `ProcessInfo::windows_creation_time_100ns` de la
-  muestra seleccionada. Tras OpenProcess se consulta GetProcessTimes en el mismo
-  handle: si la fecha no coincide, devuelve `stale_target` antes de esperar o
-  solicitar terminación. Si falta permiso o falla la consulta, se rechaza la
-  acción. El valor cero es inválido y no hay fallback al PID sin verificar.
-- `terminate_process(pid, true)` permanece por compatibilidad, **sin protección
-  contra reutilización anterior a OpenProcess**. No usar esa variante para
-  selecciones antiguas o terminaciones desatendidas.
-- El cierre forzado puede perder datos y no da oportunidad de guardar. El GUI
-  debe obtener autorización explícita y ejecutar la llamada fuera de su hilo
-  de interfaz. Esta biblioteca no reemplaza esa política de autorización.
+- `force=false` returns `not_supported` without opening or terminating the
+  process. There is no universal cooperative shutdown: WM_CLOSE only applies
+  to windows, can prompt for confirmation, and does not guarantee process
+  exit. A normal close never escalates automatically to a forced one.
+- PIDs 0–4 and the caller's own process are rejected. The action requests
+  only PROCESS_TERMINATE, PROCESS_QUERY_LIMITED_INFORMATION, and SYNCHRONIZE,
+  with no handle inheritance. Access denial is reported without trying to
+  bypass it.
+- IsProcessCritical is resolved from the already loaded kernel32. If it is
+  missing, fails, or reports a critical process, termination is not requested.
+  This check is not atomic with termination and does not protect against all
+  concurrent changes in critical status. It does not identify every important
+  application.
+- One handle is used from opening through final verification and closed
+  through RAII. Children, sessions, and process trees are not traversed.
+  Terminating a shared host can affect all its services; use control_service
+  for services instead of terminating their PID.
+- Use the checked call with `ProcessInfo::windows_creation_time_100ns` from
+  the selected sample. After OpenProcess, GetProcessTimes is queried on the
+  same handle. A timestamp mismatch returns `stale_target` before waiting or
+  requesting termination. A failed query or missing permission rejects the
+  action. Zero is invalid; there is no unchecked PID fallback.
+- `terminate_process(pid, true)` remains for compatibility **without
+  protection against PID reuse before OpenProcess**. Do not use that variant
+  for stale selections or unattended termination.
+- Forced termination can lose data and gives no opportunity to save. The
+  GUI must obtain explicit authorization and call it off the UI thread.
+  The library does not replace that authorization policy.
 
-## Identidad desde el monitor
+## Identity from Monitor
 
 ```cpp
-// selected es el ProcessInfo seleccionado; el GUI ya autorizó el cierre forzado.
+// selected is the chosen ProcessInfo; the GUI has authorized forced termination.
 if (selected.windows_creation_time_100ns.value) {
     const auto result = actions->terminate_process_checked(
         selected.pid, *selected.windows_creation_time_100ns.value, true);
-    // Si es stale_target: refrescar la lista y pedir una nueva selección;
-    // no reintentar automáticamente sobre el nuevo ocupante del PID.
+    // On stale_target, refresh the list and ask for a new selection.
+    // Do not automatically retry against the process now occupying the PID.
 }
 ```
 
-La marca es FILETIME nativo (100 ns desde 1601 UTC), no Unix ni milisegundos.
-Debe conservarse sin redondear junto al PID de la misma muestra/equipo; no usar
-un double ni persistirla como autorización. Si el proceso es inaccesible queda
-sin valor y con el soporte correspondiente. Linux y otros backends actualmente
-devuelven `not_supported` en la llamada checked, sin delegar en la antigua.
-La comprobación PID+fecha no autentica al programa, no es una frontera de
-seguridad frente a manipulación privilegiada y no sustituye la autorización.
+The timestamp is native FILETIME (100 ns since 1601 UTC), not Unix time or
+milliseconds. Keep it unrounded with the PID from the same sample and machine.
+Do not use a double or persist it as authorization. An inaccessible process
+has no value and retains the corresponding support status. At this historical
+checkpoint, Linux and other backends returned `not_supported` for the checked
+call without delegating to the older action. The PID and timestamp check does
+not authenticate the program, protect against privileged manipulation, or
+replace authorization.
 
-Se añadió un campo a ProcessInfo y un método virtual con implementación por
-defecto segura a SystemActions. Recompilar biblioteca y consumidores juntos:
-no hay ABI estable en 0.x. Subclases existentes no tienen que implementar el
-nuevo método, pero devolverán no soportado hasta hacerlo explícitamente.
+ProcessInfo gained a field and SystemActions gained a virtual method with a
+safe default implementation. Rebuild the library and consumers together:
+there is no stable 0.x ABI. Existing subclasses need not implement the new
+method but report it unsupported until they do so explicitly.
 
-## Resultados
+## Results
 
-Después de comprobar identidad, un handle ya señalado devuelve éxito sin
-llamar a TerminateProcess. Si hay una
-carrera de salida durante TerminateProcess, se confirma en el mismo handle.
-En el resto de casos, después de solicitar terminación con exit code 1, se
-espera hasta 5000 ms. Solo un handle señalado confirma éxito.
+After identity verification, an already signaled handle returns success
+without calling TerminateProcess. A concurrent exit during TerminateProcess
+is confirmed on the same handle. Otherwise the action requests termination
+with exit code 1 and waits up to 5,000 ms. Only a signaled handle confirms
+success.
 
-Timeout o error de espera se informa como `system_error` con un mensaje de
-resultado no confirmado; **no cancela** la petición ya enviada. Permisos y PID
-no encontrado se distinguen como `permission_denied` y `not_found`. Si no se
-puede abrir un proceso ya desaparecido, no se presenta como éxito idempotente.
-La espera no limita cuánto pueden tardar otras llamadas nativas.
+A timeout or wait error returns `system_error` with an unconfirmed-outcome
+message; it **does not cancel** the request already sent. Permission errors
+and missing PIDs are distinguished as `permission_denied` and `not_found`.
+Failure to open a process that already disappeared is not reported as
+idempotent success. The wait does not bound the duration of other native calls.
 
-## Verificación
+## Verification
 
-Actualización2026-10-19 revision37: terminación checked real del hijo privado
-del propio harness, token obsoleto rechazado sin terminarlo, mismo handle
-señalado y exit1 confirmados;20/20 repeticiones. Ver
-[WINDOWS_SERVICE_VIEW.md](WINDOWS_SERVICE_VIEW.md). No se terminaron procesos
-ajenos. La evidencia de abajo describe las pruebas iniciales2026-10-13.
+Revision 37 update, 2026-10-19: the checked action terminated a private child
+of the harness. A stale token was rejected without terminating it, and the
+same signaled handle and exit code 1 were verified. All 20 repetitions passed.
+See [Windows service view](WINDOWS_SERVICE_VIEW.md). No unrelated processes
+were terminated. The evidence below describes the initial tests on 2026-10-13.
 
-Pruebas exclusivamente inyectadas: orden de operaciones, permisos solicitados,
-rechazo de self/reservados/críticos, API de criticidad ausente o fallida,
-proceso inexistente, salida concurrente, fallo de terminación, timeout, estados
-inesperados de espera y cierre de handles. La prueba de la API pública usa
-solo PID 0 o fecha cero, rechazados antes de OpenProcess. Se añaden fixtures de
-identidad coincidente, cambio en los 32 bits altos/bajos, tiempo nulo, error de
-GetProcessTimes y mismatch incluso si el proceso ya terminó. La lectura real
-del propio proceso compara el dato del monitor con GetProcessTimes y verifica
-su estabilidad entre muestras. Ningún proceso real fue terminado.
+Injected tests cover operation order, requested rights, rejection of self,
+reserved and critical processes, missing or failed criticality APIs, missing
+processes, concurrent exit, termination failure, timeout, unexpected wait
+states, and handle closure. The public API test uses only PID 0 or a zero
+timestamp, rejected before OpenProcess. Identity fixtures cover matches,
+changes in the high or low 32 bits, zero timestamps, GetProcessTimes errors,
+and mismatches even after exit. A real read of the test process compares
+Monitor data with GetProcessTimes and checks stability across samples.
+Those initial tests terminated no real process.
 
-Suite Release Windows 11/11 y Linux WSL 5/5. Pendientes: prueba con proceso
-desechable en VM, identidad verificada en Linux, cierre cooperativo específico de GUI,
-helper UAC y validación en más compiladores/equipos.
+Release: Windows 11/11 and Linux WSL 5/5. Pending at that checkpoint: disposable
+process testing in a VM, verified Linux identity, GUI-specific cooperative
+shutdown, a UAC helper, and validation on more compilers and machines.
 
-Fuentes: [TerminateProcess](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-terminateprocess),
+Sources: [TerminateProcess](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-terminateprocess),
 [IsProcessCritical](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-isprocesscritical),
 [OpenProcess](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-openprocess),
-[GetProcessTimes](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocesstimes).
+and [GetProcessTimes](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocesstimes).

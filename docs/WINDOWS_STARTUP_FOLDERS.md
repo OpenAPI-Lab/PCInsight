@@ -1,118 +1,133 @@
-# Inicio Windows: carpetas Startup conocidas
+# Windows startup: known Startup folders
 
-Monitor ahora combina registros Run con archivos de las carpetas Startup del
-usuario caller y del sistema cuando include_startup_entries=true. Las rutas
-proceden de FOLDERID_Startup / FOLDERID_CommonStartup, no de nombres ingleses
-hardcodeados ni variables de entorno. No crea carpetas (KF_FLAG_DONT_VERIFY,
-sin KF_FLAG_CREATE), modifica archivos ni ejecuta aplicaciones.
+With include_startup_entries=true, Monitor now combines Run registrations
+with files in the calling user's and the system's Startup folders. Paths
+come from FOLDERID_Startup and FOLDERID_CommonStartup, not hardcoded English
+names or environment variables. It does not create folders
+(KF_FLAG_DONT_VERIFY, without KF_FLAG_CREATE), change files, or run apps.
 
-## Datos y límites de interpretación
+## Data and interpretation limits
 
-Una fila por archivo directo no directorio/device/reparse-point, excluyendo
-desktop.ini sin distinguir mayúsculas. Se conservan archivos ocultos regulares;
-ser oculto no se interpreta como un flag enable/disable. No recorre subcarpetas
-ni abre contenido/destinos de archivos o accesos directos. WINDOWS_SHORTCUT.md
-añade lectura opt-in separada del contenido .lnk compatible (nunca del destino);
-el inventario básico sigue sin abrirlo. La raíz la resuelve Windows y puede
-estar redirigida o atravesar un junction del sistema;
-el filtro reparse-point corresponde a las entradas, no garantiza ausencia de
-redirecciones en componentes de la ruta raíz. Una ubicación UNC puede requerir
-IO de red al enumerarse; no se crea un timeout para esa operación nativa.
+There is one row per direct file entry that is not a directory, device,
+or reparse point. desktop.ini is excluded case-insensitively. Regular
+hidden files are retained; being hidden does not mean enabled or disabled.
+The provider does not recurse or open file or shortcut contents or targets.
+The [Shell Link guide](WINDOWS_SHORTCUT.md) describes a separate opt-in read of supported .lnk contents,
+never the target; the basic inventory still does not open the file.
+Windows resolves the root, which can be redirected or traverse a system
+junction. The reparse-point filter applies to entries and does not rule
+out redirects in root path components. Enumerating a UNC location can
+require network I/O; no timeout is imposed on that native operation.
 
-name es el nombre de archivo completo, no el nombre comercial de la aplicación.
-source es su ruta completa UTF-8. id=winfolder:user:HEX o winfolder:common:HEX,
-codificando la ruta UTF-8 completa en hexadecimal. Nombres iguales en carpetas
-distintas se conservan. Si ambas carpetas están redirigidas al mismo destino,
-pueden aparecer dos registros por alcance; no se afirma que sean apps distintas.
+name is the full filename, not the app's product name. source is its
+full UTF-8 path. id is winfolder:user:HEX or winfolder:common:HEX,
+with the full UTF-8 path hex-encoded. Identical names in different folders
+remain separate. If both folders are redirected to the same destination,
+two records can appear for their separate scopes; this does not establish
+that they are distinct apps.
 
-command queda vacío: no se presenta un .lnk/.url/script como un ejecutable ni
-se inventan argumentos. No usa ShellExecute, Resolve, carga Shell extensions,
-COM de accesos directos ni asociación de extensiones. publisher vacío,
-status=unknown, impact=not_measured, métricas observadas ausentes y
-impact_scope=windows-startup-folder-registration-only. Los campos XDG no se usan.
-El GUI debe indicar que son archivos observados y el destino no está resuelto.
-No usar id/source directamente como petición autorizada de lanzamiento/borrado.
+command stays empty. A .lnk, .url, or script is not presented as an
+executable and no arguments are invented. The provider does not use
+ShellExecute, Resolve, shell extensions, shortcut COM, or file extension
+associations. publisher is empty, status=unknown, impact=not_measured,
+observed metrics are absent, and
+impact_scope=windows-startup-folder-registration-only. XDG fields are
+unused. The GUI should show that these are observed files with unresolved
+targets. Do not treat id/source as authorization to launch or delete.
 
-No determina aprobación efectiva/StartupApproved, validez o ejecución del archivo.
-Revision43 agrega [control explicito del archivo](WINDOWS_STARTUP_FILE_CONTROL.md)
-para el usuario actual: retirar/restaurar por rename sin reemplazo, con respaldo
-en subcarpeta. No cambia el estado unknown del inventario ni implementa la
-aprobacion efectiva del shell; no hay listado de respaldos integrado aun.
-Revision44 completa list_windows_startup_file_backups como consulta explicita
-separada para descubrir respaldos/conflictos y restaurar tras reiniciar el host.
-No se mezcla automaticamente con Monitor ni se presenta como aprobacion Windows.
-No añade tareas programadas, paquetes StartupTask, RunOnce ni otras cuentas.
-Resolución de accesos directos, publisher, impacto, enable/disable/reset/properties
-siguen pendientes en sentido efectivo del shell; WINDOWS_SHORTCUT.md aporta
-solo metadatos guardados de un subconjunto .lnk; WINDOWS_INTERNET_SHORTCUT.md
-añade destino guardado .url sin navegación. Resolución/apertura efectiva
-y las demás fuentes siguen pendientes. No es inventario universal de autoruns.
+The provider does not determine effective approval, StartupApproved
+state, validity, or execution. Revision 43 adds [explicit file
+control](WINDOWS_STARTUP_FILE_CONTROL.md) for the current user: removal
+and restoration by rename without replacement, with a backup in a
+subfolder. This does not change the inventory's unknown status or
+implement effective shell approval; at that point there was no backup
+listing. Revision 44 adds list_windows_startup_file_backups as a separate
+explicit query to discover backups and conflicts and restore after the
+host restarts. It is not automatically merged into Monitor or presented
+as Windows approval. Scheduled tasks, packaged StartupTask entries,
+RunOnce, and other accounts are not included. Shortcut resolution,
+publisher, impact, and enable/disable/reset/properties remain pending in
+the effective shell sense. [Shell Link support](WINDOWS_SHORTCUT.md) provides only saved
+metadata for a subset of .lnk files; [Internet Shortcut support](WINDOWS_INTERNET_SHORTCUT.md) adds
+the saved .url target without navigation. Actual resolution and opening,
+and the other sources, remain pending. This is not a universal autorun
+inventory.
 
-## Fallos y acotación
+## Failures and bounds
 
-Carpeta ausente o sin coincidencias se omite. Fallo al obtener la ruta conocida,
-permiso denegado o enumeración interrumpida lanza system_error, sin lista parcial.
-Errores de Known Folders conservan HRESULT; Find conserva código Win32. Fallar
-uno de los dos proveedores Run/carpetas hace fallar la muestra combinada.
-Lista vacía no prueba ausencia de apps de inicio en el equipo. No se eleva ni
-consulta otro token de usuario, y no hay reintentos ocultos.
+A missing folder or a folder without matching entries is skipped. Failure
+to obtain a known path, permission denial, or interrupted enumeration
+throws system_error rather than returning a partial list. Known Folder
+errors retain HRESULT; Find errors retain the Win32 code. Failure in
+either the Run or folder provider fails the combined sample. An empty list
+does not prove there are no startup apps on the machine. The provider
+does not elevate, query another user token, or retry silently.
 
-Ruta raíz absoluta y literal validada, incluidos prefijos extendidos Win32;
-se rechazan rutas de dispositivos, relativas, comodines y UTF-16 inválido.
-Revision42 corrige un fallo reproducido: `std::filesystem::is_absolute`
-aceptaba indebidamente una ruta con sintaxis de stream (`C:\Fixture:stream`).
-La comprobacion aislada del predicado anterior confirma ese caso; GLOBALROOT,
-pipes y UNC incompleto ya eran rechazados por el runtime actual, no se afirma
-una vulnerabilidad previa de esos casos. Ahora se exige una unidad absoluta (`C:\...`) o servidor/share
-UNC no vacios, con sus variantes extendidas; el prefijo por si solo no autoriza
-otros namespaces. Se rechazan `GLOBALROOT`, pipes, namespaces Volume GUID,
-UNC sin share, rutas relativas a unidad y colon de stream. Volume GUID queda
-fuera del proveedor por politica conservadora, no se afirma que no sea un
-filesystem. Se conserva la ruta original para Win32 y se aceptan `UNC`/`unc`
-extendidos. No se abren ni enumeran rutas rechazadas. Esto valida sintaxis,
-no evita junctions/redirecciones de la raiz ni autentica el servidor UNC.
-Máximo32765 unidades UTF-16 de raíz, nombre terminado dentro de cFileName,
-10000 entradas por carpeta (incluidas ignoradas) y16MiB de texto de salida.
-Nombres duplicados exactos, separadores/colon en nombre, ruta ausente, API
-incompleta o límites excedidos fallan sin truncar. Sets de nombres quedan
-acotados por número y tamaño nativo de nombres. Sin snapshot atómico ni garantía
-frente a renombrados/cambios concurrentes; no certifica identidad persistente.
+The root path must be an absolute literal path, including supported
+extended Win32 prefixes. Device paths, relative paths, wildcards, and
+invalid UTF-16 are rejected. Revision 42 fixes a reproduced issue:
+std::filesystem::is_absolute wrongly accepted a path with stream syntax
+(C:\Fixture:stream). An isolated test of the old predicate confirms that
+case. The current runtime already rejected GLOBALROOT, pipes, and incomplete
+UNC paths; no prior vulnerability is claimed for those cases. The provider
+now requires an absolute drive path (C:\...) or nonempty UNC server and
+share, including their extended forms. A prefix alone does not authorize
+other namespaces. GLOBALROOT, pipes, Volume GUID namespaces, UNC without
+a share, drive-relative paths, and stream colons are rejected. Volume GUID
+paths are excluded by conservative policy, not because they are claimed
+not to refer to filesystems. The original path is kept for Win32, and
+extended UNC/unc is accepted. Rejected paths are not opened or enumerated.
+This validates syntax; it does not prevent root junctions or redirection
+or authenticate the UNC server.
 
-CoTaskMemFree libera rutas incluso si SHGetKnownFolderPath falla tras asignar;
-FindClose libera búsquedas también en excepciones. El proveedor no inicializa
-ni cambia el apartment COM del caller. Shell32/UUID/Ole32 son bibliotecas del sistema enlazadas al
-compilar, no paquetes que deba descargar el usuario. La salida combinada con
-Run está acotada por ambos proveedores: hasta50000 registros y32MiB de texto
-en AMD64, sin deduplicación semántica entre registro y archivos.
+Limits: 32,765 UTF-16 code units for the root, a name terminated within
+cFileName, 10,000 entries per folder including ignored ones, and 16 MiB
+of output text. Exact duplicate names, separators or colons in names,
+missing paths, incomplete APIs, or exceeded limits fail without truncation.
+Name sets are bounded by entry count and native name size. There is no
+atomic snapshot or guarantee against concurrent renames or changes; this
+does not certify persistent identity.
 
-## Verificación
+CoTaskMemFree frees paths even when SHGetKnownFolderPath fails after
+allocation; FindClose frees searches even on exceptions. The provider
+does not initialize or change the caller's COM apartment. Shell32/UUID/Ole32
+are system libraries linked at build time, not packages users must download.
+The combined Run and folder output is bounded by both providers: up to
+50,000 entries and 32 MiB of text on AMD64, without semantic deduplication
+between registry and file entries.
 
-Pruebas inyectadas: dos carpetas, Unicode, mismo nombre en distintos alcances,
-ocultos, exclusión de metadatos/directorios/reparse, rutas relativas/dispositivo/
-comodines/excesivas/extendidas/Unicode inválido, nombre sin terminador/duplicado,
-permisos/fallos tardíos, carpetas ausentes, API incompleta, límites de entradas y
-payload, limpieza incluso cuando falla la segunda carpeta o una asignación.
-La regresión de ruta extendida falló primero y se corrigió normalizando solo
-la comprobación de raíz; la ruta usada por Win32 se conserva sin quitar prefijo.
-Prueba nativa read-only y Monitor combinado opt-in/opt-out con procesos ocultos.
-No se escribió en las carpetas reales, cargó un destino ni ejecutó un archivo.
+## Verification
 
-2026-10-19, revision42: la nueva regresion fallo antes del arreglo y paso despues.
-Casos nuevos comprueban rechazo antes de FindFirstFile y liberacion de la ruta;
-casos positivos UNC/extendidos conservan inventario y cleanup. Windows122/122
-Release,20repeticiones de windows-startup-folders, consumidor instalado relinkado
-y ejecutado exit0. Rutas especiales positivas/negativas son fixtures inyectadas;
-la lectura nativa usa solo las carpetas conocidas existentes. No se modifica
-StartupApproved ni se implementa enable/disable por esta correccion. M05 sigue
-abierta; prueba separada windows-run-control confirma6801 sin escrituras.
-Logs work/startup-root-*-windows.log; no es CI ni prueba nativa UNC/Volume GUID.
+Injected tests cover two folders, Unicode, identical names in different
+scopes, hidden files, metadata/directory/reparse exclusion, relative,
+device, wildcard, oversized, extended, and invalid Unicode paths,
+unterminated and duplicate names, permission and late failures, absent
+folders, incomplete APIs, entry and payload limits, and cleanup even
+when the second folder or allocation fails. The extended-path regression
+initially failed and was corrected by normalizing only the root check;
+the path passed to Win32 keeps its prefix. Native read-only and combined
+Monitor opt-in/opt-out testing was performed with process output hidden.
+No real folder was written to, target loaded, or file executed.
 
-Resultado Release: Windows66/66 y Linux50/50; bibliotecas/headers instalados y
-consumidores externos reconstruidos/ejecutados en ambos. El consumidor Windows
-acepta ambos tipos de registro en Monitor. Linux verifica regresiones propias,
-no Known Folders. MSVC/ARM64/x86 y redirección UNC real quedan sin verificación
-nativa; la ruta extendida se verificó con API inyectada, no en un filesystem largo.
+2026-10-19, revision 42: the new regression failed before the fix and
+passed afterward. New cases check rejection before FindFirstFile and
+path cleanup. Positive UNC and extended cases preserve inventory and
+cleanup. Windows Release 122/122, 20 repetitions of windows-startup-folders,
+and the installed consumer relinked and run with exit code 0. Positive
+and negative special-path cases are injected fixtures; the native read
+uses only existing known folders. This fix does not change StartupApproved
+or implement enable/disable. M05 remains open; the separate
+windows-run-control test confirms 6801 with no writes. Logs:
+work/startup-root-*-windows.log. This is neither CI nor a native
+UNC/Volume GUID test.
 
-Fuentes oficiales: [SHGetKnownFolderPath](https://learn.microsoft.com/en-us/windows/win32/api/shlobj_core/nf-shlobj_core-shgetknownfolderpath),
+Release: Windows 66/66 and Linux 50/50. Installed libraries and headers
+and external consumers were rebuilt and run on both. The Windows consumer
+accepts both registration types in Monitor. Linux tests its own regressions,
+not Known Folders. MSVC, ARM64, x86, and real UNC redirection remain
+unverified natively in this revision. The extended path was checked with
+an injected API, not on a filesystem with long paths.
+
+Official sources: [SHGetKnownFolderPath](https://learn.microsoft.com/en-us/windows/win32/api/shlobj_core/nf-shlobj_core-shgetknownfolderpath),
 [Known Folder IDs](https://learn.microsoft.com/en-us/windows/win32/shell/knownfolderid),
 [FindFirstFileW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-findfirstfilew).

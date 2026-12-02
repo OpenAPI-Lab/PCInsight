@@ -1,107 +1,114 @@
-# Fabricante y modelo CPU: cobertura, procedencia y alternativa SMBIOS
+# CPU vendor and model: coverage, provenance, and SMBIOS fallback
 
-Nuevos `CpuInfo.reported_vendor` y `reported_model` son Metric<string> con
-disponibilidad, soporte y nota de procedencia. `vendor`/`model` legacy se mantienen
-y reflejan el valor publicado; si no hay dato, quedan vacíos, no con un nombre
-inventado. Nuevos miembros amplían CpuInfo/SystemSnapshot en API0.x: recompilar
-biblioteca y todos los consumidores, también Windows. No mezclar layouts.
+The new `CpuInfo.reported_vendor` and `reported_model` fields are
+`Metric<string>` values with availability, support, and a provenance note.
+Legacy `vendor` and `model` remain and mirror the published values. If no
+data is available, they are empty rather than filled with an invented name.
+The new members expand CpuInfo and SystemSnapshot in the 0.x API. Rebuild
+the library and all consumers, including on Windows. Do not mix layouts.
 
-## Texto del kernel Linux
+## Linux kernel text
 
-El lector anterior elegía el primer vendor_id/model name y leía sin límite de
-tamaño. Ahora se reconocen registros iniciados por `processor` numérico uint32,
-únicos, incluso con IDs dispersos. Se consideran `vendor_id` para vendor y
-`model name`, `cpu model` o `cpu` para modelo. Los dos últimos permiten recoger
-el texto de MIPS/PowerPC además del formato habitual x86/ARM32, sin ejecutar
-utilidades ni usar una base externa de nombres.
+The previous reader picked the first vendor_id/model name and imposed no
+size limit. The reader now recognizes records that start with a unique
+numeric uint32 `processor` ID, including sparse IDs. It considers
+`vendor_id` for vendor and `model name`, `cpu model`, or `cpu` for model.
+The last two also capture MIPS/PowerPC text alongside the usual x86/ARM32
+format, without running utilities or using an external name database.
 
-Se publica una cadena solo si todos los registros de procesador observados
-tienen el mismo valor normalizado y la misma clave fuente. Duplicados de un
-campo o aliases simultáneos en un registro, cobertura incompleta y valores
-contradictorios dejan ese Metric sin valor. No se escoge el primero ni se
-rellena esa discrepancia con una cadena única de firmware. Vendor y model
-son independientes: un fabricante común no prueba un modelo común.
+A string is published only if every observed processor record has the same
+normalized value and source key. Duplicate fields or simultaneous aliases
+within a record, incomplete coverage, and contradictory values leave that
+Metric without a value. The reader does not pick the first result or hide
+disagreement behind one firmware string. Vendor and model are independent:
+a common vendor does not establish a common model.
 
-La nota available identifica la clave y el alcance: texto reportado en registros
-visibles de procfs, no certificación de hardware físico, modelo comercial o
-uniformidad de CPU ocultos. No se relaciona atómicamente con sysfs online/CPU
-topology ni se detecta todo hotplug. Un kernel/hipervisor puede suministrar
-nombres genéricos o sintéticos; el programa no los convierte en otra marca.
+The available note identifies the key and scope: text reported in visible
+procfs records, not certification of physical hardware, retail model, or
+uniformity among hidden CPUs. The result is not atomically correlated with
+sysfs online CPUs or CPU topology, and not all hotplug is detected. A kernel
+or hypervisor can supply generic or synthetic names; PCInsight does not
+reinterpret them as a different brand.
 
-Hardware, Model, machine, system type, nombres de placa/SoC o un CPU implementer/
-CPU part numérico no se convierten en un fabricante/modelo textual. En ARM64
-esos IDs pueden existir sin una cadena de producto; sin otra fuente, el nombre
-permanece desconocido. No se implementa catálogo MIDR, device-tree de CPU,
-RISC-V uarch/IDs ni decodificación universal de arquitecturas en esta unidad.
+Hardware, Model, machine, system type, board or SoC names, and numeric CPU
+implementer or CPU part values are not converted into vendor/model text.
+On ARM64 those IDs may exist without a product string; without another source
+the name remains unknown. This work does not implement a MIDR catalog, CPU
+device-tree lookup, RISC-V uarch/ID lookup, or universal architecture decoding.
 
-Procfs: límite16MiB total,250000líneas,64KiB por línea,4096registros CPU. Lectura
-en bloques sin reservar16MiB para cada muestra pequeña. IDs duplicados/invalidos,
-NUL o exceso de límites invalidan el inventario; no se filtran filas parciales
-como completas. Líneas/campos desconocidos se ignoran. Solo claves seleccionadas
-dentro de un registro CPU aportan nombres; no se inventa un registro para una
-descripción global de plataforma o un esquema de arquitectura no reconocido.
+Procfs limits: 16 MiB total, 250,000 lines, 64 KiB per line, and 4,096 CPU
+records. Reads are chunked without reserving 16 MiB for every small sample.
+Duplicate or invalid IDs, NUL, or exceeded limits invalidate the inventory;
+partial rows are not passed off as complete. Unknown lines and fields are
+ignored. Only selected keys within a CPU record supply names. The reader
+does not fabricate a record from a global platform description or an
+unrecognized architecture schema.
 
-## Nombres de firmware
+## Firmware names
 
-Si todos los registros carecen de un nombre textual seleccionado, o procfs no
-se puede leer/parsear, puede utilizarse una fuente independiente SMBIOS, marcada
-estimated. Si procfs sí mostró mezcla, cobertura parcial o campo inválido, no
-se usa firmware para esconderlo. Las notas de firmware no afirman correlación
-con los CPU online del namespace del proceso.
+If all records lack a selected textual name, or procfs cannot be read or
+parsed, an independent SMBIOS source may be used and marked estimated.
+If procfs reports mixed values, partial coverage, or an invalid field,
+firmware is not used to hide it. Firmware notes do not claim correlation
+with online CPUs in the process namespace.
 
-El parser propio conserva el string-set de cada estructura: para Type4 central
-y socket poblado extrae Manufacturer y Processor Version por sus índices1-based.
-Índice0, fuera del string-set o cadena inválida dejan el campo desconocido; no
-leen cadenas de otra estructura ni usan Socket Designation/Processor Family
-como modelo. Solo hay resumen escalar si todas las estructuras centrales
-pobladas reportadas concuerdan y tienen ese campo. Sockets no poblados no se
-usan; una estructura Type4 demasiado corta invalida el resumen CPU para no
-publicar un subtotal. Los tres placeholders exactos Unknown, Not Specified y
-To Be Filled By O.E.M. se omiten. No es un filtro universal de todos los textos
-OEM desconocidos ni una garantía de que el firmware sea verdadero/completo.
+The built-in parser preserves each structure's string-set. For a central
+Type 4 processor in a populated socket, it extracts Manufacturer and
+Processor Version using their one-based indices. Index zero, an out-of-range
+index, or an invalid string leaves that field unknown. The parser does not
+read strings from another structure or use Socket Designation or Processor
+Family as a model. A scalar summary is available only when all reported
+populated central processor structures agree and contain that field. Empty
+sockets are excluded. A too-short Type 4 structure invalidates the CPU summary
+so a subtotal is not published. The three exact placeholders Unknown,
+Not Specified, and To Be Filled By O.E.M. are omitted. This is not a universal
+filter for unknown OEM text or a guarantee of truthful, complete firmware.
 
-SMBIOS conserva el límite de tabla16MiB y validación de terminación de string-set;
-las cadenas seleccionadas se limitan a1024 bytes. La interpretación existente
-de RAM no cambia. Current Speed no se usa como identidad o frecuencia base de
-Linux. El firmware se lee al construir Monitor; recrearlo tras cambios de
-hardware/firmware para refrescar esta alternativa estática.
+SMBIOS keeps the 16 MiB table limit and checks string-set termination.
+Selected strings are limited to 1,024 bytes. Existing RAM interpretation is
+unchanged. Current Speed is not used as identity or Linux base frequency.
+Firmware is read when Monitor is constructed. Recreate it after hardware
+or firmware changes to refresh this static fallback.
 
-Si falta nombre de procfs y el acceso a firmware está denegado, se expone
-permission_required, no una cadena vacía interpretada como medición. Cada muestra
-reemplaza los cuatro campos y limpia valores anteriores ante falta de fuentes.
-Una tabla no disponible no se descarga ni requiere dmidecode. Ambos proveedores
-dependen de lo que exponga el entorno, no del BIOS físico del host de una VM.
+If procfs has no name and firmware access is denied, the result is
+permission_required, not an empty string presented as a measurement. Each
+sample replaces all four fields and clears earlier values if sources are
+unavailable. A missing table is not downloaded and does not require
+dmidecode. Both providers rely on what the environment exposes, not the
+physical BIOS of a VM's host.
 
-## Texto y compatibilidad Windows
+## Text and Windows compatibility
 
-Texto CPU normalizado: UTF-8 válido, sin sobrelongitudes, sustitutos, escalares
-fuera de rango o controles ASCII/C1; espacios/tabs se colapsan y se recortan.
-No se translitera, traduce ni deduce un nombre comercial. No es un saneador
-universal para HTML, terminal o bidi: el consumidor debe escapar según su GUI.
+Normalized CPU text must be valid UTF-8, with no overlong encodings,
+surrogates, out-of-range scalar values, or ASCII/C1 controls. Spaces and
+tabs are collapsed and trimmed. The reader does not transliterate, translate,
+or infer a retail name. This is not a universal sanitizer for HTML, terminals,
+or bidirectional text. Consumers must escape output for their GUI.
 
-Windows llena los nuevos Metric desde sus cadenas existentes de registro
-CentralProcessor/0 y los etiqueta estimated: un CPU representativo, no prueba
-de uniformidad de todos los paquetes. No se cambió su lector de registro ni se
-afirma que haya recibido la misma validación del parser Linux. Consumers pueden
-usar los nuevos Metric en ambos backends, sin perder los strings legacy.
+Windows fills the new Metrics from its existing CentralProcessor/0 registry
+strings and marks them estimated. They represent one CPU, not proof of
+uniformity across all packages. The registry reader did not change and was
+not given the same validation as the Linux parser. Consumers can use the
+new Metrics on both backends without losing the legacy strings.
 
-## Pruebas
+## Tests
 
-Fixtures: texto x86/ARM32/MIPS/PowerPC, ARM64 sin nombre textual y fallback
-SMBIOS, IDs dispersos, campos vacíos/duplicados/heterogéneos, cobertura parcial,
-UTF-8/controles/límites, permiso firmware y limpieza. Tablas Type4 prueban
-índices/ausencias/discrepancias, sockets vacíos, placeholders, truncaciones
-en cada byte y estructuras cortas. Casos no-x86 y firmware positivo son fixtures;
-no equivalen a una ejecución en hardware ARM/MIPS/PowerPC real.
+Fixtures cover x86/ARM32/MIPS/PowerPC text, ARM64 without a text name and with
+SMBIOS fallback, sparse IDs, empty/duplicate/heterogeneous fields, partial
+coverage, UTF-8, controls, limits, firmware permissions, and stale-value
+clearing. Type 4 tables test indices, missing fields, disagreements, empty
+sockets, placeholders, truncation at each byte, and short structures.
+Non-x86 cases and positive firmware cases are fixtures, not runs on physical
+ARM, MIPS, or PowerPC hardware.
 
-Pasada del 2026-10-15: Linux72/72 y Windows92/92 Release; instalación y consumidores
-externos recompilados exit0. Prueba focalizada Linux con salida detallada:
-AuthenticAMD / AMD Ryzen 9 7950X 16-Core Processor en32registros WSL, concordantes
-con Monitor. Fabricante/modelo de firmware positivo y arquitecturas no-x86
-solo fixtures; no se presenta como validación nativa de esos sistemas.
+On 2026-10-15, Linux Release passed 72/72 and Windows Release passed 92/92;
+installation and rebuilt external consumers exited 0. The focused Linux
+test reported AuthenticAMD / AMD Ryzen 9 7950X 16-Core Processor across 32 WSL
+records, consistent with Monitor. Positive firmware vendor/model and
+non-x86 architecture cases are fixtures only, not native validation.
 
-Referencias primarias: [SMBIOS3.8, Type4](https://www.dmtf.org/sites/default/files/standards/documents/DSP0134_3.8.0.pdf),
-[cpuinfo ARM64](https://raw.githubusercontent.com/torvalds/linux/master/arch/arm64/kernel/cpuinfo.c),
-[cpuinfo MIPS](https://raw.githubusercontent.com/torvalds/linux/v6.12/arch/mips/kernel/proc.c),
-[cpuinfo PowerPC](https://raw.githubusercontent.com/torvalds/linux/master/arch/powerpc/kernel/setup-common.c).
-Cobertura, límites, precedencia y disponibilidad son política de PCInsight.
+Primary references: [SMBIOS 3.8, Type 4](https://www.dmtf.org/sites/default/files/standards/documents/DSP0134_3.8.0.pdf),
+[ARM64 cpuinfo](https://raw.githubusercontent.com/torvalds/linux/master/arch/arm64/kernel/cpuinfo.c),
+[MIPS cpuinfo](https://raw.githubusercontent.com/torvalds/linux/v6.12/arch/mips/kernel/proc.c),
+and [PowerPC cpuinfo](https://raw.githubusercontent.com/torvalds/linux/master/arch/powerpc/kernel/setup-common.c).
+Coverage, limits, precedence, and availability are PCInsight policy.

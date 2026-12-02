@@ -1,79 +1,89 @@
-# Presupuesto de memoria GPU del proceso llamador
+# GPU memory budget for the calling process
 
-Actualizacion revision54: [NVML Windows](WINDOWS_NVML_MEMORY.md) agrega en
-Monitor una fuente INDEPENDIENTE de framebuffer sin asignar para NVIDIA
-inequivoca. Las referencias historicas de este documento a free desconocido
-siguen siendo ciertas para DXGI/presupuesto; no describen ese nuevo proveedor.
-No se usa Budget/CurrentUsage/AvailableForReservation para completar free.
+Revision 54 update: [Windows NVML](WINDOWS_NVML_MEMORY.md) adds an
+INDEPENDENT source in Monitor for unallocated framebuffer memory on an
+unambiguously identified NVIDIA GPU. The historical references below to
+unknown free memory still apply to DXGI budgets, not to that new provider.
+Budget, CurrentUsage, and AvailableForReservation are not used to fill free
+memory.
 
-`GpuInfo.local_process_memory` y `non_local_process_memory` contienen
-GpuProcessMemoryBudget. Son presupuestos DXGI del proceso que llama a PCInsight
-y del nodo físico0, separados de las capacidades/uso globales del adaptador.
-**No completan memory_available_bytes ni significan memoria libre global.**
+`GpuInfo.local_process_memory` and `non_local_process_memory` contain
+GpuProcessMemoryBudget values. These are DXGI budgets for the process
+calling PCInsight and physical node 0, separate from adapter-wide capacity
+and usage. **They do not fill memory_available_bytes or represent global
+free memory.**
 
-## Campos y contrato
+## Fields and contract
 
-- process_id: PID real del llamador en esa muestra; no PID arbitrario seleccionado
-  por GUI, ni suma de todos los procesos.
-- node_index: índice solicitado0; no número de nodos ni agregación de linked GPUs.
-- budget_bytes: objetivo de presupuesto que Windows asigna al proceso.
-- current_usage_bytes: uso de ese proceso/nodo/grupo.
-- available_for_reservation_bytes: cantidad que el proceso puede solicitar como
-  reserva; no memoria físicamente libre ni garantía de poder asignar ese bloque.
-- current_reservation_bytes: reserva actual, una indicación del working set.
-- budget_headroom_bytes: max(budget_bytes-current_usage_bytes,0), aritmética
-  saturada en enteros64. No allocatable/free: uso puede superar presupuesto.
+- process_id: the actual caller PID in that sample, not an arbitrary PID
+  selected in the GUI or an aggregate of all processes.
+- node_index: requested index 0, not the number of nodes or an aggregate
+  of linked GPUs.
+- budget_bytes: the target memory budget Windows assigns to the process.
+- current_usage_bytes: usage for that process, node, and segment group.
+- available_for_reservation_bytes: the amount the process can request as
+  a reservation, not physically free memory or a guarantee that a block
+  of that size can be allocated.
+- current_reservation_bytes: current reservation, an indication of the
+  working set.
+- budget_headroom_bytes: max(budget_bytes-current_usage_bytes,0), using
+  saturating 64-bit integer arithmetic. Not allocatable or free memory:
+  usage can exceed the budget.
 
-Todos los tamaños son bytes. LOCAL/NON_LOCAL son grupos de segmentos de memoria
-DXGI; no se renombran dedicated/shared porque esa equivalencia depende del
-adaptador/UMA. No sumar presupuestos de procesos como capacidad física.
-Los valores reported0 son válidos. UINT64 completo se conserva sin double.
-El margen es una cantidad definida exactamente por la fórmula, no estimación
-de disponibilidad física; su nota mantiene ese alcance.
+All sizes are in bytes. LOCAL and NON_LOCAL are DXGI memory segment
+groups. They are not renamed dedicated/shared because that equivalence
+depends on the adapter and UMA. Do not sum process budgets as physical
+capacity. Reported zeros are valid. Full UINT64 values are preserved
+without converting to double. Headroom is defined exactly by the formula,
+not an estimate of physical availability; its note preserves that scope.
 
-## Consulta
+## Query
 
-El mismo IDXGIAdapter1 del inventario se consulta por IDXGIAdapter3, sin nueva
-enumeración o asociación por nombre/índice. QueryVideoMemoryInfo consulta nodo0
-para cada grupo independientemente. Fallo de LOCAL no borra NON_LOCAL ni viceversa;
-interfaz ausente/permisos/fallo dan valor ausente, no cero. PID e índice solicitado
-siguen explícitos aunque falle la consulta: son contexto, no datos medidos.
-Se reinician los resultados en cada invocación, sin stale tras errores.
+The same IDXGIAdapter1 used for inventory is queried for IDXGIAdapter3,
+without enumerating again or matching by name or index. QueryVideoMemoryInfo
+queries node 0 for each group independently. A LOCAL failure does not erase
+NON_LOCAL, or vice versa. A missing interface, permission issue, or query
+failure yields no value, not zero. The PID and requested index are retained
+even when the query fails: they are context, not measured data. Results
+are reset on each call so errors do not leave stale values.
 
-Referencia COM adicional por RAII, incluso si un fallo devuelve un puntero;
-no dispositivo D3D, workload, cambios de reservas, callbacks, worker, afinidad,
-SDK instalado ni herramienta externa. DXGI ya era dependencia del backend.
-No se llama SetVideoMemoryReservation. La consulta puede tocar estado interno
-del driver; no hay plazo impuesto a API bloqueada. Las dos consultas y otros
-proveedores no forman una transacción atómica.
+RAII releases the extra COM reference, even if a failure returns a pointer.
+No D3D device, workload, reservation changes, callbacks, worker, affinity
+changes, SDK installation, or external tool. DXGI was already a backend
+dependency. SetVideoMemoryReservation is not called. The query can touch
+internal driver state; there is no imposed deadline for a blocked API.
+The two queries and other providers do not form an atomic transaction.
 
-## Alcance pendiente
+## Remaining scope
 
-Solo proceso llamador y nodo0, no monitor de presupuestos de cualquier PID ni
-cobertura de todos los nodos. Linux deja estos campos sin valor y conserva sus
-proveedores previos. Windows mantiene memory_available_bytes sin valor: no se
-restan capacidades DXGI con uso PDH ni se disfraza este presupuesto como libre.
-Las estadísticas KMT de segmentos examinadas están documentadas como reservadas
-para uso del sistema; no se incorporó ese acceso como fuente estable de free.
-La consulta AMD OpenCL examinada no se implementó: su contrato público de layout
-y alcance requiere más validación; no se adivinaron tipos o una segunda salida.
+Only the calling process and node 0 are covered, not arbitrary PID budgets
+or every node. Linux leaves these fields absent and retains its earlier
+providers. At this stage Windows leaves memory_available_bytes absent:
+it does not subtract PDH usage from DXGI capacity or present this budget
+as free memory. The KMT segment statistics examined are documented as
+reserved for system use; they were not adopted as a stable free-memory
+source. The AMD OpenCL query evaluated at this stage was not implemented:
+its public layout and scope contract needed more validation. No types or
+second output were guessed.
 
-Campos públicos añadidos0.x: recompilar biblioteca y consumidores juntos.
-La implementación de esta unidad está completa; la memoria libre global sigue
-siendo otro pendiente y no se marca completada por este avance.
+Public fields added in 0.x require rebuilding the library and consumers
+together. This component is complete; global free memory is separate
+and is not marked complete by this work.
 
-## Verificación
+## Verification
 
-Windows Release55/55 y Linux39/39, instalación y consumidores externos ejecutados.
-Pruebas inyectadas: identidad exacta del adaptador, grupos independientes, campos
-y PID/nodo, cero real, uso mayor que budget sin underflow, UINT64máximo, permisos,
-interfaz ausente/nula/fallida, error de un grupo, stale reset, tabla incompleta y
-cierre COM incluso con excepción. La prueba preserva una métrica global fixture
-sin modificarla. Inventario inyectado asigna presupuestos distintos a dos GPU.
-Monitor off/on y consulta nativa: RX7900XT, PID22616 en esa ejecución, nodo0,
-budget local20607967232bytes y uso0. Son datos de ese proceso y momento, no
-capacidad libre ni constantes. Intel/NVIDIA/LDA/hotplug físico no certificados.
+Windows Release 55/55 and Linux 39/39; installation and external consumers
+were exercised. Injected tests cover exact adapter identity, independent
+groups, fields and PID/node, genuine zero, usage above budget without
+underflow, maximum UINT64, permissions, absent/null/failed interface, a
+single group failure, stale-value reset, incomplete function table, and
+COM cleanup even on exceptions. The test preserves a fixture's global
+metric unchanged. Injected inventory assigns different budgets to two GPUs.
+Monitor off/on and native query: RX 7900 XT, PID 22616 in that run, node 0,
+local budget 20607967232 bytes and usage 0. These values apply to that
+process at that time, not free capacity or constants. Intel, NVIDIA, LDA,
+and physical hotplug are not certified.
 
-Fuentes: [ámbito por proceso y nodo](https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_4/nf-dxgi1_4-idxgiadapter3-queryvideomemoryinfo),
-[significado de los cuatro campos](https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_4/ns-dxgi1_4-dxgi_query_video_memory_info),
-[estadísticas KMT reservadas](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/d3dkmthk/ns-d3dkmthk-d3dkmt_querystatistics_segment_information).
+Sources: [process and node scope](https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_4/nf-dxgi1_4-idxgiadapter3-queryvideomemoryinfo),
+[meaning of the four fields](https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_4/ns-dxgi1_4-dxgi_query_video_memory_info),
+[reserved KMT statistics](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/d3dkmthk/ns-d3dkmthk-d3dkmt_querystatistics_segment_information).

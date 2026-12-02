@@ -1,94 +1,108 @@
-# Startup solo para el usuario actual
+# Startup changes for the current user only
 
-Unidad funcional terminada: `SystemActions::set_startup_enabled_for_current_user`
-crea o edita un override personal XDG, sin modificar el archivo origen del sistema.
-La acción anterior `set_startup_enabled` sigue siendo edición directa del path
-seleccionado; no se cambió silenciosamente su contrato. Usar la nueva variante
-para el toggle personal del GUI, especialmente cuando el inventario indica system.
+Completed work: `SystemActions::set_startup_enabled_for_current_user`
+creates or edits a personal XDG override without modifying the system
+source file. The earlier `set_startup_enabled` action still edits the
+selected path directly; its contract was not silently changed. Use the new
+variant for the GUI's personal toggle, especially for system inventory entries.
 
 ```cpp
 auto result = actions->set_startup_enabled_for_current_user(entry.id, false);
-// Recargar startup_entries: el ID efectivo pasa a ser el path de la copia personal.
-// No ejecuta ni detiene procesos; cambia configuración de futuros logins.
+// Reload startup_entries: the effective ID becomes the personal copy's path.
+// This does not launch or stop processes; it changes future login settings.
 ```
 
-## Destino y precedencia
+## Target and precedence
 
-La ruta fuente debe ser absoluta, .desktop, sin NUL, y pertenecer directamente a
-uno de los directorios autostart del contexto XDG del proceso. Destino:
-XDG_CONFIG_HOME/autostart/<mismo filename> o HOME/.config/autostart según el
-resolver existente; HOME inválido usa la cuenta efectiva NSS como fallback.
-Se rechaza contexto sin directorio personal o que coincida con un directorio
-system de XDG_CONFIG_DIRS. Fuentes arbitrarias fuera de esos directorios no crean
-un nuevo programa de autostart por accidente.
+The source must be an absolute .desktop path without NUL and a direct
+child of an autostart directory in the process's XDG context. The
+destination is `XDG_CONFIG_HOME/autostart/<same filename>` or
+HOME/.config/autostart under the existing resolver. Invalid HOME falls
+back to the effective account through NSS. A context without a personal
+directory or with a personal directory matching a system XDG_CONFIG_DIRS
+directory is rejected. Arbitrary sources outside those directories do
+not accidentally create a new autostart program.
 
-Si existe destino personal, sus Name/Exec/comentarios/acciones y metadatos
-prevalecen: se modifican solo Hidden/GNOME mediante el editor ya verificado.
-No se refresca desde system ni se sobrescriben customizaciones, incluso si el
-GUI todavía envía un source ID de system. El origen del sistema puede haber
-desaparecido: una copia personal existente sigue editable en su propio contexto.
+If a personal destination already exists, its Name, Exec, comments,
+actions, and metadata take precedence. Only Hidden and the GNOME flag
+are changed by the verified editor. It does not refresh from system or
+overwrite customizations, even if the GUI still sends a system source ID.
+The system source may have disappeared; an existing personal copy
+remains editable in its own context.
 
-Si falta el destino, se lee el origen de forma acotada, se valida con el lector
-existente y se copian sus bytes reescribiendo los flags del grupo principal.
-No hay ejecución de Exec/shell/CLI ni elevación de privilegios. Disabled escribe
-Hidden=true y GNOME=false; enabled hace lo contrario. Por filename y prioridad
-XDG, la copia personal pasa a ser efectiva y oculta copias inferiores.
-Enabled no elimina OnlyShowIn/NotShowIn/TryExec ni condiciones vendor: sigue
-siendo configuración y puede tener xdg_standard_eligible=false/unknown.
+If the destination is absent, the provider performs a bounded source read,
+validates it with the existing reader, and copies its bytes while editing
+main-group flags. It does not run Exec, a shell, or a CLI or elevate
+privileges. Disabled writes Hidden=true and GNOME=false; enabled does
+the reverse. The personal copy becomes effective by filename and XDG
+priority, masking lower-priority copies. Enabled does not remove
+OnlyShowIn, NotShowIn, TryExec, or vendor conditions. It is still
+configuration and can have xdg_standard_eligible=false or unknown.
 
-## Publicación y seguridad
+## Publication and safety
 
-Archivo hasta 1 MiB. Source final O_NOFOLLOW/O_NONBLOCK y archivo regular;
-se compara identidad/dev/inode/size/mtime/ctime al leer y antes de publicar,
-incluida la ruta fuente. Directorio personal final O_NOFOLLOW, propietario UID
-efectivo y sin escritura group/world. Si se crea autostart, su modo se fija 0700.
-Padres faltantes pueden crearse; un error posterior puede dejar directorios vacíos.
-No se cambia el modo de directorios preexistentes para forzar permisos.
+Files are capped at 1 MiB. The final source is opened with
+O_NOFOLLOW/O_NONBLOCK and must be regular. Identity/dev/inode/size/mtime/ctime
+are compared during the read and before publication, including the source
+path. The final personal directory uses O_NOFOLLOW, must be owned by the
+effective UID, and must not be group- or world-writable. A newly created
+autostart directory is set to mode 0700. Missing parents may be created,
+so a later error can leave empty directories. Existing directory modes
+are not changed to force permission.
 
-Temporales exclusivos O_EXCL (128 colisiones máximo), archivo nuevo modo0600,
-owner/GID del caller/FS. No se copian owner, modo, xattrs ni etiquetas del archivo
-system a la copia personal: es un archivo del usuario y conserva contexto nativo
-de creación. ACLs heredadas quedan limitadas por el modo0600; no se presume una
-política SELinux uniforme en todas las distros. Overrides existentes sí conservan
-metadata mediante el editor anterior. Symlink/hardlink/owner ajeno del destino
-se rechazan, no se siguen para editar otro archivo.
+Temporary files use O_EXCL with at most 128 collisions. A new file uses
+mode 0600 and caller/filesystem ownership and GID. The system file's
+owner, mode, xattrs, and labels are not copied; this is a user file
+with its native creation context. Inherited ACLs are bounded by mode
+0600, and uniform SELinux policy across distributions is not assumed.
+Existing overrides preserve metadata through the earlier editor.
+Symlinks, hardlinks, and destinations owned by another user are
+rejected rather than followed to edit another file.
 
-Se sincronizan datos/permisos, se cierra temporal y se publica mediante linkat
-sin reemplazo. Destino que aparece concurrentemente -> stale_target; no se
-trunca ni sobrescribe. Se elimina solo el temporal propio y se fsync el directorio.
-Un fallo después de publicación dice override aplicado/resultado parcial; no
-reintentar ciegamente como si nada hubiera cambiado. Filesystem sin hardlink o
-permisos suficientes devuelve error explícito, sin un fallback no atómico.
-Lock advisory compartido con el editor directo; lectores siguen pudiendo leer.
+Data and permissions are synced, the temporary file is closed, and
+linkat publishes without replacement. A destination that appears
+concurrently yields stale_target without truncation or overwrite.
+Only the provider's own temporary file is removed, followed by
+directory fsync. Failure after publication reports that the override
+was applied or the result was partial. Do not retry blindly as though
+nothing changed. Filesystems without hardlinks or sufficient permissions
+return an explicit error, with no non-atomic fallback. The advisory lock
+is shared with the direct editor; readers can still read.
 
-Se confía en el entorno HOME/XDG, NSS y ancestros del caller; ancestros symlink
-pueden existir. No es sandbox ni barrera para un helper root con inputs hostiles,
-ni selecciona automáticamente la sesión gráfica de otro usuario. El consumidor
-debe coordinar cambios de entorno y escritores externos que ignoran flock.
-El chequeo y publicación no son CAS universal frente a reemplazos hostiles de
-directorios/temporales por un actor con igual acceso. El modo0600 no oculta datos
-de un administrador. Leer system puede actualizar atime; contenido/modo/inodo y
-mtime no se escriben. Copias personales no reciben automáticamente actualizaciones
-posteriores de un paquete system. El reset separado se documenta en XDG_RESET.md.
+The provider trusts caller HOME/XDG, NSS, and ancestor paths, which
+can include symlinks. It is not a sandbox or protection for a root helper
+with hostile inputs, and does not automatically select another user's
+graphical session. The consumer must coordinate environment changes and
+external writers that ignore flock. Checks and publication are not a
+universal compare-and-swap against hostile directory or temporary-file
+replacements by a peer with the same access. Mode 0600 does not hide data
+from an administrator. Reading the system source may update atime; its
+content, mode, inode, and mtime are not written. Personal copies do not
+automatically receive later system-package updates. See the separate
+[reset action](XDG_RESET.md).
 
-## Auditoría y verificación
+## Auditing and verification
 
-2026-10-14: Linux Release22/22, Windows Release33/33. Instalación de ambos
-paquetes y reconstrucción/ejecución de consumidores externos verificadas.
+On 2026-10-14, Linux Release passed 22/22 and Windows Release passed 33/33.
+Both packages were installed and rebuilt external consumers ran.
 
-AuditedActions registra startup_current_user, fuente y enabled, conserva
-errores/resultado; no almacena payload Exec del archivo. Destino se indica en
-ActionResult de éxito y se obtiene después del inventario. Virtual API/audit enum
-0.x ampliados: reconstruir biblioteca y wrappers/consumidores juntos.
-Otros backends heredan not_supported, no se imita XDG en Windows.
+AuditedActions records startup_current_user, source, and enabled, and
+preserves errors and results without retaining the file's Exec payload.
+The destination appears in a successful ActionResult and is available
+from subsequent inventory. The 0.x virtual API and audit enum expanded;
+rebuild the library, wrappers, and consumers together. Other backends
+inherit not_supported and do not emulate XDG on Windows.
 
-Tests portables: resolución destino/contexto, invalid paths, conflicto de roles.
-Tests Linux nativos con entorno XDG **del proceso de prueba** apuntando a /tmp:
-origen de solo lectura intacto, bootstrap/directorio0700/archivo0600, flags y
-precedencia observados por Monitor, enable aún excluido de GNOME por OnlyShowIn,
-custom Exec preservado, symlink/hardlink rechazados, lock concurrente, temporal
-preexistente conservado, ausencia de leftovers, directorio inseguro/contexto
-compartido rechazados y fuente malformed sin crear config. Auditoría verificada.
-No se editó autostart real ni se lanzó ninguna aplicación; HOME no se modificó.
+Portable tests cover destination and context resolution, invalid paths,
+and conflicting roles. Native Linux tests use **only the test process's**
+XDG environment pointing to /tmp. They cover an intact read-only source,
+initial setup with directory mode 0700 and file mode 0600, flags and
+precedence observed by Monitor, an enabled entry still excluded from
+GNOME by OnlyShowIn, preserved custom Exec, rejected symlinks and
+hardlinks, concurrent locking, retention of a preexisting temporary
+file, no leftover temporary files, rejected insecure directory and shared
+context, and a malformed source without creating configuration. Auditing
+was verified. No real autostart was edited, no app launched, and HOME
+was not changed.
 
-Referencia: [override personal y Hidden XDG](https://specifications.freedesktop.org/autostart/latest/).
+Reference: [XDG personal overrides and Hidden](https://specifications.freedesktop.org/autostart/latest/).

@@ -49,11 +49,11 @@ Legacy observations stay in their own vector. SAME app/local PID does not merge
 or add CPU/disk between sources. No fabricated procfs ticks/steady-clock identity,
 process-tree sum, automatic cause or Monitor/overlay update. Group IO may already
 include waited children. Birth classification remains high-only/unknown, binding
-declared/estimated, as documented in STARTUP_BIRTH_IMPACT.md.
+declared/estimated, as documented in [birth impact](STARTUP_BIRTH_IMPACT.md).
 
-## Safe refusal of incomplete saves
+## Safe refusal of incomplete saves (revision 117)
 
-After watch_births SUCCEEDS, save refuses with not_supported even for an empty
+In revision 117, after watch_births SUCCEEDS, save refuses with not_supported even for an empty
 birth capture: PCISTART v2 cannot represent those keys/time axes. Refusal occurs
 BEFORE file inspection/replacement; replaced=false. Active/failed saves retain
 their existing rejection rules. No silent legacy-only save or coercion occurs.

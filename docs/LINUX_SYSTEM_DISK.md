@@ -1,84 +1,94 @@
-# Indicador system_disk Linux con desconocido explícito
+# Linux system_disk indicator with explicit unknown state
 
-Unidad: corrección de DiskInfo.system_disk en Monitor/include_disks. En Linux
-significa el dispositivo de bloques asociado directamente al sistema de archivos
-montado en / en la vista del caller. No es partición EFI, ubicación del bootloader,
-/boot, disco de arranque de firmware ni todos los soportes físicos de una pila.
-No cambia API/layout público, no monta/desmonta ni escribe dispositivos.
+This work corrects DiskInfo.system_disk in Monitor/include_disks. On
+Linux it means the block device directly associated with the filesystem
+mounted at / in the caller's view. It does not mean the EFI partition,
+bootloader location, /boot, firmware boot disk, or all physical media in
+a storage stack. The public API and layout are unchanged. It does not
+mount, unmount, or write to devices.
 
-Antes, al fallar la identificación del root, root_disk quedaba vacío y se devolvía
-false available para todos los discos. Eso confundía «no identificado» con «no es
-el disco del sistema». Ahora se conserva la incertidumbre por Metric:
+Previously, if root identification failed, root_disk stayed empty and
+all disks received available false. This confused “not identified” with
+“not the system disk.” The Metric now preserves uncertainty:
 
-- Con asociación conocida y exactamente una fila de inventario coincidente,
-  esa fila es true y las demás false, con Support::estimated y nota de alcance.
-- Si no se identifica / o la topología no está cubierta, todas quedan ausentes
-  con nota, nunca una colección de false inventados.
-- Si el root asociado falta o está duplicado en el inventario, las filas quedan
-  ausentes para que el consumidor vuelva a muestrear, no se publica un «no» global.
-- Una denegación explícita del proveedor de root se conserva permission_required;
-  otros fallos de identificación se indican unsupported. Sin permisos no se eleva.
+- With a known association and exactly one matching inventory row, that
+  row is true and the others false, with Support::estimated and a scope note.
+- If / cannot be identified or the topology is unsupported, all values
+  are absent with notes, not fabricated false values.
+- If the associated root disk is missing or duplicated in inventory,
+  rows remain absent so the consumer can resample. No global “no” is published.
+- An explicit denial from the root provider remains permission_required.
+  Other identification failures are unsupported. Missing permissions do
+  not trigger elevation.
 
-Comprobar system_disk.value.has_value() antes de interpretar el bool almacenado;
-false presente significa «no es el dispositivo root directamente asociado».
-No presentar ausencia como false en la GUI.
+Check system_disk.value.has_value() before interpreting the stored bool.
+A present false means “not the directly associated root device.” Do not
+display absence as false.
 
-## Asociación y comprobaciones
+## Association and checks
 
-Se reutilizan el lector acotado /proc/self/mountinfo, su parser de escapes y
-el resolver de bloques de LINUX_FORMATTED_CAPACITY.md. El código de capacidad
-montada usa los mismos helpers; su semántica de capacidad no cambia por esta unidad.
+The provider reuses the bounded /proc/self/mountinfo reader, escape parser,
+and block resolver from [formatted capacity](LINUX_FORMATTED_CAPACITY.md).
+Mounted capacity uses the same helpers; this work does not change its
+capacity semantics.
 
-El root se abre O_PATH|O_CLOEXEC; fstat del mismo descriptor obtiene st_dev,
-y RAII lo cierra. No se lee contenido del root ni se ejecutan comandos externos.
-Las filas mountinfo cuyo punto de montaje decodificado es / se contrastan con
-ese dispositivo. Se ignoran otras filas root de diferente dispositivo que no
-coinciden con la referencia actual; conflicto de tipos en candidatas coincidentes
-falla cerrado. Falta de coincidencia indica cambio/vista inconsistente, no false.
-[Referencia mountinfo/st_dev](https://man7.org/linux/man-pages/man5/proc_pid_mountinfo.5.html),
+Root is opened with O_PATH|O_CLOEXEC. fstat on the same descriptor obtains
+st_dev, and RAII closes it. No root contents are read or external commands
+run. mountinfo rows whose decoded mountpoint is / are checked against
+that device. Other root rows on a different device are ignored because
+they do not match the current reference. Conflicting types among
+matching candidates fail closed. No match indicates a change or an
+inconsistent view, not false.
+[mountinfo/st_dev reference](https://man7.org/linux/man-pages/man5/proc_pid_mountinfo.5.html),
 [open/O_PATH](https://man7.org/linux/man-pages/man2/open.2.html).
 
-Se exige la misma política conservadora de tipos de filesystem que la capacidad
-montada:ext2/3/4, vfat/msdos/exfat, ntfs/ntfs3, iso9660/udf y squashfs. Otros tipos
-(incluidos XFS/Btrfs/F2FS y overlay/tmpfs) requieren un proveedor/cobertura propios.
-No afirma que el kernel no tenga información sobre ellos; este proveedor no
-publica una asociación single-device que no pueda justificar con su contrato.
+The same conservative filesystem policy as mounted capacity applies:
+ext2/3/4, vfat/msdos/exfat, ntfs/ntfs3, iso9660/udf, and squashfs. Other
+types, including XFS, Btrfs, F2FS, overlay, and tmpfs, need their own
+provider or coverage. This does not claim the kernel lacks information
+about them. The provider does not publish a single-device association
+it cannot justify under its contract.
 
-El dispositivo se sigue desde /sys/dev/block/major:minor, y una partición se
-asocia al padre mediante partition. Se verifica coincidencia con /sys/block,
-sin depender de un componente literal block en la ruta. Device-mapper puede
-identificarse como dispositivo lógico directo; no se atribuye a sus slaves.
-Nombre devuelto vacío, con slash/backslash/NUL, punto/punto-punto o más de4096B
-es inválido. La identidad root numérica debe tener major/minor uint32 completos.
+The device is followed from /sys/dev/block/major:minor. A partition is
+associated with its parent through partition, and the result must match
+/sys/block without relying on a literal block path component. Device-mapper
+can be identified as the direct logical device without assigning its
+result to slave devices. An empty returned name, a name containing slash,
+backslash, or NUL, dot or dot-dot, or a name longer than 4,096 B is invalid.
+Numeric root identity requires complete uint32 major and minor values.
 
-## Límites
+## Limits
 
-Hereda límites de mountinfo:16MiB totales,100000filas,65536B por fila,1024campos
-y16384B por ruta codificada. Valida todo el texto antes de consultar root o el
-resolver; un parseo fallido no publica una asociación parcial. No hay caché del
-root entre muestras ni un nuevo hilo de fondo.
+The provider inherits mountinfo limits: 16 MiB total, 100,000 rows,
+65,536 B per row, 1,024 fields, and 16,384 B per encoded path. It validates
+all text before querying root or the resolver. Parse failure does not
+publish a partial association. There is no root cache between samples
+or new background thread.
 
-No es snapshot atómico entre mountinfo, fd de /, sysfs y el inventario de discos.
-Nombres/números pueden reutilizarse; cambios rápidos pueden requerir otro poll.
-O_PATH fija la referencia del root para fstat, no la identidad física durante
-toda la captura. Chroot/contenedores/namespaces pueden tener otro root que el
-host; no se afirma que el resultado sea el disco del sistema host. No hay deadline
-global ni garantía universal ante hotplug. Bootloader/EFI, multi-device/RAID y
-topologías fuera de la lista no quedan cerrados. contains_page_file conserva
-su alcance independiente; la unidad posterior LINUX_SWAP_DISKS.md corrige el
-proveedor activo con disponibilidad explícita y límites de topología propios.
+This is not an atomic snapshot of mountinfo, the descriptor for /, sysfs,
+and disk inventory. Names and numbers can be reused; rapid changes may
+require another poll. O_PATH pins the root reference for fstat, not its
+physical identity throughout collection. Chroots, containers, and
+namespaces can have a different root than the host. This does not
+identify the host's system disk. There is no global deadline or universal
+hotplug guarantee. Bootloader/EFI, multi-device/RAID, and topologies
+outside the list remain open. contains_page_file retains independent
+scope. The later [active swap provider](LINUX_SWAP_DISKS.md) adds
+explicit availability and its own topology limits.
 
-## Verificación
+## Verification
 
-2026-10-15: Release Linux63/63 y Windows83/83, instalación y consumidores externos
-reconstruidos/ejecutados exit0. Assertions activas en nuevo test linux-system-disk:
-asociación root, candidatas ocultas, ausencia de /, mismatch de dispositivo,
-topologías/tipos no cubiertos, denegación, identidad/API inválida, límites de
-texto/filas, sí/no/ausente y root faltante/duplicado en inventario. Lecturas root
-no ocurren cuando el parser falla; no hay fallback que publique false global.
+On 2026-10-15, Linux Release passed 63/63 and Windows Release passed 83/83.
+Installation and rebuilt external consumers exited 0. The new
+linux-system-disk test keeps assertions enabled and covers root
+association, hidden candidates, missing /, device mismatch, unsupported
+topologies and types, denial, invalid identity or API, text and row
+limits, yes/no/absent, and missing or duplicate root inventory. Root
+reads do not occur if parsing fails. No fallback publishes a global false.
 
-Ubuntu WSL nativo: root sdd,1true y27false estimated,0unknown; st_dev de referencia
-root contrastado con stat, integración Monitor y opt-out verificados. Solo lecturas.
-Windows ejecuta fixtures portables, no captura root Linux nativa. No se probaron
-overmounts reales, permisos root denegados, chroot ni hardware NVMe/RAID físico;
-los fallos de topología/ambigüedad se cubren con entradas inyectadas.
+Native Ubuntu WSL reported root sdd, one true and 27 false values marked
+estimated, and zero unknowns. Reference root st_dev was checked against
+stat. Monitor integration and opt-out were verified, with reads only.
+Windows runs portable fixtures, not native Linux root collection. Real
+overmounts, denied root access, chroot, and physical NVMe/RAID were not
+tested. Injected inputs cover topology failures and ambiguity.

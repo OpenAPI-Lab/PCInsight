@@ -1,84 +1,94 @@
-# Captura privada de un actor seleccionado
+# Private capture of a selected actor
 
-Revision69 incorpora [identidad desde pidfd](LINUX_NETWORK_PIDFD.md), con una
-prueba privada en la que el hijo no comunica su token del kernel. El contrato
-declarado revision68 siguiente no se convierte en discovery/join global.
+Revision 69 adds [identity from a pidfd](LINUX_NETWORK_PIDFD.md), with a private
+test in which the child does not disclose its kernel token. The revision 68
+declared-token contract below does not become global discovery or association.
 
-Revision68 amplia el componente interno de sesion, sin API instalada ni Monitor.
-`start_selected(authorized, kernel_identity, socket_netns_cookie)` carga las
-tres sondas existentes para **un** TGID/generacion/UID del dominio inicial y un
-cookie de namespace de socket. No captura todos los procesos ni enumera actores.
+Revision 68 extends the internal session component, without an installed API
+or Monitor integration. `start_selected(authorized, kernel_identity, socket_netns_cookie)`
+loads the three existing probes for **one** initial-domain TGID/generation/UID
+and one socket namespace cookie. It does not capture all processes or
+enumerate actors.
 
-## Contrato y separacion de SELF
+## Contract and separation from SELF
 
-El token es declarado por el caller: TGID positivo <=INT32_MAX, start_boottime
-no cero, UID uint32 exacto (0 es valido), cookie no cero. Ausencia de autorizacion
-o formato invalido no hace llamadas de captura. BTF/hook/namespace ausente o
-estimated impide cargar. El kernel sigue aplicando el filtro TGID temprano y
-las guardas de generacion/UID/cookie por operacion positiva.
+The caller declares the token: positive TGID no greater than INT32_MAX, nonzero
+start_boottime, exact uint32 UID (zero is valid), and nonzero cookie. Missing
+authorization or invalid input makes no capture calls. Missing or estimated
+BTF, hook, or namespace support prevents loading. The kernel still applies
+the early TGID filter and generation, UID, and cookie guards for each operation
+with a positive result.
 
-**Aceptar el token no autentica su procedencia, ni verifica que un PID de procfs
-se corresponda con ese TGID, ni que el actor exista/este vivo.** Un mapa fresco
-coherente con0 significa0 operaciones contabilizadas en el scope declarado,
-no existencia/liveness del proceso. El proveedor que use esta via debe obtener
-y revalidar un token confiable y comprobar la vida del actor por separado.
-Un PID local/NStgid/start_ticks no se convierte automaticamente a este token.
-No hay busqueda de otro PID mediante TEST_RUN ni uid_map inferido.
+**Accepting the token neither authenticates its origin nor verifies that a
+procfs PID corresponds to that TGID or that the actor exists and is alive.**
+A coherent fresh map with zero means no operations were counted in the declared
+scope, not that the process exists or is alive. A provider using this path
+must obtain and revalidate a trusted token and check liveness separately.
+A local PID, NStgid, or start_ticks is not automatically converted to this
+token. TEST_RUN does not look up other PIDs, and uid_map is not inferred.
 
-`PrivateNetworkSessionRead.target_kind` distingue `self` de `selected_actor`.
-El metodo SELF existente conserva descubrimiento local; selected no ejecuta
-ese descubrimiento como sustituto del objetivo. El sampler SELF comprueba el
-tipo y nunca publica un selected como si fuera su creador. read_caller_identity
-en la sesion exige SELF activo. La funcion interna extraida de descubrimiento
-unattached siempre lee al **caller**, nunca al actor seleccionado.
+`PrivateNetworkSessionRead.target_kind` distinguishes `self` from
+`selected_actor`. The existing SELF method keeps local discovery; selected
+capture does not use that discovery as a substitute for the target. The SELF
+sampler checks the kind and never reports a selected actor as its own creator.
+The session's read_caller_identity requires active SELF. The extracted internal
+unattached discovery function always reads the **caller**, never the selected
+actor.
 
-Comparte el mismo ciclo de vida: carga completa antes de attach, rollback,
-destructor, detach conservando mapa para lectura guardada y stop idempotente.
-Reinicio exige stop, borra el tipo/identidad anteriores; ningun contador viejo
-se reasigna al nuevo objetivo. No hay pinning, daemon, configuracion, shell ni
-dependencia de aplicaciones externas. Una sesion seleccionada no se detiene
-automaticamente al morir su objetivo; su propietario debe retirarla. La prueba
-lo hace despues de comprobar salida. No se presenta su mapa como proceso vivo.
+The lifecycle is shared: load everything before attachment, roll back on
+failure, clean up on destruction, detach while retaining the map for guarded
+reads, and stop idempotently. Restart requires stop, which clears the previous
+kind and identity; old counters are not reassigned. No pinning, daemon,
+configuration, shell, or external application dependency. A selected session
+does not automatically stop when its target dies; the owner must remove it.
+The test does so after confirming exit. Its map is not presented as evidence
+of a live process.
 
-## Prueba real: hijo privado cooperativo
+## Native test: cooperative private child
 
-Modo manual `--authorized-private-child-session` del ejecutable de sesion,
-**no CTest**. Usa la autorizacion temporal WSL ya recibida, filtrada a procesos
-privados de prueba. Padre crea hijo y pipes propios, antes de cualquier attach.
-El hijo ejecuta solo descubrimiento SELF no adjuntado, obtiene su token procfs
-y SO_NETNS_COOKIE y comunica esos datos al padre. Espera comandos antes de
-generar trafico loopback IPv4/IPv6 TCP/UDP mediante send/sendto/sendmsg.
+The session executable's manual `--authorized-private-child-session` mode
+is **not CTest**. It uses prior temporary WSL authorization scoped to private
+test processes. The parent creates its own child and pipes before any
+attachment. The child performs only unattached SELF discovery, obtains its
+procfs token and SO_NETNS_COOKIE, and sends those data to the parent. It waits
+for commands before generating IPv4/IPv6 TCP/UDP loopback traffic through
+send/sendto/sendmsg.
 
-El padre verifica que el PID local reportado es su hijo conocido por fork y
-mantiene un pidfd con poll de liveness. Esto **no** demuestra que pidfd autentique
-el TGID/start reportado ni implementa un protocolo seguro de atestacion IPC:
-el hijo es codigo privado conocido y cooperativo. No se consulta ni instrumenta
-un proceso ajeno al ensayo. No hay intercambio de contenido de aplicaciones.
+The parent checks that the reported local PID matches the child it created
+with fork and keeps a pidfd for liveness polling. This **does not** show that
+the pidfd authenticates the reported TGID/start or implement a secure IPC
+attestation protocol. The child is known, private, cooperative code. No process
+outside the test is queried or instrumented, and no application content is
+exchanged.
 
-Verificado WSL exit0: hijo PID local2075/TGID kernel2600/UID inicial0,
-TCP4096/4096B,UDP256/256B y8peeks excluidos. Trafico identico del padre no cambia
-el mapa del hijo. Tras detach, nuevo trafico del hijo no cambia los contadores.
-Start token o UID deliberadamente distintos producen calidad sticky/ausencia,
-no0 fingido. Se observa salida con pidfd, se retira sesion y se comprueba el
-conteo de FD inicial/final. En fallo, guard de hijo privado limpia/recolecta;
-watchdog padre20s/hijo15s y sockets2s. Politica SIGPIPE/SIGCHLD solo del ejecutable
-de prueba, no de la biblioteca ni del sistema. Sin archivo/namespace creado.
-Evidencia `work/network-selected-native-linux.log`.
+Verified on WSL with exit 0: child local PID 2075, kernel TGID 2600, initial
+UID 0, TCP 4,096/4,096 B, UDP 256/256 B, and eight excluded peeks. Identical
+parent traffic does not change the child's map. New child traffic after
+detach does not change the counters. A deliberately different start token
+or UID produces sticky quality failure and absence, not a fabricated zero.
+The test observes exit through pidfd, removes the session, and compares
+initial and final FD counts. On failure, a private child guard cleans up and
+reaps. Parent and child watchdogs are 20 s and 15 s, with 2 s socket timeouts.
+SIGPIPE/SIGCHLD policy is local to the test executable, not the library or
+system. No files or namespaces are created.
+Evidence: `work/network-selected-native-linux.log`.
 
-Fixtures ampliados: opt-in/formato sin llamadas,8puntos de fallo/excepcion con
-rollback, FD0 del mapa, metadatos/tipo, rechazo de masquerade SELF y reinicio al
-modo anterior. La prueba real SELF asociada tambien se repite exit0: cuatro
-tasas/UID contra oraculo, reposo/fork/reinicio/sin fugaFD.
+Extended fixtures cover opt-in and format checks without calls, eight failure
+and exception points with rollback, map FD 0, metadata and kind, rejection of
+selected capture masquerading as SELF, and restart into the previous mode.
+The native joined SELF test also exited 0 on repetition: four rates and UID
+against the oracle, idle, fork, restart, and no FD leaks.
 
-F03 sigue E: falta descubrir/revalidar actores arbitrarios, join confiable con
-procfs/apps/usuarios, buckets multiactor/netns dinamicos, cobertura adicional y
-exposicion publica. No integra selected en el reductor SELF ni en historial,
-no rellena red total en ProcessInfo/UserSession, y no cierra H04/J04.
-Windows sigue aplazado.
+At this checkpoint F03 remains E: arbitrary actor discovery and revalidation,
+trusted procfs/app/user joins, dynamic multi-actor and netns buckets, additional
+coverage, and public exposure are still pending. Selected capture is not
+integrated into the SELF reducer or history, does not populate total network
+fields in ProcessInfo/UserSession, and does not close H04/J04. Windows remains
+deferred.
 
-Regresion Release Linux119/119 sin skips;11tests de red20repeticiones cada uno,
-consumidor instalado reconstruido y ejecutado exit0. Build sin warnings.
-Logs `work/network-selected-{build,focused,suite,repeat,install,consumer}-linux.log`
-y `work/network-selected-self-regression-linux.log`. No se ejecutaron builds ni
-capturas Windows. Un primer patch no aplico por contexto, sin cambios parciales;
-se reaplico con contexto reducido antes de compilar.
+Linux Release regression: 119/119 without skips; 11 network tests repeated 20
+times each; installed consumer rebuilt and exiting 0. No build warnings.
+Logs: `work/network-selected-{build,focused,suite,repeat,install,consumer}-linux.log`
+and `work/network-selected-self-regression-linux.log`. No Windows builds or
+captures were run. An initial patch did not apply because of context, leaving
+no partial changes; it was reapplied with less context before building.

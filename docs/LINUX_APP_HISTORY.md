@@ -1,141 +1,149 @@
-# Historial observado de CPU Linux (H01)
+# Observed Linux CPU history (H01)
 
-Cierre funcional2026-10-16. `SystemSnapshot::linux_app_history` es un
-`Metric<vector<LinuxAppHistoryEntry>>` separado del historial legacy. Cada fila
-expone `id`, `name`, `observed_cpu_time`, `network_bytes`, `notifications` y
-`period_start/period_end`. CPU es una duracion acumulada en nanosegundos, NO un
-porcentaje ni una grafica de60s. La ventana del Sampler se cerro despues en A03;
-ver SAMPLER_WINDOW.md. No es la retencion del historial acumulado por app.
+Functionally complete as of 2026-10-16. `SystemSnapshot::linux_app_history` is
+a `Metric<vector<LinuxAppHistoryEntry>>` separate from legacy history. Each row
+exposes `id`, `name`, `observed_cpu_time`, `network_bytes`, `notifications`,
+and `period_start/period_end`. CPU is an accumulated duration in nanoseconds,
+NOT a percentage or a 60-second graph. The Sampler window was completed later
+under A03; see [Sampler window](SAMPLER_WINDOW.md). That window is not the
+retention period for accumulated per-app history.
 
-## Uso y ciclo de vida
+## Usage and lifecycle
 
 ```cpp
 pcinsight::Monitor monitor;
 pcinsight::SampleOptions options;
 options.include_app_history = true;
-options.include_processes = false; // oculta filas, no la captura interna
+options.include_processes = false; // Hides rows, not internal collection.
 auto baseline = monitor.sample(options);
-// Esperar el intervalo elegido por el consumidor y volver a muestrear.
+// Wait for the caller's chosen interval, then sample again.
 auto snapshot = monitor.sample(options);
 if (snapshot.linux_app_history.value) {
     for (const auto& app : *snapshot.linux_app_history.value) {
         if (app.observed_cpu_time.value) {
             auto ns = app.observed_cpu_time.value->count();
-            // Usar ns y conservar support/note; no sustituir ausencias por0.
+            // Use ns and retain support/note; do not substitute 0 for absence.
         }
     }
 }
 ```
 
-El llamador serializa llamadas al mismo Monitor; no se ofrece acceso concurrente
-sin sincronizacion externa. Solo se captura mientras `include_app_history=true`.
-Una muestra con la opcion desactivada borra acumuladores, fracciones y baselines.
-Reactivarla empieza otro periodo. Construir otro Monitor tambien empieza de cero.
-No hay hilo oculto ni escrituras automaticas. Ocultar la lista de procesos no
-desactiva historial; activar solo procesos/usuarios NO acumula historial.
+The caller serializes calls to the same Monitor; concurrent access is not
+supported without external synchronization. Collection happens only while
+`include_app_history=true`. Sampling with that option disabled clears totals,
+fractional remainders, and baselines. Re-enabling it starts another period.
+Constructing another Monitor also starts from scratch. There are no hidden
+threads or automatic writes. Hiding the process list does not disable history;
+enabling only processes/users does NOT accumulate history.
 
-Primera observacion de una ruta: fila con CPU ausente, no tiempo0 inventado.
-Dos observaciones consecutivas validas con delta0 si publican0 estimated.
-Una lista vacia valida significa que no hubo rutas elegibles, no fallo del informe.
-Las filas anteriores permanecen al salir una app. Repetir una observacion no suma
-el tiempo dos veces. CPU ya confirmado se conserva ante un hueco de captura.
+The first observation of a path produces a row with CPU absent, not a fabricated
+zero. Two consecutive valid observations with a zero delta do publish an
+estimated zero. A valid empty list means there were no eligible paths, not that
+the report failed. Existing rows remain after an app exits. Replaying an
+observation does not count time twice. Confirmed CPU time survives a capture gap.
 
-## Identidad, alcance y disponibilidad
+## Identity, scope, and availability
 
-Identidad de agrupacion: ruta absoluta exacta observada de `/proc/PID/exe`, entre
-usuarios visibles. No se agrupa por comm, paquete o marca comercial, ni se
-canonicaliza una supuesta identidad global entre namespaces. `name` es el nombre
-kernel de la primera observacion (o la ruta si falta), no descripcion ni publisher.
-Dos programas distintos instalados sucesivamente en la misma ruta comparten fila;
-el cambio de archivo rompe el intervalo de ese PID, no crea identidad de paquete.
+Rows group by the exact absolute path observed through `/proc/PID/exe` across
+visible users. They are not grouped by comm, package, or brand. No supposed
+global identity is canonicalized across namespaces. `name` is the kernel name
+from the first observation (or the path if unavailable), not a description or
+publisher. Two different programs installed successively at the same path
+share a row; the file change breaks that PID's interval, not creates a package
+identity.
 
-Cada intervalo exige PID/start_ticks iguales, utime y stime no decrecientes,
-sumas comprobadas, reloj steady propio creciente, ruta y stamp completo del
-ejecutable iguales. Stat y ejecutable reutilizan los lectores verificados de D03
-y el helper de deltas D04. Se compara metadata de archivo, no una generacion exec
-universal. Un exec del mismo archivo o cambios ABA entre extremos pueden pasar
-inadvertidos. No hay snapshot atomico de todos los procesos/campos.
+Each interval requires matching PID/start_ticks, nondecreasing utime and stime,
+checked sums, a strictly increasing local steady clock, and matching executable
+path and full file stamp. Stat and executable readings reuse D03's verified
+readers and D04's delta helper. File metadata is compared, not a universal exec
+generation. An exec of the same file or an ABA change between endpoints can go
+undetected. There is no atomic snapshot of all processes and fields.
 
-PID reutilizado, exec detectado, reinicio individual, ausencia/denegacion de stat
-o exe, desaparicion o reloj no creciente: no se atribuye ese intervalo. La proxima
-observacion elegible sirve como referencia. Procesos que nacen y mueren entre
-muestras, tiempo antes de la primera muestra y procesos invisibles no se
-reconstruyen. `Support::estimated` declara ese subconjunto observado, no el total
-historico del sistema ni recursos de un usuario concreto.
+PID reuse, detected exec, individual counter reset, missing or denied stat/exe,
+process disappearance, or a clock that does not advance prevents attribution of
+that interval. The next eligible observation becomes the baseline. Processes
+born and gone between samples, time before the first sample, and invisible
+processes are not reconstructed. `Support::estimated` describes the observed
+subset, not system-wide historical totals or one particular user's resources.
 
-Se suman utime+stime; guest ya esta incluido en utime. No se agregan otra vez
-guest ni cutime/cstime de hijos. Duracion no normalizada por numero de cores,
-cuota cgroup, afinidad o frecuencia. El contexto CPU valido aporta evidencia de
-boot y esquema; no se exige delta global positivo ni se usa como denominador.
+The collector adds utime and stime; guest time is already included in utime.
+It does not add guest time again or add child cutime/cstime. Duration is not
+normalized by core count, cgroup quota, affinity, or frequency. A valid CPU
+context provides evidence of the boot and counter schema; no positive global
+delta is required or used as a denominator.
 
-`network_bytes` y `notifications` quedan ausentes en ESTE informe CPU con nota
-explicita; falta de soporte no es cero medido. H04 se cerro en revision100 como
-informe separado linux_network_app_history (LINUX_NETWORK_APP_HISTORY.md), y H05
-como observador separado de notificaciones (LINUX_NOTIFICATIONS.md). No se unen
-periodos por coincidir rutas/hints. El informe Linux no esta
-disponible en Windows, que conserva su propio `windows_app_history`.
+`network_bytes` and `notifications` remain absent in THIS CPU report with an
+explicit note. Lack of support is not a measured zero. H04 was completed in
+revision 100 as the separate [linux_network_app_history report](LINUX_NETWORK_APP_HISTORY.md),
+and H05 as a separate [notification observer](LINUX_NOTIFICATIONS.md). Matching
+paths or hints do not join their periods. The Linux report is unavailable on
+Windows, which retains its own `windows_app_history`.
 
-## Conversion exacta, errores y limites
+## Exact conversion, errors, and bounds
 
-Por ruta se conserva un resto fraccionario: cada intervalo agrega
-`floor((delta_ticks * 1e9 + resto_anterior) / CLK_TCK)` nanosegundos y conserva
-el modulo CLK_TCK. Asi tres ticks individuales con3Hz suman exactamente1s;
-no se divide antes de multiplicar ni se pierden fracciones entre procesos de
-una misma ruta. Conversion portable sin uint128: parte entera comprobada y
-nueve digitos decimales con aritmetica modular acotada. Se comprueban conversion
-y suma contra el maximo de `chrono::nanoseconds::rep`, sin wrap ni saturacion.
+A fractional remainder is kept per path: each interval contributes
+`floor((delta_ticks * 1e9 + previous_remainder) / CLK_TCK)` nanoseconds and
+retains the remainder modulo CLK_TCK. Thus three individual ticks at 3 Hz sum
+to exactly one second. There is no division before multiplication or loss of
+fractions between processes at the same path. The portable conversion needs
+no uint128: it uses a checked integer part and nine decimal digits computed with
+bounded modular arithmetic. Conversion and addition are checked against the
+maximum `chrono::nanoseconds::rep`, with no wraparound or saturation.
 
-CLK_TCK debe ser positivo y constante; cambio de boot (incluida presencia de su
-token) o unidades exige reiniciar la captura explicitamente. Contexto ausente o
-invalido, reloj wall no positivo/retrocediendo, PID0/duplicado y entradas excesivas
-rechazan el informe con nota. Limites:100000 observaciones, nombre16384B,
-ruta65536B, texto entrante16MiB,4096 rutas retenidas, texto retenido4MiB.
-Son limites de memoria/entrada, no un deadline global de procfs.
+CLK_TCK must be positive and constant. A change in boot (including whether its
+token is present) or units requires explicitly restarting collection. Missing
+or invalid context, a nonpositive or backwards wall clock, PID 0 or duplicates,
+and oversized input reject the report with a note. Limits: 100,000 observations,
+16,384 B per name, 65,536 B per path, 16 MiB of input text, 4,096 retained paths,
+and 4 MiB of retained text. These bound memory and input, not overall procfs time.
 
-Actualizacion interna transaccional: error de validacion/overflow devuelve
-informe ausente unsupported, conserva filas y restos confirmados y rompe las
-baselines. No devuelve resultados parciales. Una llamada posterior valida puede
-volver a exponer los acumulados; el intervalo fallido no se recupera. Errores
-inesperados se propagan tras romper continuidad. No hay transaccion atomica con
-todos los otros grupos de Monitor: una excepcion en otro proveedor no convierte
-automaticamente todas sus capturas en una sola operacion transaccional.
+Internal updates are transactional. A validation error or overflow returns an
+absent, unsupported report, preserves confirmed rows and remainders, and breaks
+baselines. No partial results are returned. A later valid call can expose the
+confirmed totals again; it cannot recover the failed interval. Unexpected
+errors propagate after continuity is broken. There is no atomic transaction
+across all other Monitor groups: an exception in another provider does not
+automatically make all its captures part of one transaction.
 
-`period_start` es el timestamp de captura de la primera muestra aceptada del
-Monitor; `period_end` por fila se actualiza al crearla o aceptar un intervalo.
-Una app ausente conserva su ultimo extremo. Son tiempos wall de captura, no
-limites exactos de ejecucion CPU ni garantia de duracion continua observada.
+`period_start` is the capture timestamp of the Monitor's first accepted sample.
+A row's `period_end` updates when it is created or an interval is accepted.
+An absent app keeps its last endpoint. These are wall-clock capture times,
+not exact bounds for CPU execution or a guarantee of continuous observation.
 
-## Persistencia y compatibilidad
+## Persistence and compatibility
 
-`snapshot.app_history` legacy queda vacio en Linux. HistoryStore acepta solo
-AppHistoryEntry legacy y NO serializa este informe ni sus banderas de soporte.
-No convertir red/notificaciones desconocidas a0 para guardarlas alli. H02 sigue
-cerrado para su alcance legacy, no para un nuevo formato Linux. El consumidor
-que necesite persistir este informe elige su archivo y conserva disponibilidad/notas.
-Desde revision99 LinuxHistoryStore conserva estas
-filas con disponibilidad/notas sin convertir ausencias a0; ver LINUX_HISTORY_STORE.md.
-Desde revision100 H04 integra F03 en un informe/periodo independiente: guardar
-CPU y red en archivos distintos, no fusionarlos por ruta. A01 se cerro despues
-con la vista comun AppHistorySample, alias legacy explicito e importacion
-conservadora (METRIC_AVAILABILITY.md). A05/API1.0 y auditoria final N03 siguen
-abiertos; la vista no crea un formato nuevo de almacenamiento Linux.
+Legacy `snapshot.app_history` remains empty on Linux. HistoryStore accepts
+only legacy AppHistoryEntry and does NOT serialize this report or its support
+flags. Do not turn unknown network/notifications into zero to save them there.
+H02 remains complete for its legacy scope, not for a new Linux format. A caller
+persisting this report chooses its file and preserves availability and notes.
+Since revision 99, [LinuxHistoryStore](LINUX_HISTORY_STORE.md) preserves
+these rows with their availability and notes without converting absence to zero.
+Since revision 100, H04 integrates F03 into an independent report and period:
+save CPU and network in separate files and do not merge them by path. A01 was
+completed later with the common AppHistorySample view, an explicit legacy alias,
+and conservative import; see [metric availability](METRIC_AVAILABILITY.md).
+A05/API 1.0 and the final N03 audit remain open; the view does not create a new
+Linux storage format.
 
-Nuevo layout publico0.x: LinuxAppHistoryEntry y campo al final de SystemSnapshot.
-Recompilar libreria Y TODOS los consumidores con cabeceras instaladas nuevas;
-no mezclar objetos antiguos con la libreria nueva. No se promete ABI estable.
+New public 0.x layout: LinuxAppHistoryEntry and a field at the end of
+SystemSnapshot. Rebuild the library AND ALL consumers with the new installed
+headers. Do not mix old objects with the new library. No stable ABI is promised.
 
-## Evidencia
+## Evidence
 
-`tests/linux_app_history.cpp`: fracciones3Hz/7Hz/LONG_MAX, varias instancias,
-replay, PID/start/archivo/ruta, permisos/ausencias, retrocesos individuales y de
-reloj, huecos, reset, contexto/unidades/boot, duplicados/bounds,4096 rutas y
-overflow de conversion/acumulacion sin commit parcial. Aserciones activas Release.
-Integracion nativa WSL: carga solo del proceso propio, primer registro observado
-PID2123 CPU130000000ns; procesos ocultos en resultado, CPU positiva, red y
-notificaciones ausentes; desactivar/reactivar reinicia. Monitor lee procesos
-visibles, pero la prueba no modifica ni genera carga en procesos ajenos.
+`tests/linux_app_history.cpp` covers 3 Hz/7 Hz/LONG_MAX fractions, multiple
+instances, replay, PID/start/file/path, permission and absence, backwards
+individual counters and clocks, gaps, reset, context/units/boot, duplicates and
+bounds, 4,096 paths, and conversion/accumulation overflow without partial commit.
+Assertions remain active in Release. Native WSL integration loaded only its own
+process: first observed row PID 2123, CPU 130000000 ns. The result hid process
+rows and showed positive CPU, with network and notifications absent.
+Disabling and re-enabling reset the period. Monitor reads visible processes,
+but the test does not modify or generate load in unrelated processes.
 
-Regresion final: Linux78/78 y Windows98/98 Release; paquetes reinstalados,
-consumidores externos recompilados y ejecutados exit0. No valida otros kernels,
-distros/hardware ni corrige la ausencia CPU global aislada previa registrada N03.
-Sin utilidades externas, nuevas dependencias de runtime ni cambios de permisos.
+Final regression: Linux 78/78 and Windows 98/98 Release; packages reinstalled
+and external consumers rebuilt and run to exit 0. This does not validate other
+kernels, distros, or hardware, or resolve the previous isolated absence of
+global CPU recorded in N03. No external utilities, new runtime dependencies,
+or permission changes.

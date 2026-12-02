@@ -1,90 +1,103 @@
-# Asociacion privada pidfd / procfs
+# Private pidfd/procfs association
 
-Revision70: `read_private_pidfd_network_join(authorized,pidfd,pid,start_ticks)`
-asocia el token kernel de un proceso seleccionado con su identidad local en
-procfs. Es un componente **interno**, no instalado ni activado en Monitor.
-No inicia captura de trafico general, no enumera tareas y no cierra F03/H04/J04.
+Revision 70: `read_private_pidfd_network_join(authorized,pidfd,pid,start_ticks)`
+associates a selected process's kernel token with its local procfs identity.
+This is an **internal** component, not installed or enabled through Monitor.
+It does not start general traffic capture, enumerate tasks, or close F03/H04/J04.
 
-## Transaccion
+## Transaction
 
-Sin autorizacion o con argumentos invalidos no consulta BPF. Conserva un
-duplicado CLOEXEC del pidfd durante toda la operacion y comprueba poll antes y
-despues. No sustituye el handle por pidfd_open de un numero posiblemente nuevo.
-El caller debe serializar close/reutilizacion del descriptor de entrada durante
-su duplicacion; no soporta manipulacion reentrante de los descriptores internos.
+Without authorization or with invalid arguments, it does not query BPF.
+It retains a CLOEXEC duplicate of the pidfd throughout the operation and
+checks poll before and after. It does not replace the handle by calling
+pidfd_open on a possibly reused number. The caller must serialize close
+and reuse of the input descriptor during duplication. Reentrant manipulation
+of internal descriptors is not supported.
 
-Secuencia: contexto procfs/boot antes, dos descubrimientos kernel desde el
-pidfd, contexto procfs/boot despues, poll final y comparacion estricta.
-Cada contexto contiene UUID boot, identidad del observador y del objetivo.
-El observador conserva PID/UID/start_ticks, procfs device/inode/process inode,
-namespaces PID/user device/inode con las comprobaciones SELF ya existentes.
+The sequence is: procfs/boot context before, two kernel identity queries
+through the pidfd, procfs/boot context after, final poll, and strict comparison.
+Each context contains the boot UUID and the observer and target identities.
+The observer retains PID/UID/start_ticks, procfs device/inode and process
+inode, and PID/user namespace device/inode pairs, with the existing SELF
+checks.
 
-El lector seleccionado fija `/proc`, verifica procfs y su enlace self, abre el
-directorio numerico del observador, su `task/<gettid>/fdinfo` y el directorio
-numerico objetivo con NOFOLLOW/CLOEXEC. Consulta `Pid:` del fdinfo **en el mismo
-procfs** antes y despues: debe coincidir con el PID esperado. No interpreta
-NSpid como TGID inicial. Es importante usar la tabla de FD del hilo llamante:
-un hilo puede tener una tabla distinta de la del lider. Los archivos ordinarios
-se leen con limite64KiB, max4EINTR y comprobacion procfs; los enlaces de namespace
-se siguen intencionadamente y su descriptor debe pertenecer a nsfs.
+The selected reader pins `/proc`, verifies procfs and its self link, and
+opens the observer's numeric directory, its `task/<gettid>/fdinfo`, and
+the target's numeric directory with NOFOLLOW/CLOEXEC. It reads fdinfo's
+`Pid:` **in the same procfs** before and after; it must match the expected
+PID. It does not interpret NSpid as an initial TGID. The calling thread's
+FD table matters because it can differ from the leader's. Ordinary files
+are read with a 64 KiB limit, at most four EINTR retries, and procfs
+verification. Namespace links are deliberately followed and their
+descriptors must belong to nsfs.
 
-Comprueba stat PID/start_ticks esperado antes/despues, dos status PID/Tgid/UID
-real iguales y namespaces objetivo estables. Los dos contextos completos deben
-coincidir y compartir procfs device/inode. Los dos tokens kernel deben coincidir
-en TGID inicial, UID inicial y leader_start_boottime_ns; UID0 es valido.
-Fallo, permiso denegado, salida, cambio o ambiguedad devuelve ausencia motivada,
-no un cero ni una asociacion aproximada. FDs y sondas temporales se retiran.
+The reader checks the expected stat PID/start_ticks before and after,
+requires matching PID/Tgid/real UID in both status reads, and verifies
+stable target namespaces. Both complete contexts must match and share
+the procfs device/inode. Both kernel tokens must agree on initial TGID,
+initial UID, and leader_start_boottime_ns; UID 0 is valid. Failure, denial,
+exit, change, or ambiguity yields absence with a reason, not zero or
+an approximate join. Temporary FDs and probes are removed.
 
-## Dominios y limites
+## Domains and limits
 
-No exige igualdad de PID/UID entre procfs y kernel ni convierte ticks a ns.
-El UID de status se expresa en el user namespace del **observador**, no en el
-del proceso objetivo. El token conserva ambos namespaces por separado; los
-valores overflow/munged del kernel no se convierten en usernames o IDs iniciales.
-La proyeccion pidfd es local al namespace del montaje procfs; no un mapa universal.
-Fuentes Linux6.6 revisadas:
+The join does not require numeric PID/UID equality between procfs and
+the kernel or convert ticks to ns. The UID in status is expressed in the
+**observer's** user namespace, not the target process's. The token retains
+both namespaces separately. Kernel overflow/munged values are not turned
+into usernames or initial IDs. The pidfd projection is local to the procfs
+mount's namespace, not a universal map.
+Linux 6.6 sources reviewed:
 [pidfd fdinfo/poll](https://raw.githubusercontent.com/torvalds/linux/v6.6/kernel/fork.c),
-[UID en proc status](https://github.com/torvalds/linux/blob/v6.6/fs/proc/array.c),
-[tabla fdinfo por tarea](https://raw.githubusercontent.com/torvalds/linux/v6.6/fs/proc/fd.c).
+[UID in proc status](https://github.com/torvalds/linux/blob/v6.6/fs/proc/array.c),
+and [per-task fdinfo table](https://raw.githubusercontent.com/torvalds/linux/v6.6/fs/proc/fd.c).
 
-Es una observacion por extremos, no una transaccion atomica contra cambios y
-retornos ABA de credenciales/namespaces/montajes. Los inodes no son certificados
-globales y no quedan retenidos al retornar. No garantiza vida futura, conserva
-handles de namespaces, detecta cada cambio intermedio ni impide mutaciones del
-objetivo. Solo enlaza el proceso seleccionado observado; no identifica cada
-thread, aplicacion comercial, historial o trafico total. Revision71 integra
-revalidacion en [ventanas seleccionadas internas](LINUX_NETWORK_SELECTED_WINDOW.md).
-No descubre cookies de sockets externos ni multiactor.
+This is an endpoint observation, not an atomic transaction against changes
+and ABA reversions in credentials, namespaces, or mounts. Inodes are not
+global certificates and are not retained on return. It does not guarantee
+future liveness, retain namespace handles, detect every intervening change,
+or prevent target mutations. It associates only the observed selected
+process. It does not identify each thread, a commercial app, history, or
+total traffic. Revision 71 integrates revalidation into
+[internal selected windows](LINUX_NETWORK_SELECTED_WINDOW.md).
+It does not discover external socket cookies or multiple actors.
 
-Hereda requisitos/limites del [descubrimiento pidfd](LINUX_NETWORK_PIDFD.md):
-BTF/ABI de kernel compatible, BPF/FEXIT y permisos ptrace/LSM. La mascara de
-senales del caller se bloquea temporalmente en cada descubrimiento y se restaura;
-puede retrasar handlers, no tiene plazo duro ni cancelacion asincrona soportada.
-No hay ptrace attach, senal o parada del objetivo, instalacion ni configuracion
-permanente. La autorizacion de pruebas sigue limitada a hijos privados, no al
-sistema entero. Linux es la prioridad; sin implementacion Windows nueva.
+The [pidfd discovery](LINUX_NETWORK_PIDFD.md) requirements and limits
+apply: compatible kernel BTF/ABI, BPF/FEXIT, and ptrace/LSM permissions.
+The calling thread's signal mask is temporarily blocked and restored during
+each discovery. This can delay handlers; there is no hard deadline or
+supported asynchronous cancellation. The component does not attach with
+ptrace, signal or stop the target, install anything, or change permanent
+configuration. Test authorization remains limited to private children, not
+the whole system. Linux is the priority; no new Windows implementation.
 
-## Pruebas
+## Tests
 
-Fixture puro: dominios local/kernel deliberadamente distintos, namespace del
-objetivo diferente al observador, UID0, 17cambios de contexto, tres cambios kernel,
-nueve casos de contexto/token invalido y argumentos/opt-in rechazados sin captura.
-No prueba que el kernel real cambie credenciales/namespaces; simula esos extremos.
+Pure fixture: deliberately different local/kernel domains, a target
+namespace different from the observer's, UID 0, 17 context changes,
+three kernel changes, nine invalid context/token cases, and invalid
+arguments or missing opt-in rejected without capture. It simulates the
+endpoints rather than showing that the real kernel changes credentials
+or namespaces.
 
-El modo manual autorizado `--authorized-private-pidfd-session` crea un hijo
-privado que no comunica identidad kernel. El padre lee start_ticks en procfs,
-resuelve/repite el join y comprueba contra el oraculo local del harness. Rechaza
-start obsoleto, PID del padre, pipe y pidfd salido, sin fugas. Conserva prueba de
-captura TCP4096/4096B y UDP256/256B,8peeks, padre excluido, detach congelado e
-identidad incorrecta sticky. No usa estos bytes para afirmar cobertura total.
+The authorized manual `--authorized-private-pidfd-session` mode creates
+a private child that does not report its kernel identity. The parent reads
+start_ticks in procfs, resolves and repeats the join, and checks against
+the harness's local oracle. It rejects a stale start, the parent's PID,
+a pipe, and an exited pidfd without leaks. It retains capture checks for
+TCP 4,096/4,096 B, UDP 256/256 B, eight peeks, parent exclusion, frozen
+counters after detach, and sticky failure for incorrect identity. These
+bytes do not establish total coverage.
 
-CTest nativo no privilegiado `linux-network-selected-proc-native`: un worker
-hace unshare(CLONE_FILES) y reemplaza un FD pipe por pidfd conservando el mismo
-numero que sigue siendo pipe en el lider. La lectura debe resolver la tabla del
-worker; start obsoleto/pipe se rechazan y no hay fugas. Si el entorno deniega
-unshare/pidfd_open retorna77, no inventa cobertura. No cambia namespaces ni la
-tabla del lider; la tabla privada desaparece al terminar el hilo.
+Unprivileged native CTest `linux-network-selected-proc-native`: a worker
+calls unshare(CLONE_FILES) and replaces a pipe FD with a pidfd at the same
+number, which remains a pipe in the leader. The reader must resolve the
+worker's table. A stale start and a pipe are rejected, with no leaks.
+If the environment denies unshare or pidfd_open, it returns 77 rather
+than inventing coverage. It changes neither namespaces nor the leader's
+table; the private table goes away when the thread exits.
 
-Evidencia final y conteos de suites: control oficial SEGUIMIENTO.txt revision70,
-logs `work/network-join-*`. Positivos reales limitados a este WSL x86_64;
-sin verificacion de hardware/distribuciones o CI remota universal.
+Final evidence and suite counts: revision 70 in the official SEGUIMIENTO.txt
+tracker and `work/network-join-*` logs. Positive native results are limited
+to this WSL x86_64 environment, without universal hardware/distribution
+verification or remote CI.

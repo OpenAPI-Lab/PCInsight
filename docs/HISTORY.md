@@ -1,20 +1,20 @@
 # Persistent application history
 
 Since125, INTERNAL manual launch evidence uses a separate PCIMAN v1 envelope
-with embedded PCISTART v3 births and raw receipt; see STARTUP_MANUAL_STORE.md.
+with embedded PCISTART v3 births and raw receipt; see [manual evidence store](STARTUP_MANUAL_STORE.md).
 It does not alter application-history merge/retention or PCISTART formats.
 Loading historical PIDs/links never restores live child ownership or authority.
 Since126 the existing recorder has an INTERNAL manual-only owner/finalize/save
-bridge to that envelope; see STARTUP_RECORDER_MANUAL.md. Legacy recorder tables
+bridge to that envelope; see [recorder manual capture](STARTUP_RECORDER_MANUAL.md). Legacy recorder tables
 and app-history stores are unchanged; no GIO-hint acceptance or scan is needed
 for this explicit manual route.
 
 Startup captures use the SEPARATE PCISTART format, not this history format.
 Since118, PCISTART v3 optionally preserves native birth captures/window/policy;
-v1/v2 remain readable with birth data ABSENT. See STARTUP_BIRTH_STORE.md. No
+v1/v2 remain readable with birth data ABSENT. See [birth capture store](STARTUP_BIRTH_STORE.md). No
 application-history merge/retention semantics or file formats change.
 Since107, StartupImpactStore reads v1 and v2; optional recorder diagnostics cause
-v2 writes. See STARTUP_DIAGNOSTICS.md. This does not migrate or merge application
+v2 writes. See [startup diagnostics](STARTUP_DIAGNOSTICS.md). This does not migrate or merge application
 history files, and absent legacy diagnostics must not become measured zeroes.
 
 `HistoryStore` is an explicit storage API. `Monitor` collects in memory; the caller
@@ -22,16 +22,16 @@ chooses the path and when to load/save. No automatic disk writes are performed.
 
 Observed CPU history now uses separate `linux_app_history` and
 `windows_app_history` snapshot reports with per-field availability (see
-LINUX_APP_HISTORY.md and WINDOWS_APP_HISTORY.md). `snapshot.app_history` stays
+[Linux CPU history](LINUX_APP_HISTORY.md) and [Windows app history](WINDOWS_APP_HISTORY.md)). `snapshot.app_history` stays
 empty on these backends. HistoryStore still accepts legacy AppHistoryEntry only;
 it does NOT serialize either observed report. WindowsHistoryStore persists and
 merges that report in a separate format/file, preserving each metric's presence,
-support and note; see WINDOWS_HISTORY_STORE.md. Do not coerce missing metrics
+support and note; see [Windows history store](WINDOWS_HISTORY_STORE.md). Do not coerce missing metrics
 into measured zeroes or claim this legacy v1/v2 store serializes support flags.
 LinuxHistoryStore now preserves LinuxAppHistoryEntry rows in a separate format;
-see LINUX_HISTORY_STORE.md. It does not serialize the outer report's status or
+see [Linux history store](LINUX_HISTORY_STORE.md). It does not serialize the outer report's status or
 restore F03 resources/baselines. H04 now publishes independent observed network
-periods in linux_network_app_history; see LINUX_NETWORK_APP_HISTORY.md. Keep CPU
+periods in linux_network_app_history; see [Linux network history](LINUX_NETWORK_APP_HISTORY.md). Keep CPU
 and network files separate; never merge independent periods by matching paths.
 H02 covers the legacy
 store, not this Linux format. The following example requires explicitly supplied legacy entries whose
@@ -40,7 +40,7 @@ inventing zeroes for absent network/notification metrics.
 
 Since2026-10-19, LinuxNotificationObserver provides a separate opt-in observed
 report for successful Notify calls, with untrusted desktop-entry hints and
-connection/period scope; see LINUX_NOTIFICATIONS.md. It does NOT populate the
+connection/period scope; see [Linux notifications](LINUX_NOTIFICATIONS.md). It does NOT populate the
 CPU report or legacy integers, and HistoryStore does not serialize it. Do not
 join its identities to executable CPU history or replace unknowns with zero.
 
@@ -51,7 +51,7 @@ layout and binary identity) in the storage API. Use `AppHistorySample` from
 counters unknown, even positive raw counters: v1/v2 did not record availability.
 Raw values remain accessible; neither conversion nor import rewrites a file.
 There is no implicit conversion of the measured view to legacy storage.
-See METRIC_AVAILABILITY.md for the contract and native projection helper.
+See [metric availability](METRIC_AVAILABILITY.md) for the contract and native projection helper.
 
 ```cpp
 auto previous = pcinsight::HistoryStore::load(path);

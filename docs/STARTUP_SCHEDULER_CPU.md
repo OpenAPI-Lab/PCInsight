@@ -22,7 +22,8 @@ This relationship is grounded in the Linux clock's group sampling code and the
 libc clock selection, not conversion of USER_HZ to supposedly equivalent counters.
 See [Linux v6.6 POSIX CPU clocks](https://github.com/torvalds/linux/blob/v6.6/kernel/time/posix-cpu-timers.c)
 and [glibc clock_getcpuclockid](https://github.com/bminor/glibc/blob/master/sysdeps/unix/sysv/linux/clock_getcpuclockid.c).
-The selected final-release source/limits remain in STARTUP_FINAL_RESOURCES.md.
+The source and limits for selected final-release accounting are documented in
+[final resource counters](STARTUP_FINAL_RESOURCES.md).
 
 An owned CLOEXEC pidfd must remain non-exited before/after the read. Genuine
 procfs, matching caller PID namespace and PID/start identity are bracketed as

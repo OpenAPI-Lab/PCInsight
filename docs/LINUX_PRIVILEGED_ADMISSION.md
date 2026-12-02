@@ -1,102 +1,119 @@
-# L05 — admisión por conexión y presión de colas
+# L05 — per-connection admission and queue pressure
 
-Revision156, 2026-11-02. Unidad interna implementada y probada. No configura el
-broker/OS ni instala/activa helper. L05 sigue E; ejecución OFF por defecto.
+Revision 156, 2026-11-02. Internal unit implemented and tested. It does not
+configure the broker or OS or install or activate a helper. L05 remains E;
+execution is OFF by default.
 
-## Alcance y orden
+## Scope and order
 
-PrivilegedAdmission es un token bucket compartido por los dos endpoints de una
-CONEXIÓN RECEPTORA, con otro bucket por remitente único asignado por D-Bus. No
-es por UID, persona, proceso o sistema entero. Abrir otra conexión de cliente
-cambia su key pero NO reinicia el bucket compartido del receptor. Abrir otro
-receptor nuevo sí crea otro límite; la futura configuración de helper debe
-controlar cuántos receptores existen. No hay una supuesta identidad de payload.
+PrivilegedAdmission is a token bucket shared by the two endpoints of one
+RECEIVER CONNECTION, with another bucket per unique sender assigned by
+D-Bus. It is not per UID, person, process, or system. Opening another client
+connection changes its key but does NOT reset the receiver's shared bucket.
+Opening a new receiver creates a separate limit; future helper configuration
+must control how many receivers exist. Payload claims are not treated as
+identity.
 
-admit_request comprueba conexión propia, mensaje actual y tipo1, toma sender del
-header del broker y lee contadores locales de cola, sin RPC de identidad/polkit.
-Rechazo => no crea presupuesto155 ni hace preflight/identidad/Authority/Manager
-del flujo solicitado. Sigue existiendo el coste local de validar la conexión,
-metadatos y emitir la respuesta. Gates OFF/busy de control salen aún antes por
-su ruta barata; no se consideran admitidos ni consumen cuotas.
+admit_request checks the owned connection, current message, and message
+type 1. It takes the sender from the broker header and reads local queue
+counters, without identity or polkit RPCs. Rejection creates no
+[revision 155 budget](LINUX_PRIVILEGED_BUDGET.md) and performs no preflight,
+identity, Authority, or Manager work for the requested flow. Local connection
+and metadata validation and reply generation still have a cost. The control
+OFF/busy gates return even earlier through their low-cost path. They are not
+counted as admitted and consume no quota.
 
-## Configuración protegida e inmutable por receptor
+## Protected configuration fixed per receiver
 
-En PrivilegedBusEndpoint, solo desde el mecanismo C++, nunca desde el mensaje:
+PrivilegedBusEndpoint is configured only by the C++ mechanism, never by a
+message:
 
-| Parámetro | Defecto | Rango |
+| Parameter | Default | Range |
 | --- | ---: | ---: |
-| Burst compartido / recarga por segundo | 64 / 16 | 1..512 / 1..1024 |
-| Burst por sender / recarga por segundo | 16 / 4 | 1..512 / 1..1024 |
-| Senders almacenados | 64 | 1..256 |
-| Expiración idle | 300s | 1..300s |
-| Umbral cola read / write | 64 / 64 mensajes | 1..1024 |
+| Shared burst / refill per second | 64 / 16 | 1–512 / 1–1,024 |
+| Per-sender burst / refill per second | 16 / 4 | 1–512 / 1–1,024 |
+| Stored senders | 64 | 1–256 |
+| Idle expiration | 300 s | 1–300 s |
+| Read / write queue threshold | 64 / 64 messages | 1–1,024 |
 
-Idle debe ser al menos el tiempo de recarga completa del bucket sender, para
-que expirar/recrear una key no regale créditos anticipados. No se deshabilita
-el guard con0: configuración inválida rechaza la conexión. Los perfiles de
-regresión usan explícitamente burst256/rate512; NO cambian los defaults reales.
+The idle interval must be at least the time it takes to refill a sender
+bucket completely, so expiration and recreation cannot grant credits early.
+Zero does not disable the guard; invalid configuration rejects the connection.
+Regression profiles explicitly use burst 256 and rate 512; they do NOT
+change the production defaults.
 
-Créditos enteros en microtokens, sin floating point; reloj monotónico/mutex y
-conservación de fracciones. Se carga primero el bucket compartido: rechazos por
-sender o tabla llena consumen esa cuota también. Tabla llena rechaza keys nuevas,
-sin expulsar activas. Solo entradas idle expiran; no se almacena una key en cada
-rechazo cuando la cuota compartida está agotada. Reloj inválido/retroceso o fallo
-de asignación deshabilita la instancia; no se restablece por petición del cliente.
-No hay cola de solicitudes diferidas, retries, espera hasta recarga o fallback.
+Credits are integer microtokens, with no floating point. The implementation
+uses a monotonic clock and mutex and retains fractional credit. The shared
+bucket is charged first: per-sender or full-table rejections also consume
+shared quota. A full table rejects new keys without evicting active ones.
+Only idle entries expire. Rejections when the shared quota is exhausted do
+not add keys. An invalid or backwards clock or allocation failure disables
+the instance; a client request cannot reset it. There is no deferred request
+queue, retry, wait for refill, or fallback.
 
-El guard no asegura equidad: clientes con muchas conexiones pueden evadir el
-límite sender o llenar la tabla hasta su TTL; la cuota compartida y memoria
-acotada siguen protegiendo ese receptor. No se promete inmunidad global a DoS.
+The guard does not guarantee fairness. Clients with multiple connections
+can bypass the per-sender limit or fill the table until entries expire. The
+shared quota and bounded memory still protect that receiver. There is no
+guarantee against system-wide denial of service.
 
-## Qué significa presión de cola
+## What queue pressure means
 
-sd_bus_get_n_queued_read/write observan mensajes ya pendientes en el objeto bus.
-Si un contador supera el umbral, se rechaza trabajo antes de RPCs costosas. Error
-o símbolos ausentes => rechazo, no suposición0. No se hace flush/drain/close de
-forma implícita ni se cancelan operaciones anteriores.
+sd_bus_get_n_queued_read/write observe messages already queued in the bus
+object. If either count exceeds its threshold, work is rejected before
+expensive RPCs. An error or missing symbols causes rejection, not an assumed
+zero. There is no implicit flush, drain, close, or cancellation of earlier
+operations.
 
-NO es un límite duro de cola, bytes, mensaje, socket, broker o memoria antes de
-la decodificación de sd-bus. Los contadores se leen DESPUÉS de recibir el mensaje;
-un atacante podría consumir recursos de transporte antes del handler. El host
-debe definir backpressure/cierre y respuestas acotadas bajo presión de escritura;
-este guard no limita replies generados por otro código ni tráfico de señales.
-La configuración de transporte/broker y sus límites previos a recepción quedan
-pendientes; no se modifica la configuración del host para simular esa garantía.
+This is NOT a hard limit on queues, bytes, messages, sockets, the broker,
+or memory before sd-bus decoding. The counters are read AFTER receipt.
+Transport resources can already be consumed before the handler. The host
+must define backpressure, connection closure, and bounded replies under
+write pressure. This guard does not limit replies generated by other code
+or signal traffic. Transport and broker configuration and pre-receive limits
+remain pending. Host configuration is not changed to simulate those guarantees.
 
-## Evidencia156
+## Revision 156 evidence
 
-tests/linux_privileged_admission.cpp: cuota compartida/sender, carga de rechazos,
-recarga parcial/exacta e idle, tabla llena sin evicción activa, TTL seguro,
-presión read/write inyectada y fronteras, sender inválido, configuración inválida,
-retroceso submicrosegundo/fallo de reloj y32 threads con exactamente una admisión.
+tests/linux_privileged_admission.cpp covers shared and per-sender quotas,
+charging rejections, partial and exact refill and idle expiry, a full table
+without active eviction, safe TTL, injected read/write pressure and boundaries,
+invalid sender and configuration, sub-microsecond clock reversal and clock
+failure, and 32 threads with exactly one admission.
 
-tests/linux_privileged_receiver.cpp añade modo --admission en un broker PRIVADO
-REAL/libsystemd REAL, Authority y Manager SIMULADOS. Política burst compartido3/
-sender2/rate1: autoriza una solicitud, ejecuta una operación MODELO y rechaza tres
-adicionales. Control y auth-only comparten créditos; nuevo sender del segundo
-cliente no evade cuota compartida. Rechazo de control sin budget/dispatch, auth
-sin check, contadores congelados:5peticiones/2checks/1Manager/1Subscribe. Ningún
-servicio real afectado. Lectura normal de contadores de cola nativa verificada;
-no se provocó una inundación de colas reales en esta unidad.
+tests/linux_privileged_receiver.cpp adds --admission with a REAL PRIVATE
+broker and REAL libsystemd and SIMULATED Authority and Manager. Shared burst
+3, sender burst 2, and refill rate 1 authorize one request, execute one
+MODELED operation, and reject three more. Control and authorization-only
+share credits. A new sender on the second client does not bypass the shared
+quota. Rejected control has no budget or dispatch; rejected authorization
+has no check. Counts stop at five requests, two checks, one Manager call,
+and one Subscribe. No real service is affected. Normal native queue counter
+reads were verified; real queues were not flooded in this unit.
 
-El modo de regresión155 mantiene56peticiones/32checks/18Manager/2Subscribe con
-perfil alto explícito; conserva deadlines, jobs, cleanup y señales falsas.
-Linux185/185 +150 ejecuciones L05 (15tests10 veces;20brokers entre ambos modos),
-MSVC20 admisión portable/args/fallback y2 consumidores SDK reinstalados/relinkados
-exit0. FD/cleanup correctos, builds inicial/full/final limpios. Logs
-work/privileged-admission-*. Sin API/layouts/formatos públicos, Monitor/SystemActions
-o CI remota nuevos. No instalación de helper, elevación, polkit/aceptación reales.
+The revision 155 regression mode keeps 56 requests, 32 checks, 18 Manager
+calls, and two Subscribe calls under the explicit higher-limit profile.
+It retains deadline, job, cleanup, and forged-signal checks. Linux 185/185
+plus 150 L05 runs (15 tests repeated ten times, including 20 broker runs
+across both modes); 20 portable MSVC admission/argument/fallback runs; and
+two reinstalled and relinked SDK consumers exiting 0. FD and cleanup checks
+passed. Initial, full, and final builds were clean. Logs:
+work/privileged-admission-*. No new public API, layouts, formats,
+Monitor/SystemActions changes, or remote CI. No helper installation,
+elevation, real polkit, or real-world acceptance.
 
-Actualización157: [contrato de frontera](LINUX_PRIVILEGED_TRANSPORT.md) verificado
-solo en broker privado con límites. No sirve como garantía por helper en el bus
-compartido. Se pidió decisión entre aplazar despliegue L05/seguir K03 y ampliar a
-canal Unix privado; no se elige por silencio. Evidencia156 anterior histórica.
+Update 157 verified the [transport boundary contract](LINUX_PRIVILEGED_TRANSPORT.md)
+only with a private broker configured with limits. It does not establish
+per-helper guarantees on the shared bus. The user was asked to choose
+between deferring L05 deployment and continuing K03, or expanding to a
+private Unix channel; silence does not select either. Revision 156 evidence
+above is historical.
 
-Plan histórico156: cerrar contrato de límites de transporte/despliegue y sus dependencias
-antes de aceptación real. No instalar/activar/elevar ni tocar servicios reales
-sin autorización específica. OpenRC148 solo control explícito intacto;
-SysV/K03/I07/UAC conservados. C60/E10/P3/B2+3X excluidas:80%/20%.
+Historical revision 156 plan: finalize transport and deployment limits and
+their dependencies before real acceptance. Do not install, activate, elevate,
+or touch real services without specific authorization. OpenRC revision 148
+stays limited to explicit control; SysV/K03/I07/UAC are unchanged.
+C60/E10/P3/B2 plus three excluded X: 80% closed, 20% open.
 
-Fuentes primarias: [contadores de cola sd-bus](https://www.freedesktop.org/software/systemd/man/latest/sd_bus_get_n_queued_read.html)
-y [ABI sd-bus](https://raw.githubusercontent.com/systemd/systemd/main/src/systemd/sd-bus.h).
-Bucket, límites y política de rechazo son contratos PCInsight.
+Primary sources: [sd-bus queue counters](https://www.freedesktop.org/software/systemd/man/latest/sd_bus_get_n_queued_read.html)
+and [sd-bus ABI](https://raw.githubusercontent.com/systemd/systemd/main/src/systemd/sd-bus.h).
+The bucket, limits, and rejection policy are PCInsight contracts.

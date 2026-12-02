@@ -1,2503 +1,2642 @@
-# Estado real de implementación
-
-Para el alcance de la entrega pública, empieza por [SUPPORT_STATUS.md](SUPPORT_STATUS.md).
-Los checkpoints siguientes son evidencia histórica; no convierten todos los
-campos o proveedores en completos ni representan CI remota.
-
-Este documento evita confundir un campo definido en la API con una métrica ya implementada.
-
-Checkpoint172: [verificador de hardware Linux](LINUX_HARDWARE_EVIDENCE.md)
-contra SDK instalado 0.2.0; prueba sintética y WSL 10/10 cada una, regresión
-Linux 200/200. N02/G07 siguen bloqueadas por falta de evidencia física.
-Oficial 60/75=80%. Espejo ClickUp: 90140278768612.
-
-Checkpoint171: [evidencia firmware](LINUX_FIRMWARE_VIRTUALIZATION_EVIDENCE.md),
-B08 E→E. WSL sin rutas OEM/KVM sondeadas; 10/10 focales, sin positivo físico
-ni código nuevo. Oficial 60/75=80%. Espejo ClickUp: 90140278765329.
-
-Checkpoint170: [CI Linux](LINUX_CI.md) N01 P→E. Ensayo local de la etapa de
-verificación Release: Linux200/200, entrega12/12, marcador1/1 y rechazos
-controlados. Windows intacto, sin push ni CI remota. Oficial60/75=80%.
-Espejo ClickUp: 90140278762897.
-
-Checkpoint169: [política del SDK](SDK_VERSION_POLICY.md) y manifiesto Linux de
-54 archivos verificados; rechazo del digest alterado, marcador1/1, baseline3/3,
-Linux200/200. A05 E sin declaración ABI1.0 ni cambios de biblioteca/versionado.
-Siguiente revisión CI Linux N01. Oficial 60/75=80%. Espejo ClickUp: 90140278761934.
-
-Checkpoint168: [línea base Linux](LINUX_ABI_BASELINE.md) A05 E→E. Sonda SDK
-instalado: 15 firmas/tipos, 28 tamaños/alineaciones, perfil GCC13.3.0/libstdc++
-20240904. Tres pruebas/30 recorridos y Linux200/200. Sin cambio de biblioteca
-ni declaración de ABI1.0. Oficial 60/75=80%. Espejo ClickUp: 90140278760856.
-
-Checkpoint167: [marcador de headers](SDK_HEADER_COMPATIBILITY.md), A05 P→E.
-Linux/MSVC SDK coincidencia exit0 y rechazo de símbolo alternativo tras
-compilación; archivo Linux anterior rechazado, g++ directo exit0 y Linux200/200.
-SDK 0.2.0; sin cambios de layout/vtable/formatos ni garantía ABI1.0.
-Control oficial 60/75=80%. Espejo ClickUp: 90140278759496.
-
-Checkpoint166: [auditoría de entrega Linux](LINUX_DELIVERY_AUDIT.md) R01–R20.
-SDK dedicado: 53 archivos, aceptación exacta 0.2.0/rechazo 0.2.1, seis ejemplos
-12/12 y enlace directo g++ exit0. Linux200/200. N03 global abierto; siguiente
-revisión Linux de compatibilidad A05, no ABI1.0. Oficial 60/75=80%.
-Espejo ClickUp: 90140278755570.
-
-Checkpoint165: [Servicios Linux](LINUX_SERVICES_REQUIREMENTS.md) trazados
-por proveedor; ejemplo SDK solo lectura con inventario systemd sin fallback
-y consulta de detalles. Linux200/200+20 focales, MSVC10 portables, 25 enlaces.
-Sin cambio biblioteca/ABI. N03 E, sigue auditoría de entrega Linux. K03 y L05
-no cerrados; control SysV pendiente de autorización. Oficial 60/75=80%.
-Consumidor SDK: self-test y muestra exit0, 199 filas systemd sin fallback.
-Espejo ClickUp: 90140278753524.
-
-Checkpoint164: [Usuarios y sesiones Linux](LINUX_USERS_REQUIREMENTS.md)
-trazados con scopes separados CPU/RAM, disco y red parcial; ejemplo SDK
-sin acciones ni captura. Linux198/198+20 focales, MSVC10 portables, 20 enlaces.
-Sin cambio de biblioteca/ABI. N03 E, sigue Services; oficial 60/75=80%.
-Consumidor SDK self-test/muestra exit0. Espejo ClickUp: 90140278752093.
-
-Checkpoint163: [Startup Apps Linux](LINUX_STARTUP_REQUIREMENTS.md) trazado:
-configuración, elegibilidad e impacto separados; ejemplo de inventario y
-Properties sin mostrar valores crudos ni ejecutar acciones. Linux196/196+20
-focales, MSVC10 portables, 29 enlaces. I07 abierto y ABI intacta. N03 E; sigue
-Users. Avance oficial 60/75=80%, 15/75 abiertas.
-Consumidor SDK: self-test y muestra exit0. Espejo ClickUp: 90140278750348.
-
-Checkpoint162: [App history Linux](LINUX_APP_HISTORY_REQUIREMENTS.md) trazado
-con ejemplo SDK de CPU/red/notificaciones separadas y legado sin contadores
-medidos. No activa BPF/observador ni escribe historial. Linux194/194+20 focales,
-MSVC10 portables y 16 enlaces verificados. N03 E, siguiente Startup. Sin cambios
-de biblioteca/ABI/formatos; control oficial 60/75=80%, 15/75 abiertas.
-Consumidor del SDK instalado: self-test y muestra exit0. Espejo ClickUp: 90140278748341.
-
-Checkpoint161: [Processes/Details y acciones Linux](LINUX_PROCESS_REQUIREMENTS.md)
-trazados con ejemplo SDK solo lectura, salida SELF e informe de red parcial
-separado por bucket/lane. Run new task, End task y Efficiency documentados,
-no invocados por el ejemplo. Linux192/192+40 focales, MSVC20 portable. N03 sigue
-abierto; App history es el siguiente bloque. Sin cambio de ABI/biblioteca ni
-autorización SysV inferida. Conteo oficial 60/75=80%, 15/75 abiertas.
-Consumidor SDK self-test y muestra SELF exit0. Espejo ClickUp: 90140278746290.
-
-Checkpoint160: [contrato Performance Linux](LINUX_PERFORMANCE_REQUIREMENTS.md)
-terminado: campos públicos/unidades/soporte/test/límites CPU/RAM/disco/red/GPU,
-ventana60s y diferencias Windows explícitas. Ejemplo linux_performance.cpp solo
-SDK, ayuda por defecto, --self-test puro, --sample dos lecturas, sin acciones ni
-captura. Desconocido distinto de0/false, NaN/permisos/padres/zram vacío/motores
-verificados. Linux190/190+20focales,MSVC10,consumer SDK instalado/relinkado con
-selftest/sample0,65 enlaces comprobados/builds sin warnings de código. Logs
-work/performance-contract-*. Biblioteca productiva/layouts intactos. N03 E:
-faltan trazabilidad otros bloques/acciones, entrega/auditoría y riesgos históricos
-NO corregidos. G07/N02/B08 y K03 aceptación real siguen; SysV sin permiso explícito.
-L05/I07/Windows conservados; no instalación/elevación/serviciosreales/eBPF/CIclaim.
-C60/E10/P3/B2+3X=80%/20%, TXT autoridad, sin IDs/crédito parcial.
-Espejo160 confirmado: comentario90140276895356; título remoto60% histórico.
-
-Checkpoint159: [API pública OpenRC](LINUX_OPENRC_CONTROL_PUBLIC.md) instalada:
-LinuxOpenrcService open/request/close y Runner wait/terminate_runner/PID diagnóstico.
-Selección conserva FD/metadata/directorios/contexto UID-GID; revoca cambios, exige
-consentimiento, consume al devolver hijo; sin reabrir otro destino/retry automático.
-Salida/ACK NO estado del servicio. Default-off, lector/Monitor/SystemActions intactos.
-Linux188/188 +50 OpenRC, MSVC20 portable, SDK3 consumidores relinkados0 (nuevo
-consumer SOLO SDK instalado), FD/limpieza/builds finales correctos. D9025 inicial
-UNDEBUG esperado, sin warnings de código finales. Modelo privado NO OpenRC real,
-sin instalar herramientas/elevación/servicios reales/CIclaim. K03 E: integración
-pública terminada; aceptación real pendiente. Sondeo read-only PATH no localiza
-runit/s6/OpenRC, no ausencia global; consulta SysV emitida, permiso aún NO concedido.
-L05 despliegue aplazado/I07/Windows intactos. C60/E10/P3/B2+3X=80%/20%; TXT autoridad.
-Espejo159 confirmado: comentario90140276888517; título remoto60% histórico.
-
-Checkpoint158: [control OpenRC interno](LINUX_OPENRC_CONTROL.md) implementado
-opt-in/OFF, solo start/stop/restart explícitos. Runtime ELF fijado, script/rutas
-protegidas y revalidadas, entorno/FD cerrados, gating/pidfd, ACK y waitid(P_PIDFD),
-salida/timeout y cancelación explícita solo del runner. No equivale a estado vivo
-ni stop del servicio. Pruebas con modelo privado, nunca OpenRC/servicios reales.
-Linux187/187 +40 recorridos OpenRC; MSVC10 portable, SDK2consumidores relinkados0,
-FD/limpieza/builds finales correctos. Primeros fallos compilación/clockskew en logs
-preservados, entrega limpia. No API pública/Monitor/SystemActions nuevos ni install
-de dependencias/elevación/CIclaim. K03 E: siguiente integración pública con selección
-y consentimiento, luego aceptación real según entorno/permisos. L05 despliegue E
-aplazado, no canal Unix nuevo; SysV/I07 conservados. TXT autoridad, C60/E10/P3/B2+3X,
-80% cerrado/20% abierto, sin IDs ni crédito parcial. Checkpoints anteriores históricos.
-Espejo158 confirmado: comentario90140276877977; título remoto60% histórico.
-
-Checkpoint157: [frontera de transporte](LINUX_PRIVILEGED_TRANSPORT.md) probada:
-perfil SOLO TESTS en broker privado real limita mensaje32KiB, rechaza string64KiB
-sin entrar al handler y sigue atendiendo otro cliente.3intentos/2entradas/2auth/
-0Manager. Los límites son del broker, NO por helper; no instalar en bus compartido.
-CuotasFD0 iniciales bloquearon auth; fallo preservado y fixture positivo corregido.
-Linux186+160L05/30brokers, MSVC10args/SDK2consumer0/FDcleanup/buildsLinuxclean.
-Biblioteca de producción sin cambios/APIlayoutformatos públicos/Monitor/SystemActions
-intactos. NO transporte productivo nuevo/instalación/elevación/serviciosreales/
-polkitreal/aceptación/CIclaim. L05 E: decisión pedida, todavía pendiente, entre
-aplazar despliegue L05 y seguir K03/OpenRC (recomendado), o ampliar a canal Unix
-privado. No broker runtime extra ni cambio global del host inferidos. Proceso/
-cargador/política-consentimiento/aceptación/UAC pendientes, K03/I07 conservados.
-OpenRC148solo control explícito intacto. C60/E10/P3/B2,3X:80%/20%, sin IDs/crédito.
-Espejo157 confirmado: comentario90140276862936; título remoto60% histórico.
-
-Checkpoint156: [admisión y presión de colas](LINUX_PRIVILEGED_ADMISSION.md) terminadas.
-Bucket por conexión receptora +senderbroker, default64/16s y16/4s, tabla64/idle300s,
-crédito entero/mutex/TTL>=recargacompleta/noevicciónactiva; colas read/write64
-rechazan trabajo antesRPC. Sin garantía porUID/fairness/globalDoS, queuebyte/pre-
-recepción/replies no acotados por este guard. Ambos endpoints comparten admisión;
-OFF/busy salen antes. Broker/libsystemd REALES privados, Authority/Manager SIM:
-modo5requests2auth1Manager1Sub prueba rechazo sinbudget/check/dispatch y nuevo
-sender no evade cuota compartida. Regresión56requests32auth18Manager2Sub usa
-perfilalto explícito, no default cambiado. Linux185+150L05/20brokers, MSVC20
-admissionargs/SDK2consumer0/FDcleanup/buildsLinuxclean. L05 E: contrato transporte/
-despliegue y aceptación reales pendientes; sin install/helperactivado/elevación/
-serviciosreales/polkitreal/APIlayoutformatos públicos/Monitor/SystemActions/CIclaim.
-OpenRC148solo controlexplícito intacto, SysV/K03/I07/UAC conservados.
-C60/E10/P3/B2,3X:80%/20%; sin nuevosIDs/crédito parcial. TXT autoridad.
-Espejo156 confirmado: comentario90140276857313; título remoto60% histórico.
-
-Checkpoint155: [presupuesto por solicitud](LINUX_PRIVILEGED_BUDGET.md) terminado:
-steadyclock/mutex/1ms..30s/1..128RPC instrumentadas (default5s96), misma instancia
-en identity/daemon/Authority/Manager/match/Subscribe/dispatch, RAII timeout default
-restaurado y explicitcall=minremaining. Owned auth-only también5s96; legacyraw
-sin budget conserva contrato previo. Cooperativo NO deadline absoluto ni rate/
-queue/byte limit de transporte; timeoutpostattempt UNKNOWN PUDO actuar/no retry.
-Broker/libsystemd REALESprivados, Authority/Manager SIM:56req32auth18Manager2Sub,
-retenciones antes/después de envío prueban retorno previo a liberarlas; restorenative
-2s porrequest. Linux183+130L05/10broker, MSVC20budgetargs/SDK2consumer0/FDcleanup.
-Clockskew inicial preservado, finalbuildclean/suitefinal183 sin tocarreloj/mtime.
-L05 E siguiente admisión/transporte-colas; despliegue-proceso-cargador/polkitreal/
-aceptación/UAC pendientes. Sin APIlayoutformatos públicos/Monitor/SystemActions/
-install/helperactivado/elevación/serviciosreales/CIclaim. OpenRC148controlsolo
-explícito intacto, SysV/K03/I07 conservados.
-C60/E10/P3/B2,3X:80%/20%; sin nuevosIDs/crédito parcial. TXT autoridad.
-Espejo155 confirmado: comentario90140276845885; título remoto60% histórico.
-
-Checkpoint154: [seguimiento asíncrono de jobs](LINUX_PRIVILEGED_JOBS.md) terminado.
-Match+Subscribe al owner antes del dispatch, caché por conexión/owner y slot
-propiedad de conexión; datos compartidos/snapshot thread-safe sin calls al bus.
-uoss/body/sender/bus/ID-pathuint32-unit, early64/event4096/pendingwatches64,
-duplicates/conflicts/future-result/deadline1ms..30s, pending/completed/failed/
-unknown. Timeout/revocación NO cancelan; completed NO estado actual de servicio.
-Broker/libsystemd REALES privados, Authority/Manager SIMULADOS:50requests29auth16
-Manager2Subscribe, spoof ignorado/suscripciónfallida sin dispatch/FDcleanup.
-Linux182+120repeatL05/10broker, MSVC20FSMargs/SDK2consumer0/buildsLinuxclean.
-Sin API/layouts/formatos públicos/Monitor/SystemActions/helperinstalado/activación/
-elevación/serviciosreales/polkitreal/aceptación/CIclaim. L05 E: siguiente límites/
-deadline agregado del receptor; despliegue-proceso-cargador/polkit reales pendientes.
-OpenRC148solo controlexplícito intacto, SysV/K03/I07/UAC conservados.
-C60/E10/P3/B2,3X:80%/20%; sin nuevosIDs/crédito parcial. TXT autoridad.
-Espejo154 confirmado: comentario90140276834738; título remoto60% histórico.
-
-Checkpoint153: [ejecución cerrada interna](LINUX_PRIVILEGED_EXECUTION.md) OFF defecto.
-ControlSystemService separado de auth-only, freshauth/context/gate/policy/conn/
-Managerowner-UID revalidados, método start-stop-restart+unit/replace fijos al owner
-único; un dispatch autostart0-interactive0/5s, sin retry. Receipt cookie/sender/
-signature/path exacto=job_queued NO completion. Fallos/cambios tras intento envío
-=dispatch_unknown (PUDO actuar), no rollback/retry ni atomicidad de revocación.
-Broker/libsystemd REALES privados, Authority y Manager SIMULADOS;41requests20auth/
-8Manager porrecorrido, ninguno servicio real. Linux181+110repeatL05/10broker,
-MSVC20defaultsargs/SDK2consumer0/FDcleanup. Clockskew inicial preservado, build
-incremental limpio/suitefinal181 sin tocar reloj. Sin APIlayoutformatos/acciones
-públicas/helperinstalado/elevación/polkitreal/aceptación/CIclaim. L05 E: siguiente
-límites y seguimiento jobs, despliegue/cargador/polkit reales pendientes. OpenRC148
-solo controlexplícito intacto, SysV/K03/I07/UAC conservados.
-C60/E10/P3/B2,3X:80%/20%; sin nuevosIDs/crédito parcial. TXT autoridad.
-Espejo153 confirmado: comentario90140276823908; título remoto60% histórico.
-
-Checkpoint152: [ancla y conexión propias](LINUX_PRIVILEGED_CONNECTION.md).
-Ancla absoluta sin symlinks/ancestros inseguros, PID/EUID/mount-user namespaces
-del hilo; stickyancestorsOFF defecto (ON explícito solo pruebas/tmp). Conexión
-nueva endpoint/UIDnodo/peer separados, Hello/Unix-stream-peercred/CLOEXEC/ready,
-fds0/anonymous0/interactive0/exitdisconnect0/timeout<=5s; sin default/envbus/CLI.
-Generación por conexión y revocación persistente; receptor unido a su bus con
-postrevalidación. Broker/libsystemd REALES privados/Authority SIMULADA,22requests/
-9checks: cambio de directorio durante Authpositiva => UNKNOWN/conexión revocada.
-Linux180/180+100repeatL05 (10broker), MSVC20args/fallback, SDK2consumer0/FDcleanup.
-Warnings iniciales indentación corregidos/preservados, verified/finalbuildclean.
-No proceso/cargador endurecidos/helper operativo/polkitreal/ejecutor/instalación/
-elevación/serviciosreales/APIlayoutformatos/CIclaim. L05 E: siguiente límites/
-flujo cerrado/despliegue antes de aceptación; sin autoridad de activar/instalar.
-OpenRC148controlsolo explícito intacto, SysV/K03/I07/UAC conservados.
-C60/E10/P3/B2,3X:80%/20%; sin nuevosIDs/crédito parcial. TXT autoridad.
-Espejo152 confirmado: comentario90140276816812; título remoto60% histórico.
-
-Checkpoint151: [política protegida L05](LINUX_PRIVILEGED_POLICY.md), parser cerrado
-96KiB/256reglas, lectura openat desde ancla/UID confiables, permisos/tipos/enlaces/
-rutas y revalidación, sin shell. Almacén con generaciones/refresh invalidante sin
-fallback; receptor gestionado descarta invalidez durante identidad/autorización.
-Broker/libsystemd privados REALES, Authority SIMULADA:21solicitudes/8checks,
-incluye respuesta positiva descartada tras invalidación y recuperación.
-Linux179/179+90repeatL05 (10broker), MSVC20 parser/args/fallback, SDK2consumer0,
-FDclean/cleanupprivado/buildsLinuxlimpios. Sin API/layout/formatos/acciones nuevos.
-No bootstrap seguro de proceso/ancla/cargador, watcher, ejecutor, polkitreal,
-instalación/elevación/aceptación/CIclaim; L05 E, siguiente bootstrap/conexión.
-OpenRC148 solo control explícito intacto; SysV/K03/I07/UAC conservados.
-C60/E10/P3/B2,3X:80%/20%; sin nuevosIDs/crédito parcial. TXT autoridad.
-Espejo151 confirmado: comentario90140276807772; título remoto60% histórico.
-
-Checkpoint150: [receptor cerrado L05](LINUX_PRIVILEGED_RECEIVER.md) terminado:
-método/path/interfaz/firma exactos, versión/operación/intención/unidad/preflight,
-sin campos de identidad del cliente. Transporte libsystemd/broker/UID/owner/
-seriales REALES en bus privado sin activación; Authority SIMULADA, no polkitd.
-16solicitudes/5checks por recorrido, falsificación sender no suplanta al cliente,
-11rechazos sin Authority, start/stop/restart observados y deny conservador.
-Linux178/178+80repeatL05 (10broker), MSVC10args/fallback, SDK2consumerrelinked0,
-FDclean/cleanup privado; build inicial clockskew preservado/final limpio.
-No helper operativo/ejecutor/consentimiento humano demostrado/política real/
-instalación/elevación/acciones ni API/layout/formatos/CIclaim nuevos.
-L05 E: siguiente config protegida/ciclo de vida, luego ejecutor/aceptación.
-OpenRC148 control explícito intacto, SysV/K03/I07/UAC conservados.
-C60/E10/P3/B2,3X:80%/20%; sin IDs/crédito parcial. TXT autoridad.
-Espejo150 confirmado: comentario90140276799432; título remoto60% histórico.
-
-Checkpoint149: [CheckAuthorization nativo](LINUX_PRIVILEGED_NATIVE_AUTHORIZATION.md)
-implementado y unido al coordinador con factory congelada. Preflight/subject-owner/
-identitybefore-after/sender-cookie/type-signature/parserbounded64-128-4096-16KiB/
-duplicates-trailing rechazos, autostart0/interaccionOFF, sin retry/caché/ejecutor.
-Linux176/176+60repeatL05, MSVC10args/fallback, SDK2consumerrelinked0/FDclean.
-ABIlibsystemd SIMULADA/socketkernel real privado, NO Authority/brokerreal/cliente
-autenticadoreal/helper/receiver/dialogos reales/ejecución/instalación/aceptación.
-Clockskew inicial preservado; incremental final limpio/suite176 sin tocar reloj.
-Sin API/layout/formatos/Monitor/SystemActions/Windowsfeature/N03fix/CIclaim nuevos.
-L05 E: siguiente receptor aislado/payloadcerrado/identidadtransporte real, después
-bootstrap/config segura/ejecutor/aceptación. Permiso OpenRC148 SOLO control
-explícito intacto, SysV sin extensión; K03/I07/UAC conservados.
-C60/E10/P3/B2,3X:80%/20%, sin nuevosIDs/crédito parcial.
-Espejo149 confirmado: comentario90140276792674; TXT autoridad.
-
-Checkpoint148 (2026-11-02): [autorización OpenRC vigente](LINUX_OPENRC_CONTROL_DECISION.md).
-Usuario aprueba scripts/runtime existentes SOLO start/stop/restart explícitos,
-opt-in/OFF/pruebas privadas, nunca datos/instalación/elevación/servicios reales.
-NO permiso SysV/helper/polkit/autostart. Retira decisión132, no implementa ejecutor,
-valida aceptación ni cierra K03; frases anteriores sinexcepción OpenRC son históricas.
-L05 sigue operativa, siguiente CheckAuthorization nativo aislado; al retomar K03
-no repetir permiso de desarrollo, pero cada acción requerirá consentimiento.
-Sin código/ejecución/tests nuevos por este registro. Evidencia147 sigue histórica.
-C60/E10/P3/B2,3X:80%/20%, sin nuevosIDs/crédito parcial/cierres.
-Espejo148 confirmado: comentario90140276786160; TXT autoridad.
-
-Checkpoint147: [identidad nativa L05](LINUX_PRIVILEGED_IDENTITY.md) desde mensaje
-actual/connectionclientready/address/dest/sender, Unixendpoint/SO_PEERCRED-UIDrouter/
-FD y consultas daemon ID/UIDcaller/owner-UIDAuthority/revalidación/contexto. No
-identidad de payload/rootUID fijo. Código nativo, validación ABI SIMULADA/socket
-kernel real privado: NO broker real/authpolkit/receiver/helper/CheckAuthorization.
-Linux174/174+40repeat L05, MSVC10args/fallback, SDK2consumerrelinked0/FDclean,
-buildLinux inicial/final limpio. No API/layout/formatos/acciones/diálogos/instalación/
-activación/elevación/CIclaim/Windowsfeature/N03fix. L05 E: siguiente consulta nativa
-CheckAuthorization subjectfijado/correlación/parsingbounded con pruebas aisladas,
-sin ejecutor; config/bootstrap/receiver/integración/aceptación/UAC pendientes.
-K03/OpenRC132/I07 intactos; C60/E10/P3/B2,3X:80%/20%, sin nuevosIDs/crédito parcial.
-Espejo147 confirmado: comentario90140275959685; TXT autoridad.
-
-Checkpoint146: [coordinador L05](LINUX_PRIVILEGED_AUTHORIZATION.md) interno,
-solo fixtures: copia/contexto/checkúnico/revalidación/cookies/denegación/challenge/
-retención/errores sin cache. UIDAuthority esperado de configuración del mecanismo,
-NO hardcoded0; corregido durante revisión y probado noroot/root/mismatch/ausente.
-Bool es aceptación conservadora, no raw is_authorized/ticket. NO adaptador nativo,
-identidad autenticada real/polkitreal/helper/IPC/ejecutor/elevación/instalación.
-Linux172/172+20repeat, MSVC10pure, SDK2consumerrelinked0/buildLinux inicial-final
-limpio. No API/layout/formatos/acciones/CIclaim/Windowsfeature/N03fix nuevos.
-L05 E: siguiente adaptador nativo identidad/Authority con transporte verificado y
-rechazos privados, antes de conectar ejecutor/helper. K03 aplazada, OpenRC132/I07
-intactos/UAC aplazado. C60/E10/P3/B2,3X:80%/20%, sin IDs/crédito parcial.
-Espejo146 confirmado: comentario90140275958832; TXT autoridad.
-
-Checkpoint145: [auditoría K03](LINUX_K03_AUDIT.md) terminada: E aplazada por
-controlscript noautorizado/aceptación real, inventarios/vistas/Monitor probados
-según contrato sin cierre universal. PATH WSL sin rutas de4supervisores por
-command-v literales; no instalación/ejecución/ausencia universal.
-[L05/Linux](LINUX_PRIVILEGED_PREFLIGHT.md) P->E con preflight privado puro de
-start-stop-restart systemdSistema sobre allowlist del mecanismo: exacttarget,
-intentdeclared/bound256/invalidcfgdeny/ownedcopy, NO autenticación/autorización/
-peer/IPC/polkitgrant/helper/ejecución. Sin layouts/formatos/APIpública nuevos.
-Linux171/171+10repeat, MSVC10pure, SDK2consumer relinked0/buildLinux inicial-final
-limpio. Siguiente frontera identidad/autorización con rejectfixtures privados,
-antes de instalar/activar/ejecutar nada. K03/OpenRC132/I07 intactos, UAC aplazado.
-C60/E10/P3/B2,3X:80%/20%, sin nuevosIDs/crédito parcial/Windowsfeature/N03fix/CIclaim.
-Espejo145 confirmado: comentario90140275957563; TXT autoridad.
-
-Checkpoint144: [selección de servicios Monitor](LINUX_SERVICE_SELECTION.md),
-siete rutas/vistas explícitas sin fallback, argumentos usados guardados antes de
-I/O, errores/permisos/switch sin filas viejas; knownempty/partial diferenciados.
-legacy_default conserva ruta vieja; disabled no query, OpenRC solo vista elegida
-sin namejoin/consulta de otra fuente. Sin nuevas acciones ni rawsource en snapshot.
-SampleOptions ABI ampliado: RECOMPILAR TODOS clientes0.x; layout ServiceInfo/
-SystemSnapshot/formatos intactos. Linux170/170+10repeat, MSVC10puredispatcher
-(NO MonitorWindows), SDK2consumer recompiled/relinked0 inclMonitorLinuxnuevo,
-FD/sentinel privados OK. Clockskew inicial /mnt/c preservado; incremental final
-limpio/suite170 sin tocar reloj/mtime. Sin exec/scripts/aceptación real/CIclaim.
-K03 E: siguiente auditoría de cierre porproveedor/evidencia/bloqueos, pasar L05
-cuando proceda, sin prolongar hardware no disponible. OpenRC132/I07 intactos.
-C60/E9/P4/B2,3X:80%/20%, sin nuevosIDs/crédito parcial/Windowsfeature/N03fix.
-Espejo144 confirmado: comentario90140275956990; TXT autoridad.
-
-Checkpoint143: [OpenRC a ServiceInfo](LINUX_OPENRC_SERVICES.md), dos vistas
-configured/marked separadas por fuente/índice, SIN identityjoin por nombre.
-IDs distintos/scoped, marked-* Metric estimated NO vida/readiness, PID/desc/
-grupo/política UNKNOWN. Partial/permisos/fallos independientes, sourceMetric
-originales conservados; no supresión de otra fuente completa ni stopped inventado.
-Linux169/169+30repeat OpenRC, MSVC10pure/fallback, SDK2consumer0, FD/sentinel OK,
-buildLinux inicial/final limpio. Sin librc/CLI/exec/scripts/creación/aceptación real.
-Monitor/default/layout/otrosproveedores intactos. K03 E: siguiente selección
-explícita del proveedor en Monitor sin fallback silencioso/nuevas acciones;
-integración/control/aceptación pendientes, OpenRC132/I07 intactos.
-C60/E9/P4/B2,3X:80%/20%, sin IDs/crédito parcial/Windowsfeature/N03fix/CIclaim.
-Espejo143 confirmado: comentario90140275956062; TXT autoridad.
-
-Checkpoint142: [s6 a ServiceInfo](LINUX_S6_SERVICES.md), consulta explícita y
-source/evidencia/logger/index conservados. Status record-pid-present/zero y
-/finishing/paused Metric estimated NO vida/readiness/controlcapability/authpeer;
-PIDu64/waitword/ready solo source, PID común/main_pid UNKNOWN, ready+PID0 válido.
-Partial/invalid/permisos UNKNOWN, guards logger/shape/IDs scoped, no grupo/desc/
-política inferidos. Linux168/168+50repeat s6, MSVC10pure/fallback, SDK2consumer0,
-FD/sentinel/controlsinbytes privados OK. Clockskew inicial /mnt/c <1s conservado;
-incremental final limpio/suite168 sin tocar reloj/mtime. Sin Monitor/layout/
-contratos133-136 cambiados/exec/scripts/aceptación real. K03 E: siguiente OpenRC,
-integración/aceptación pendientes; OpenRC132/I07 intactos. C60/E9/P4/B2,3X:
-80%/20%, sin IDs/crédito parcial/Windowsfeature/N03fix/CIclaim/persistencia.
-Espejo142 confirmado: comentario90140275955591; TXT autoridad.
-
-Checkpoint141: [runit a ServiceInfo](LINUX_RUNIT_SERVICES.md), consulta explícita,
-source/evidencia/filas alineadas de la misma llamada. reported-down/run/finish y
-/paused con Metric estimated, NO kernelalive/readiness/authpeer; PID crudo solo
-source, PID común/main_pid UNKNOWN. Censo partial/record inválido/permisos =>
-statusUNKNOWN, desc/grupo/política no inventados, IDs hex scoped noacciones.
-Linux167/167+30repeat runit, MSVC10pureprojection/fallback, SDK2consumerexit0,
-FD/sentinel/controlsinbytes privados OK, buildLinux inicial/final limpio.
-Sin Monitor/systemd/layout/persistencia/contratos128-129 cambiados ni exec/CLI/
-scripts/aceptación real. K03 E: siguiente proyección s6, otrosproveedores/
-integración/aceptación pendientes; OpenRC132/I07 intactos. C60/E9/P4/B2,3X:
-80%/20%, sin IDs/crédito parcial/Windowsfeature/N03fix/CIclaim.
-Espejo141 confirmado: comentario90140275955125; TXT autoridad.
-
-Checkpoint140: [SysV a ServiceInfo](LINUX_SYSV_SERVICES.md), consulta explícita,
-evidencia139 y filas alineadas de la misma llamada. Descripción LSB Short/Long
-con disponibilidad/permisos/partial, IDs hex scoped noacciones; PID/vida/grupo/
-enablement UNKNOWN. No Monitor/systemd/layout común cambiados, sin exec/CLI.
-Linux166/166+40repeat SysV, MSVC10pureprojection/fallback, SDK2consumerexit0,
-FD/sentinel privados OK. Clockskew inicial /mnt/c <1s conservado; incremental
-final limpio+166 sin tocar reloj/mtime. No aceptación en init real ni control.
-K03 E: siguiente proyección runit, otrosproveedores/integración/control/vida/
-aceptación pendientes. OpenRC132/I07 intactos. C60/E9/P4/B2,3X:80%/20%, sin
-IDs/crédito parcial/Windowsfeature/N03fix/CIclaim/persistencia nueva.
-Espejo140 confirmado: comentario90140275954616; TXT autoridad.
-
-Checkpoint139: [catálogo SysV descrito](LINUX_SYSV_DESCRIBED_CATALOG.md), opt-in
-con metadata ligada al candidato fijado/identidad del primer censo; segundo
-censo/raices/contexto guardan publicacion. Swaps antespin/despuesread/raiz,
-identidadwrong y partial ->UNKNOWN, no join por basename viejo. Presupuesto0..16MiB
-(default8), reserva conservadora2prefijos, NOdiskusage. Catalogo137 sinbodyread.
-Linux165/165+30repeat SysV, MSVC20portable/fallback, SDK2consumerexit0/FDclean.
-Avisos clockskew inicial /mnt/c <1s preservados; incremental final limpio+165
-sin tocar reloj/mtime. Sin exec/CLI/control/vida/enablement/aceptacion real.
-K03 E: siguiente proyeccion explicita al modelo comun; integracion/control/
-vida/aceptacion pendientes. OpenRC132/I07 intactos. C60/E9/P4/B2,3X:80%/20%.
-Sin IDs/credito parcial/Windowsfeature/N03fix/CIclaim/persistencia nueva.
-Espejo139 confirmado: comentario90140275953534; TXT autoridad.
-
-Checkpoint138: [descripciones LSB](LINUX_SYSV_LSB.md), parser puro y lector de
-prefijo64KiB fijado/typechecked, Short/Description declaradas e independientes.
-UTF-8/bounds/duplicados/truncado/controles UNKNOWN, sin shell/eval/exec/CLI,
-publisher/vida/defaultpolicyclaim o join inseguro con catalogo anterior.
-Focal Linux/MSVC fallo por contar sangria en limite1024: corregido trimming y
-test optionalchecked, logs conservados. Linux164/164+20repeat SysV/LSB,
-MSVC10portable, SDK2consumerexit0/FDcleanprivado. Relinkclockskew /mnt/c <1s
-preservado; incremental final limpio+164 sin tocar reloj/mtime. K03E: siguiente
-bindingmetadata a candidatofijado; integracion/control/vida/aceptacion pendientes.
-OpenRCscripts132 ycontrolscriptsSysV sin excepcion, I07observador intacto.
-C60/E9/P4/B2,3X:80%/20%, sin ID/credito/N03fix/Windowsfeature/CIclaim/newformat.
-Espejo138 confirmado: comentario90140275952208; TXT autoridad.
-
-Checkpoint137: [catálogo SysV](LINUX_SYSV.md), explicit1init.d+parentrcN.d,
-once niveles0..9/S, candidatos incluyendo.sh/metadata xbits (noaccess/launch),
-convención S-KNN/sufijo NOidentity, indicepor dev/inode único enscopestable.
-Hardlinks/targetexterno/parcial UNKNOWN, runlevelmissing distinto debrokenalias.
-Dosscansmetadata/root-context/bounds/partialvisible; no bodyread/exec/CLI/
-PID/liveness/status/control/enable-disable ni estadoactual/effectivebootpolicy.
-Linux163/163+20repeat, MSVC10purefallback, SDK2consumer0/FDclean/buildcleanfinal,
-fixturesprivadas NO realSysVacceptance. K03E; siguiente LSBcommentsdescripcion
-acotada sin shell. Control/integración/aceptación real/otros pendientes intactos,
-OpenRCscripts132 sinautorizar eI07observador intacto. C60/E9/P4/B2,3X:80%/20%,
-sin ID/crédito/N03fix/Windowsfeature/CIclaim/formato persistido.
-Espejo137 confirmado: comentario90140275949924; TXT autoridad.
-
-Checkpoint136: [observación s6](LINUX_S6_OBSERVATION.md). read_record() vinculado
-al controlfijado yLinuxS6Observation one-shot consent/baseline/poll/deadline.
-Condiciones RAW solamente, NO vida/readiness/frescura/causalcompletion; ready
-ignorado, restart exigechangedTAIposterior no PID/readystampsolo, finish/gap
-excluidos. Countsretenidos/completedUNKNOWN incluso observado. Sinretry/worker/
-timer/undo/finalread, latevalueNOconfirma, timeoutNOfailure, reportcongelado.
-Linux162/162+40repeat s6, MSVC10portable, SDK2consumerexit0/buildclean/FDclean
-PRIVADO, warninginitialindent corregido; NO real s6acceptance. K03E integración/
-liveness/aceptación real/otrosinit; siguiente inventario SysVread-only. I07 y
-OpenRCscripts132 aplazados intactos. C60/E9/P4/B2,3X:80%/20%, sinID/crédito/
-Windowsfeature/N03fix/CIclaim/formato persistido nuevo.
-Espejo136 confirmado: comentario90140275948612; TXT autoridad.
-
-Checkpoint135: [inventario s6](LINUX_S6_INVENTORY.md) explicitScanRoot, dirs/aliases
-visibles y1loglevel conparentname; no recursión/manager autodetect/installedglobal.
-Recordraw yFIFOtype separados, NOlive-active-peer-permission-delivery-actiontoken.
-readAtPin reutiliza lector133, servicio/logger mismopadre; bindings/context/root
-guardados, caps/partialvisible, brokenlog noes ausencia. NoCLI/exec/script/locks/
-writerprobe/writes/mkdir/deps/serviciosreales. Linux161/161+30repeat s6/record-
-control-inventory, MSVC10fallback, SDK2consumerexit0/FDclean/buildcleanfinal.
-NO aceptación s6 real; K03E por observación/integración/realacceptance/otrosinit.
-Próximo observación targetfijado alcontrol. OpenRCscripts132 sinautorizar/aplazado,
-I07observador intacto. C60/E9/P4/B2,3X:80%/20%, sinID/crédito/N03fix/Windowsfeature.
-Espejo135 confirmado: comentario90140275946721; TXT autoridad.
-
-Checkpoint134: [control FIFO s6](LINUX_S6_CONTROL.md) público open/request con
-consent, pins/contexto, u/d/cru. Countsdeentrega NO completion/readiness/liveness
-ni autenticación/versionpeer; completedUNKNOWN. Sin CLI/libs6/exec/scripts,
-persistenciadown, worker, retrypositivo o espera. Fixtureprivada EPIPE/EAGAIN/
-SIGPIPEpendingmask/forkstale/replacement/FDclean. Linux160/160+20repeat s6/control,
-MSVC10pure/fallback, SDK2consumerexit0/buildcleanfinal; NO aceptación s6 real.
-K03E: siguiente inventario s6; observación/integración/realacceptance/otrosinit
-pendientes. OpenRCscripts sigue sin autorizar/aplazado; I07observador intacto.
-C60/E9/P4/B2,3X:80%/20%, sin ID/crédito parcial/Windowsfeature/N03fix/CIclaim.
-Espejo134 confirmado: comentario90140275943430; TXT autoridad.
-
-Checkpoint133: [lector s6](LINUX_S6.md), API pública decoder/read registro35
-raw, no supervisor/proceso vivo/readiness efectiva. Dos TAIraw/PIDu64 sincast/
-waitword/flagsreportados, PID0readytrue válido. Pinsopenat2/context/doslecturas/
-metadata/type-sizeguards/permission_required, missing/invalid/changed UNKNOWN.
-Noexec/CLI/libs6/skalibs/script/lockprobe/FIFO-I/O/deps/autodetect/ServiceInfojoin.
-Linux159/159+20repeat, MSVC10pure/fallback, SDK2consumer exit0, FDclean privado;
-no aceptación real s6. Próximo handle/controls6 e inventario/integración pendientes.
-Anteprosigue seavanzaalternativa s6, sin asumir excepciónscriptsOpenRC132, que
-sigue aplazada/abierta. I07observador intacto. K03E; C60/E9/P4/B2,3X:80%/20%,
-sin ID/crédito parcial/Windowsfeature/N03fix/CIclaim.
-Espejo133 confirmado: comentario90140275941116; TXT autoridad.
-
-Checkpoint132 SOLO [auditoría control OpenRC](LINUX_OPENRC_CONTROL_DECISION.md).
-Ruta oficial revisada ejecuta scripts/runtime; librc mark no sustituye control,
-FIFOinit global no se abre para servicioindividual. Decisión solicitada: permitir
-excepción opt-in SOLOstart/stop/restart explícitos/nunca datos/pruebasprivadas
-sininstalar-elevar-serviciosreales, o aplazarcontrolOpenRC yseguir s6/SysV.
-Sin respuesta no se implementa/ejecuta excepción; prosigue no basta. Sin código
-ni tests nuevos132. Últimos131 Linux158+20/MSVC10/SDK2consumer0, no repetidos.
-K03E/criteriosintactos, I07observador intacto, C60/E9/P4/B2,3X:80%/20% sin crédito.
-Espejo132 confirmado: comentario90140275939136; TXT autoridad.
-
-Checkpoint131: [catálogo OpenRC](LINUX_OPENRC_CATALOG.md) explícito1init.d+
-1runlevels, candidatos regulares/executable_mode bits no permiso de lanzar,
-linksservicios por dev/inode único, hardlinkambiguo UNKNOWN; stacksdirectos
-porinode sinrecursion/expansion/ciclos infinitos. Noelevacion/CLI/librc/bodyread/
-script/mkdir. Dosscansmetadatarootcontext/bounds/partialUNKNOWN, indiceslocales
-nosonautoridad. No habilitado-boot/estadoefectivo/livePID/control ni aceptación
-real. Linux158/158+20repeat lectoresOpenRC, MSVC10pure/fallback, SDK2consumers
-exit0/FDcleanprivado; clockskewrelinks milisegundos /mnt/c preservado, incremental
-final limpio+158 sin tocar relojes/mtime. K03E por control/liveness/integración/
-realOpenRC-runit/s6/SysV; I07observador aplazado intacto, N03abierto. C60/E9/P4/B2,
-3X:80%/20%, sinIDs/crédito parcial. Próxima unidad: revisar control nativo OpenRC.
-Espejo131 confirmado: comentario90140275938588; TXT autoridad.
-
-Checkpoint130: [OpenRC marks](LINUX_OPENRC.md) API explícita de observación
-filesystem en siete categorías, decoder propio noRC_SERVICE, doblepasada/pins/
-contexto/bounds y partialUNKNOWN. Symlinkmetadata sinseguir destinos, no librc/
-shell/scripts/CLI/mkdir. started marcado NO running/PID; ausencia NO stopped;
-rootempty NOcero servicios instalados. Linux157/157+20repeat, MSVC10pure/fallback,
-SDKgeneral+headersconsumer exit0, FDclean privado. Clockskew inicial /mnt/c
-milisegundos logpreservado; incremental final limpio+suite157, sin tocar relojes.
-K03E por installed/runlevels/control/liveness/realOpenRCacceptance/integración y
-runitreal/s6/SysV. NoI07scopechange/Windowsfeature/N03fix/CIclaim. C60/E9/P4/B2,
-3X:80%/20%; sin ID/crédito parcial. Próxima unidad: installed/runlevels OpenRC.
-Espejo130 confirmado: comentario90140275936748; TXT autoridad.
-
-Checkpoint129: [observación runit](LINUX_RUNIT_TRANSITIONS.md) K03 one-shot con
-consent/baselineexacta/poll explícito/deadline steady. restart exige nueva época
-TAI, stop excluye down/wantup. targetobserved NOreadiness/causalcompletion;
-delivery.completed UNKNOWN siempre, latevalue no confirma ventana, sin retries,
-worker/script/undo. Linux156/156+20repeat, MSVC10transition, SDKgeneral+runit
-nuevossímbolos exit0; finalbuildclean/FDclean privados. No realrunsv acceptance.
-K03E porrealrunsv/OpenRC/s6/SysV/integracion; I07UNKNOWNaplazada/observador sin
-iniciador nuevo, N03abierto. C60/E9/P4/B2,3X:80%/20%, sin IDs/crédito parcial.
-Espejo129 confirmado: comentario90140275461997; TXT autoridad. El usuario
-confirmó explícitamente el 2026-10-30 mantener observación y pasar a K03;
-no desarrollar iniciador propio ni cerrar I07/causa no verificable.
-Decisión espejada: comentario90140275539280.
-
-Checkpoint128: [runit](LINUX_RUNIT.md) K03 APIexplicitaopen-read-inventory-request,
-status20+FIFO/okreader/pins-context/doblelectura, TAIraw/PIDreported noidentity,
-description-groupunknown. startu/stopd/restarttcu deliveryonly/completionUNKNOWN,
-no CLI/script/elevation/autodetectmanager ni ServiceInfo/layoutprevio cambiado.
-NativeLinux PRIVADO protocolIO/alias/unknown/bound/replacedFIFO/EPIPE/pending-
-SIGPIPE/mask/FDclean positivo. NO realrunsv acceptance(serviciosrealesintactos),
-runsv no encontradoenPATHWSL/solo consulta. Linux155/155+20/SDKgeneral+newheader
-consumer0/MSVC10decoderunsupported/buildclean. K03E pendienteconfirmacion-
-transiciones/realrunsv/OpenRC/s6/SysV/integracion. Anteprosigue secontinuaalcance
-observador recomendado/no nuevolauncher; I07UNKNOWNaplazada/sincierre/criterios
-intactos,N03abierto. C60/E9/P4/B2,3X:80%/20%, sinID/credito parcial/Windowsfeature.
-Espejo128 confirmado: comentario90140275459137; TXT autoridad.
-
-Checkpoint127 AUDITORIA: [decision causal](STARTUP_EARLY_DECISION.md). Metadata
-sesion/GIO/unitnames/loginproximity yhostpropio no prueban causaOSautomatica.
-Se solicita decision de ALCANCE distinta del recorder103 ya autorizado: mantener
-observacion/aplazarcausaI07 yseguirK03 (recomendado), o desarrollariniciadoropt-in
-solo privado/sininstalar-activar-realapps. Inclusohostgestionado no pruebaqueOS
-loinicio; preservarUnknown. Sin defaultUIasumido/cierre/retarget antesrespuesta.
-No codigo/tests/sondas nuevos127. Ultimatest126 Linux154+30/MSVC20/SDK0 historica.
-I07E/N03abierto,C60/E9/P4/B2,3X:80%/20%, sinID/credito parcial.
-Espejo127 confirmado: comentario90140275454763; TXT autoridad.
-
-Checkpoint126,2026-10-29: [recorder manual-only](STARTUP_RECORDER_MANUAL.md)
-INTERNAL integrado enLinuxStartupRecorder EXISTENTE: ownsource+start/finish/
-canonicalarchive/safePCIMANsave, dobleconsent/noGIOaccept/Monitor-scans. Legacy
-tablasempty/rawunbound/autooriginUNKNOWN, publicsavelegacyrefused. Context/reloj/
-support/capture-entry-PID-outcome/nativoobserver guards, move/abandon sinfinalread/
-kill/reap, PIDownership returned unchanged. Publicdeadlinepoll explicito finaliza;
-windowresourcesbirthrelative.4privadosREALrecorder positive/failure/liveUNKNOWN/
-finish-save-reload-reprojection/0600/FDclean. Linux154/154+30/MSVC20manual-legacy/
-SDK0. Initialmakefuturetimestamps preservados, finalrebuild+suite154clean.
-I07E: trustedmanagedautostartcontext/otrasrutas-reapers-descendencia,N03abierto,
-noactivacion/publicAPI-formato/Windowsfeature nuevos. C60/E9/P4/B2,3X:80%/20%.
-Espejo126 confirmado: comentario90140275453225; TXT autoridad.
-
-Checkpoint125,2026-10-29: [PCIMANv1](STARTUP_MANUAL_STORE.md) INTERNAL terminado:
-rawmanualreceipt+embeddedPCISTART3births/windowpolicy,16MiB/checksum/strictvalidation.
-SoloHISTORICO/no liveownership/FD/auth/capture; link/resources seRECALCULAN, caches
-no serializados. Sharedmemorycodec/IOlegacy extraidos sin cambiarPCISTART1/2/3/
-apphistory/publicAPI. ManualsaveLinux verifica0600/currentowner ANTESdepayload;
-FSmodeignorado rechazadooldfilepreservado, positivo/tmp. WindowsheredaACL/noPOSIXclaim.
-4privadosenvelopes0600 roundtrip/same-source-reprojection/UNKNOWN/rawunbound/FDclean.
-Linux153/153+30manual-birth-legacy repeats/SDK0, MSVC10manual+2legacyIOcompat.
-Initialfixtureoffsettype yprivacyfailuremode corregidos/guardprobado; initial
-futuretimestampsmake preservados yrebuild+suite153finalclean sinclockadjust.
-I07E porrecorder/managedautostartcontext/otrasrutas-descendencia, noactivacion/
-manual!=automaticcause/N03abierto. C60/E9/P4/B2,3X:80%/20%, sinID/credito parcial.
-Espejo125 confirmado: comentario90140275450450; TXT autoridad.
-
-Checkpoint124,2026-10-29: [recibo->recursos](STARTUP_DESKTOP_RESOURCES.md) INTERNAL
-terminado. One-shot arma birth/final/exec delcreadorANTESlaunch, luego receipt;
-finish explicito poll/close/sample/detach, nohiddenwait/signal/finalreadenstop.
-Joinexacto boot/kernelTGID-UID-startboot/capture/nsPID/firstfile, validatorfull
-READONLY/stagingcopy; NO bitwise timestamps crosssensor ni bindingmutado.
-Recursos lowerboundsMANUALES/birthwindow60s/preexec/waitedIO/high-onlyounknown,
-no sums/autostart/app/content/currentproof.4privados:CPU22418570ns/disk1155072B
-AFTERreap(1MiBfsync+20msCPU),2preexecerrors noatribuidos,livefinish UNKNOWN con
-WNOHANG0/callerlibera-wait7/rawunbound/FDprobecleanup. Linux152/152+20/MSVC10pure/
-SDK0. Futuretimestamps make iniciales preservados; finalrebuild+suite152clean.
-I07E: recorder/durable/rutaautostartgestionada confiable sinactivacion/manual!=
-automaticcause/otrasrutas-descendencia/N03abierto. No publicAPI/archivo/formato/
-RunNewTask/associate/Windowsfeature nuevos. C60/E9/P4/B2,3X:80%/20%, sincreditoID.
-Espejo124 confirmado: comentario90140275447569; TXT autoridad.
-
-Checkpoint123,2026-10-29: [recibo manual controlado](STARTUP_DESKTOP_RECEIPT.md)
-INTERNAL terminado. Session une desktoproute+gate+selectedfirstexec, dobleconsent
-antesI/O/child/probe, one-shot/sinfallback/sin relaunchtrasstop. ReciboHISTORICO
-manual_request fijo/fullkernel-local-boot-ns/request-pin/outcome/exec-quality-exit.
-Link true/false SOLOexec conocido+calidadexacta+PIDreleased; absence/EOF/exit/
-estimated/flags UNKNOWN, contradiccionesfailclosed. Sin allocpostreleaseenstart.
-Nativo4privados:1matchAFTERreap,2preexecerrorsUNKNOWN/ECHILD,1matchvivo; stop
-NOkill/reap, callerlibera+wait, copies/replay/oneshot/FD/probecleanup positivos.
-Linux151/151+20focales/MSVC10pure-denial-fallback/SDK0. Initialmakefuturetimestamp
-warnings preservados; rebuild+suite151 finalesclean sin ajustarclock/mtimes.
-I07E: integracionrecibo-recorder-recursos/rutaautostartgestionadaconfiable sin
-activacion/manual!=causaautomatica/otrasrutas-descendencia. N03abierto, sin public
-API/archive/RunNewTask/associate/Windowsfeatures nuevos. C60/E9/P4/B2,3X:80%/20%.
-Espejo123 confirmado: comentario90140275444937; TXT autoridad.
-
-Checkpoint122,2026-10-29: [ruta directa XDG](STARTUP_DESKTOP_LAUNCH.md) INTERNAL
-terminada. Wrapper obtienePROPIOsnapshotefectivo/eligible-condition exacttrue,
-Execsubset2escapingstages/wholequote/literalargv/Path, no commandalternativocaller.
-Terminal/DBus/vendorunknown/fieldcodesunsupported rechazan; sin shellimplicito/PATH.
-Relee fields/ID/orden/precedencia/eligibility ANTES y DESPUES callback; stale
-cancela/reap stillgatedchild. No transaccionatomica/currentfile/content/appproof.
-Linux150/150+20focales/MSVC10puro-denial-noLinux/SDK0. Nativo privado desktop->
-gate->selectedfirstexe vs pin AFTERreap positivo/FDcleanup/sonda retirada;
-2mutacionesarm canceladas/ECHILD, shadow/disabled/conditionunknown rechazados.
-AccionMANUAL !=causaautostart. Sigue recibogestionado/manual-automaticdistincion/
-integracion/otrasrutas-descendencia. No publicAPI/archive/RunNewTask/associate nuevo,
-no activacionhost/loginGUI/global/Windowsfeatures. N03abierto.
-C60/E9/P4/B2,3X:80%/20%, sinIDs/fracciones/horasestimadas.
-Espejo122 confirmado: comentario90140275443077; TXT autoridad.
-
-Checkpoint121,2026-10-29: [primer exec seleccionado](STARTUP_SELECTED_EXEC.md)
-INTERNAL terminado. Duplica pidfd/imagepin dentroarmcallback; fullkernel/local/
-boot/ns/contexto autenticado antesrelease, attachempty/enrollLAST, un TGID+startboot.
-No release_task/CPU dependencia, no birth/counters inventados: raw4..14UNUSEDZERO.
-Primer exec filesystemtuple vs pin, no content/app/causaproof; reexec no reemplaza,
-failedfirststicky/publishing/unknown respetados. Afterreap/ownreplay/caller guards,
-stopdetach/FDcleanup, no signal/reap. PublicAPI/RunNewTask/store/associate intactos.
-Linux149/149+20focales/SDK0, MSVC20puredecoder-denial-noLinux. Nativo5hijosprivados:
-3successmatches(symlink/reexecOTROinode),2preexecerrorsUNKNOWN,5sentinelsignorados;
-muestrasafterreap/inmutabilidad/FDmaskNNP/sondasretiradas positivos. Logs selected-exec-*.
-I07E: siguiente desktoproute validada/recibo gestionado/causa fiable/otrasrutas-
-descendencia. N03abierto/no activacionhost/loginGUI/noWindowsfeatures.
-C60/E9/P4/B2,3X:80%/20%, sin IDs/fracciones/horasestimadas.
-Espejo121 confirmado: comentario90140275441257; TXT autoridad.
-
-Checkpoint120,2026-10-29: [gate pre-exec interno](STARTUP_GATED_LAUNCH.md) terminado.
-ELF regular pinO_PATH/NO_MAGIC, clone3PIDFD atomico/gate/callbackarmamiento,
-fullcontext-identidad-cred-stamp recheck antesexecveatobjfijado. Cancel ownheldchild
-porpidfd/reap; releasedsuccess/unknowncallerwaitpid, sin hiddenpostexec kill.
-NNPchild/rawsyscalls/kernelmaskrestaurada/nolibcatfork, argv-envliteral/sinshell/
-PATH/script/elevacion/fallback. GateNOexec-success/app/autostartreceipt ni sandbox.
-Linux148/148+20focales/POSITIVEselfELF/symlink/deny-throw-stopcancel/errorFIFO/FDmaskNNP,
-manual4kernelpidfdjoinsprivadosANTESrelease/sondasretiradas; SDKconsumer0.
-MSVC10denial/noLinuxfallback, NONEWindowsfeatures. C++finalclean/indentwarning
-inicialcorregido/D9025asserts intencional. Sin publicAPI/layout/format/host/loginGUI.
-I07E: siguiente execEXITOSOseleccionado/filepin+desktoproute fiable, luego receipt/
-managedautostart/otrasrutas-descendencia. N03abierto, C60/E9/P4/B2,3X:80%/20%,
-sin IDs/credito fraccionario ni horasestimadas.
-Espejo120 confirmado: comentario90140275436885; TXT autoridad.
-
-Checkpoint119,2026-10-29: [overlay historico birth](STARTUP_BIRTH_OVERLAY.md)
-terminado: API pura apply_startup_birth_impact/defaultconsentfalse/contextoaceptado
-captureID-boot-PIDns exacto, validatorv3 compartido/rollback antesnoexceptcommit.
-Declara IDs no app-causa probados ni identidadsnapshotACTUAL. Single CPU/disk
-estimated high/unknown, multiplegrupos NOsumas/solo highlowerboundounknown;
-intervalo legacyunknown. ScopeHISTORICAL/capture-boot-ns/source-calidad/window,
-campos actuales/unrelated/source sinmutacion. No OS/file/Monitorautomatico/GUI.
-Linux147/147+20focales/MSVC10puros/SDK0/Native13casos23filas desdev3/0600/FD/limpieza
-positivos; high custom1ms SOLOprueba/defaultsintactos, asercionesanterioresintactas.
-Sin layouts/formatos existentes nuevos. I07 E: siguiente receipt/atribucionapp-causa
-fiable/otrasrutas-descendencia, N03abierto/Windowsaplazado. C60/E9/P4/B2,3X:80%/20%,
-sin IDs/credito fraccionario ni estimacion horas.
-Espejo119 confirmado: comentario90140275428976; TXT autoridad.
-
-Checkpoint118,2026-10-29: [PCISTARTv3 birth-aware](STARTUP_BIRTH_STORE.md) terminado.
-Archive.births preserva rawreport completo/keys/metricpresence-support-note/exec/
-window/policy4umbrales, pendientes/unbound/empty/failed. Recorder.save v3 supera
-rechazo117, sin proyecciones duplicadas/clock coercion/sumas/autoridad acciones.
-Lectura v1/v2/v3, escritura sinbirth conserva1/2; antiguo AUSENTE !=vacio/zero;
-sin migracion automatica/apphistory change. Rebuild ABI SDK/consumidores realizado.
-Linux146/146+20focales/SDK0; Native13casos23filas(18finales/5ausentes) v3save/load/
-reprojection/0600/FD/limpieza pasan. MSVC3fixturesfinales positivos fueraaislamiento;
-iniciales2 abortaronassert conreplaceerror5/accessdenied. Stage/native-error
-diagnostico+logs conservados SIN cambiar asercion/write-flush-close-replace; no
-atribuir/fijar N03historico por ese resultado. C++limpios/D9025assert intencional.
-I07 E por receipt/app-causa fiable/guardedoverlay/otras rutas/descendencia; N03 abierto,
-Windows aplazado/no activacion host/login/GUI. C60/E9/P4/B2,3X:80%/20%, sincredito.
-Espejo118 confirmado: comentario90140275426329; TXT autoridad.
-
-Checkpoint117,2026-10-29: [captura de hijos en grabador](STARTUP_RECORDER_BIRTH.md)
-terminada: watch_births opt-in/1creador, factory nativa propia/poll cada llamada,
-associate_birth exactkey incluso post-close, cleanup/failure/retencion. Vistas
-birth_capture/birth_impacts separadas de legacy: ventana por nacimiento, no fase
-global/clock coercion/suma/causa automatica. Save rechaza tras attach inclusovacio,
-antesfilesystem/replacedfalse: v2 no representa estas identidades; formato nuevo
-pendiente, no perdida silenciosa. Report layout ampliado/SDK consumidor recompilados.
-Linux145/145+20focales/MSVC10/SDK0/Native13escenarios23filas(18finales/5ausentes)
-con oraculos CPU/IO privados, lifecycle/binding/replay/FD/source checks conservados.
-Sin activacion host/login/GUI/Windows. I07 E por receipt/app-causa fiable/formato
-birth-aware/overlay/otras rutas/descendencia, N03 abierto. C60/E9/P4/B2,3X:80%/20%,
-sin IDs/credito fraccionario; stop caller-scheduled NO cobertura global certificada.
-Espejo117 confirmado: comentario90140275422485; TXT autoridad.
-
-Checkpoint116,2026-10-29: [impacto de hijos breves](STARTUP_BIRTH_IMPACT.md)
-terminado como API pura measure_startup_birth_impact(report,key exacta,binding
-previo). Ventana60s DESDE CADA NACIMIENTO/no boot-login-global; deadline kernel
-checked, release<=deadline CPU/disk delta checked estimated lowerbounds. Ausente/
-tardio -> unknown sin clip/prorrateo; high solo>policy, NUNCA low/medium/cobertura
-completa por valores bajos. Zero medido/permission/overflow explicitos, no legacy
-clock/PID-start_ticks inventados ni arbol, causa siempreunknown/binding declarado.
-Linux144/144 sin skips+20focales/MSVC10/SDK consumidor0; Native13escenarios23filas
-post-reap/binding pasan,18finales/5ausentes, high positivo con policyCUSTOM1ms solo
-prueba/defaults intactos. Fuente/default independiente/candidatos/replay/FD/limpieza
-conservados. Sin formato/activacion/GUI/implementacion Windows. I07 E por receipt/
-app-causa fiable/integracion recorder-durable-overlay/otras rutas/descendencia;
-N03 sigue abierto. C60/E9/P4/B2,3X:80,0%/20,0%, sin IDs/credito parcial.
-Espejo116 confirmado: comentario90140275370635; TXT autoridad.
-
-Checkpoint115,2026-10-29: [validacion misma captura](STARTUP_CAPTURE_VALIDATION.md)
-corregida. Repro previo mode8 CPU10441812/10581094ns (139282ns diferente), IO igual;
-el harness comparaba DOS sensores independientes como si fueran la misma fuente.
-Ahora exact passthrough MISMA captura real/contexto nativo, y segunda instancia
-DEFAULT contra reloj privado/mismos margenes CPU, IO/fstat exactos y propio replay
-inmutable. Nueva regresion rechaza CPU0->1ns y conserva CPU0/binding. No cambia
-formula/probe/umbrales; nota CPU release-observed no post-switch lifetime garantizado.
-Linux143/143+20focales/MSVC10/SDK consumidor0; Native13+20escenarios positivos.
-Preciso interleaving kernel sigue SIN demostrar, no declarar bug CPU corregido ni
-N03 cerrado. I07 E por receipt/app-causa fiable/integracion/otras rutas/descendencia.
-C60/E9/P4/B2,3X:80,0%/20,0%, sin IDs/credito fraccionario, Windows aplazado.
-Espejo115 confirmado: comentario90140275365822; TXT autoridad.
-
-Checkpoint114,2026-10-29: [candidatos XDG filesystem](STARTUP_EXECUTABLE_MATCHES.md)
-terminados, API read-only current-caller catalog/key exacta/boot-PIDns. Exec subset
-literal absoluto/string-quotes-codes validado; O_PATH/openat2 NO_MAGICLINKS/stat
-rechecks, props pinned/batch/budget16MiB/censos. Unique solo1match+catalogo completo,
-siempre estimated; shared/disabled ambiguos/unknown impide unicidad. No binding/
-ejecucion/autostart-cause/impacto, no catalogo historico ni target UID garantizados.
-Linux143/143+30focales/MSVC matcher10/SDK consumidor exit0. Native13 pasa con6exec
-reales unico->compartido ambiguo, sin promover origen/bindings. Primer Native4
-fallo resource equality mode10; diagnostico agregado sin relajar,4+13 repeticiones
-pasan sin reproducir. Causa NO demostrada/corregida, N03 sigue abierto. Warnings
-indent y fixture <map> corregidos/logs preservados, checks Release activos,
-Linux final limpio/MSVC D9025 intencional. I07 E por receipt/app-causa fiable/
-integracion temporal/otras rutas/descendencia. C60/E9/P4/B2,3X:80,0%/20,0%,
-Windows aplazado/no formato persistido/activacion.
-Espejo114 confirmado: comentario90140275359283; TXT autoridad.
-
-Checkpoint113,2026-10-29: [primer exec exitoso](STARTUP_FIRST_EXEC.md) terminado.
-observe_first_exec OFF, first_executable Metric inode/dev major-minor/UID proceso/
-kernel monotonic time historicos. Allowlist solo birth autenticados, TGID+start,
-solo task/start para validar hits, sin file/cred reads ajenos. BTF anon MM depth8/
-budget256; raw20/CAS first/state-last/bracket/state3fallo/flag64. Reexec no sustituye
-primera evidencia ni la vuelve exe actual/path/hash/app/causa. Bindings caller
-estimated/origen autostart unknown intactos; CPU-IO/PID independientes.
-Native13casos23filas/18finales/5ausentes/6exec contra fstat propio post-reap,
-incluye directo/fallo/reexec/no-lider, replay/FDs correctos. Inicial anon-BTF
-fallo+fixture procselfexe tras lider salido corregidos/logs preservados. Linux
-142/142+30focales/MSVC30 fixtures/SDK instalado-consumidor exit0. Layouts publicos
-ampliados requieren recompilar; formato persistido intacto. Build Linux limpio,
-D9025 MSVC asserts intencional. I07 E por app-desktop-launch fiable/causa temporal/
-integracion/otras rutas/descendencia. C60/E9/P4/B2,3X:80,0%/20,0%;N03 abierto,
-Windows aplazado, no activacion/captura global.
-Espejo113 confirmado: comentario90140275341609; TXT autoridad.
-
-Checkpoint112,2026-10-29: [API publica/asociacion por hijo](STARTUP_BIRTH_OBSERVER.md)
-terminada. LinuxStartupBirthObserver start/poll/associate/close/report, opt-in sin
-worker/autoelevacion/launch/instalacion. Key captura+boot+TGID/UID/start kernel,
-PID namespace separado, binding caller estimated/idempotente/conflicto rechazado;
-no app inferida de creador/nombre/PID. Contexto caller completo (no PID solo),
-transaction/replay/final inmutable/flags/modes, error retiene datos aceptados.
-close sin lectura final/report copy, no sumas IO-arbol/clasificacion ni ticks o
-steady-time sinteticos. Publico usable pero evidencia ejecutable/causa sigue unknown.
-Native9casos15filas publicas comparadas con sensor interno/10finales/5ausentes,
-binding/replay despues de reap/cierre/FD correctos. Linux142/142+30focales,MSVC10
-fixtures/fallback noLinux, SDK instalado/consumidor nuevo header exit0. Inicial
-warning indent y fixture optional corregidos/logs preservados, final limpio;
-D9025 MSVC NDEBUG->UNDEBUG intencional. Sin formato persistido/integracion automatica.
-I07 E por evidencia app-exec-launch/causa autostart/integracion temporal/otras
-rutas/descendencia. C60/E9/P4/B2,3X:80,0%/20,0%;N03 abierto,Windows aplazado.
-Espejo112 confirmado: comentario90140275314523; TXT sigue autoridad.
-
-Checkpoint111,2026-10-29: [PID local de nacimiento](STARTUP_BIRTH_PID.md) INTERNO
-terminado. BTF independiente y busqueda0..level<=32 en upid por inode del namespace
-OBSERVADOR autenticado, no PID global ni innermost. local_pid Metric independiente
-de kernel/start/UID; flag32 preserva CPU/IO si mapping falla. Campos privados15u64
-antes de publicacion birth; schema ausente disabled+nota, namespace/rango/pares
-invalidos rechazados. Sin API/formato publico/worker/FD adicional/activacion.
-Native9casos15PID post-reap/10finales/5sin-final esperado, init privado selfPID1
-con PID distinto para observador; no mounts/cambios globales. Fixture2hijos tuvo
-EOF conservado sin causa syscall probada; corregido1init pasa aislado+suite9sin
-cambio collector. VM0/32/global88->local12/faults/CPU0 retenido y BTF adversarial.
-Linux141/141+30focales/MSVC20/SDK consumidor exit0. D9025 MSVC NDEBUG->UNDEBUG
-intencional para asserts activos. N03 no corregido/Windows aplazado. I07 E por
-atribucion app/exec/launch e integracion/otras rutas/descendencia/causa fiable.
-C60/E9/P4/B2,3X:80,0%/20,0%; TXT autoridad.
-Suite9 repetida exit0: selfPID1/observerPID450/kernelTGID1568, namespace4026532221.
-Espejo111 confirmado: comentario90140275296541. Sondas temporales retiradas.
-
-Checkpoint110,2026-10-29: [conexion nacimiento->finales](STARTUP_CHILD_FINALS.md)
-INTERNA terminada. Opt-in OFF, release_task instalado antes del birth hook; filtro
-temprano del mismo creador/reaper autenticado, match hijo TGID+start/UID/live0/nr1,
-publicacion atomica/bracket/deltas checked/flags8-16. CPU scheduler task+signal,
-IO task+signal incluye hijos esperados, no sumar arboles. No seleccion/censo/pidfd
-previo de cada hijo en observador. Native8escenarios9finales/5sin-final esperado,
-CPU oraculo privado e IO exacto; auto-reap unknown/known-zero/cupo/thread/sentinel/
-fork/replay/FDs correctos. Kernel IDs aun no mapping local/app/causa autostart;
-no automatizacion Monitor/recorder/history ni otros reapers/descendencia global.
-Linux141/141+30focales/MSVC birth-final10+exit-BTF10/SDK consumidor exit0, recheck
-limpio tras clock-skew inicial preservado. Sin API/formato/activacion global nuevos.
-C60/E9/P4/B2,3X:80,0%/20,0%; I07 E por mapping/atribucion/integracion/causa fiable.
-N03 no corregido. TXT autoridad, ClickUp solo espejo.
-Espejo110 confirmado: comentario90140275274389. Nativo8escenarios repetido positivo.
-
-Checkpoint109,2026-10-29: [sensor interno de nacimientos](STARTUP_BIRTH.md)
-terminado. FENTRY wake_up_new_task/creador TGID-UID-start autenticado/leader nuevo,
-ARRAY1..64 cupo/reserva/publicacion/fallos explicitos. Registros kernel IDs y
-CPU/IO AL NACER, no finales/local PID/app/real_parent/autostart. Sin censo o
-seleccion userland previa de cada hijo. No integrado aun en recorder/historial.
-Nativo privado creador+hilo+2hijos reaped ANTES de primer read PID hijo:cap4
-2registros quality0;cap1 1registro quality2/estimated. Sentinela/thread ignorados,
-copia fork negada/creador reaped/replay retenido/FDs limpios; 0 contadores de
-nacimiento medidos. Linux141/141+30focales/MSVC birth10+exit-BTF10/SDK consumidor
-exit0. Warning indentacion corregido/clock-skew inicial preservado/recheck limpio.
-Sin API/layout/formato publico nuevo ni activacion/captura global. Fork refs
-heredadas deben cerrarse/exec; stop libera refs propias, no se promete magia atfork.
-I07 E: faltan finales hijos nuevos/mapping local/atribucion-integracion/mas
-descendencia/causa fiable. C60/E9/P4/B2,3X:80,0%/20,0%;N03 no corregido.
-Espejo108 atrasado confirmado:90140275243922. TXT sigue autoridad.
-Espejo109 confirmado:90140275259142.
-
-Checkpoint108: [CPU final compatible](STARTUP_SCHEDULER_CPU.md) integrada para
-objetivos seleccionados/cubiertos. Sample.cpu_counter enum, lector POSIX process
-CPUCLOCK_SCHED con pidfd vivo/identidad antes-despues/conversion ns checked;
-no ticks disfrazados de scheduler. Recorder opt-in legacy diskflag intenta nueva
-baseline; kinds de lector sobreviven limite/attach fallido, final compatible o
-fallback lower bound, sin mezcla/reset/unknown->0. Defaults OFF y no BPF para
-lector vivo. Partial/gap conserva limites; high observado no prueba autostart.
-Wire v1/v2 intacto/notas fuente CPU, exit_disk_* aun son diagnosticos de DISCO.
-Nuevo Sample layout exige recompilar. Nativo worker liberado antes de baseline
-y7casos BPF privados:6recuperaciones CPU/disco y1uncovered unknown; high soloCPU
-1241171380ns con262144B disco. Archivo/metadata/flags/0600/FDs correctos.
-Linux140/140+30focales/MSVC recorder10+impact10/SDK consumidor instalado exit0,
-build limpio. I07 E por vidas no preseleccionadas/descendientes/causa fiable;
-CPU compatible y diagnosticos durables seleccionados ya terminados. Sin activar
-login/global capture ni soporte Windows nuevo. C60/E9/P4/B2,3X:80,0%/20,0%.
-
-Checkpoint107: [diagnosticos durables](STARTUP_DIAGNOSTICS.md) terminados.
-Archive.diagnostics opcional/configuracion/elapsed/16contadores/origen-presencia,
-v2 mismo archivo atomico; v1 sigue legible con metadata AUSENTE, no0 fabricado.
-Conteos/duracion/booleans/enums/overflow/truncaciones/checksum validan todo o nada.
-released_without_final incluye procesos vivos al cierre, NO prueba exit perdido.
-finished_at memoria, elapsed checked entero; close reloj invertido/save intervalo
-extremo rechazados. Layout Archive/Report requiere recompilar y lectores previos
-rechazan v2; no migracion por carga ni cambios a historial de apps. CLI informa v2.
-Linux140/140 sin skips+30focales,MSVC store1+recorder10; host privado tardio/vacio,
-seis casos privados BPF/provider/recorder/observer/store reales con diagnosticos/
-flags/notas/0600 y FDs limpios. SDK consumidor actualizado. Sin activar login ni
-captura global. I07 E por CPU compatible/vidas nunca seleccionadas/causa fiable;
-persistencia agregada ya terminada, no implica cobertura global ni cierre I07.
-C60/E9/P4/B2,3X:80,0% cerrado/20,0% abierto sin credito parcial; N03 no corregido.
-SDK instalado/consumidor recompilado exit0. Espejo107:comentario90140272944220.
-
-Checkpoint106: [recuperacion final de disco](STARTUP_DISK_TAIL.md) integrada en
-LinuxStartupRecorder/Observer/Store, opt-in OFF/max concurrente1..32. CPU ultima
-procfs queda LOWER BOUND, no mezcla scheduler ns. finish_partial_process fuerza
-gap/cierre/incomplete; notas/flags permanecen en archivo existente. Pending tras
-procfs ausente espera hasta deadline, no falso0; sin late tail/reset/privilegios
-automaticos. Fase incluye setup; start puede cerrar durante scan/attach y CLI
-default sin BPF informa estado real. Nuevos campos Options/Report requieren
-recompilar consumidores, sin prometer ABI/layout anterior; formato intacto.
-Nativo privado censo inyectado (NO prueba autostart/GIO), provider/recorder/
-observer/store reales:5recuperaciones tras reaping,1auto-reap UNKNOWN;6roundtrips
-0600/flags/nota CPU/cleanup/FDs,4MiB high parcial. Linux140/140+30focales,
-MSVC recorder10+observer10 y SDK consumidor exit0. Fixture inicial tick no debido
-corregida sin relajar guardia. No activa host ni captura global real; N03 sigue.
-I07 E por CPU compatible/vidas no seleccionadas/causa fiable/diagnosticos durables.
-C60/E9/P4/B2,3X:80,0% cerrado/20,0% abierto, sin credito parcial.
-Espejo106 confirmado: comentario90140272943424; TXT sigue autoridad.
-
-Checkpoint105: [contadores de liberacion directa](STARTUP_FINAL_RESOURCES.md)
-INTERNO terminado. FENTRY release_task target(no reaper), BTF/identidad/leader/
-live0/nr_threads1/overflow/publicacion/contexto/fork/cleanup. CPU scheduler-runtime
-ns separado de procfs; IO group-accounted incluye hijos ya esperados, no IO
-exclusivo ni suma automatica de arboles. Nativo5casos privados:4positivos con
-CPU-clock/procfs-IO oracle y1auto-reap internal repeat correctamente UNKNOWN.
-Antes de reaping pidfd exited no inventa totales; tras ACK padre/procfs ausente
-conserva datos/replay. FDs limpios. Linux140/140 sin skips+40focales(4x10),MSVC
-puro10veces/consumidor SDK exit0/recheck incremental limpio. Fallos iniciales
-de fixtures/clock-skew preservados, sin relajar schema/decoder ni corregir N03.
-Sin API/layout/vtable/formato publico nuevos, no instala/activa host/captura global.
-I07 E por baseline compatible/integracion/vidas no seleccionadas/causa fiable/
-diagnosticos durables. C60/E9/P4/B2,3X:80,0% completo/20,0% abierto sin cambio.
-Espejo105 confirmado: comentario90140272941957; TXT conserva autoridad.
-
-Checkpoint104: [sensor de salida seleccionada](STARTUP_SELECTED_EXIT.md) INTERNO
-terminado. BTF/FENTRY/taskstats_exit ultimo hilo, pidfd/joins y evento one-shot
-retenido tras reaping, sin CPU/disco/causa autostart certificados. Nativo nietos
-privados/ECHILD/procfs ausente, uno y varios hilos: lider zombie con worker vivo
-no final, ultimo worker si. Sentinela/fork/padre/FD limpios. Regresion F03/
-Monitor/Sampler/UID/H04 archivo real pasa con lector BTF compartido extraido.
-Linux140/140+30focales/MSVCfixture10/consumidor instalado exit0/recheck limpio.
-Logs iniciales indices de fixture/cleanup-write/clock-skew preservados, esquema
-no relajado/N03 no corregido. Sin API/layout/vtable/formato publico nuevos ni
-host instalado/activado. I07 E por contadores finales/vidas no preseleccionadas/
-descendientes/causa fiable/integracion durable.80,0%/20,0% igual.
-Espejo104 confirmado: comentario90140272941185; TXT sigue autoridad.
-
-Checkpoint103: [host de recorder opcional](STARTUP_RECORDER.md) terminado.
-Autorizado desarrollar segunda opcion, NO instalar/activar. API reutilizable
-LinuxStartupRecorder/start-poll-close-report-save y binario propio opt-in OFF
-por defecto/sin regla install ni startup. Consentimiento/contexto/euid/fork/
-dedup/limites/deadline/gaps/cierres/ventanas tardias; archivo historico explicito,
-sin persistir diagnosticos de censo ni certificar autostart por GIO.
-Nativo host listo ANTES de lanzar candidato propio, CPU real/partial/archivo0600/
-Exec intacto/invalidos-corrupto preservados/vacio honesto; no login real tocado.
-Linux139/139+30focales/MSVCcontrolador privado10veces/consumidor instalado exit0;
-ejecutable comprobado NO instalado en prefijo SDK privado. Fixture inicial
-unknown vs enum corregida, clasificador/asserts de ausencia intactos/log retenido.
-API aditiva sin layouts/vtable/formato cambiados. I07 sigue E por causa fiable,
-vida corta ajena/descendientes/cobertura temprana/diagnosticos durables.
-60/75=80,0%,15/75=20,0% igual, sin nuevos IDs/credito parcial. Continuar I07.
-Espejo103 confirmado: comentario90140272940396; TXT sigue autoridad.
-
-Checkpoint102: I07 auditada, sin codigo/captura/suites nuevas. Falta elegir
-[host de captura temprana](STARTUP_EARLY_DECISION.md): futuro GUI al login o
-grabador minimo opcional propio antes de abrir GUI. No se ha instalado/activado
-ningun inicio real ni aceptado arquitectura adicional por silencio. Ninguna
-opcion prueba por si sola autostart/vida corta ajena; I07 sigue E.
-60/75=80,0%,15/75=20,0% sin cambio; resultados101 debajo son historicos.
-Espejo102 confirmado: comentario90140272939947; TXT sigue autoridad.
-
-Checkpoint101: [red por UID Linux](LINUX_USER_NETWORK.md), J04 E->C.
-Disco revision23 preservado; nueva red unica por UID del observador con dominio,
-lanes/send/receive/total parciales, cobertura/overflow y metadata F03 pareada.
-No duplica sesiones ni hace join por UID de bus/username; legacy red de sesiones
-ausente, informe nuevo es autoridad. Flag dedicado sin inventario de sesiones.
-Nativo2hijos privados UID0/2buckets/oraculo4164+4164=8328B/s, worker AB-B-AB/
-historial/FD limpios/H04 real258->516B/replay/almacen intacto. Linux136/136+
-40focales/consumidor instalado exit0; MSVCproyeccion pura10veces pasa. Ensayo
-MonitorWindows aborto0xC0000409 tras fase pura, logs preservados/causa N03.
-Integracion nativa del fixture acotada a Linux, no assertions Linux debilitadas
-ni funcionalidad Windows modificada/validada. Layout0.x: recompilar TODOS.
-C60/E9/P4/B2,75activas/3X,80,0%/20,0%; siguiente I07, no iniciada.
-Espejo101 confirmado: comentario90140272939846; TXT sigue autoridad.
-
-Checkpoint100: [historial de red Linux](LINUX_NETWORK_APP_HISTORY.md), H04 E->C.
-F03 observado integrado Monitor/Sampler con exe verificado por pidfd/procfs/
-boot/namespaces/PID-start/UID/inode/ruta-stamp antes-despues y entre muestras.
-Informe linux_network_app_history independiente de CPU; deltas por bucket,
-sin retroactividad/doble cuenta/auto I/O. Limite exec-ABA declarado estimated.
-Nativo2hijos privados258->516B,50replays/archivo real/FD limpios/sondas retiradas.
-Linux135/135+30focales/consumidor instalado exit0; MSVCfixture nuevo10veces pasa.
-Repeticion CPU anterior units/boot changed preservada/N03, final pasa sin cambiar
-aserciones. Nuevo layout SystemSnapshot0.x: recompilar TODOS los consumidores.
-C59/E10/P4/B2,75activas/3X,78,7%/21,3%; siguiente J04, no iniciada.
-Espejo100 confirmado: comentario90140272939021; TXT sigue autoridad.
-
-Checkpoint99: [almacen Linux con disponibilidad](LINUX_HISTORY_STORE.md) listo.
-H04 P->E, NO cerrada: F03 aun no alimenta network_bytes por aplicacion.
-LinuxHistoryStore guarda filas CPU/red/notificaciones/value-Support-nota en
-formato separado; merge cumulativo sin doble cuenta y validacion estricta,
-reset no elimina directorios, no I/O automatico/captura/ABI existente nuevos.
-Linux134/134+30focales/consumidor instalado exit0/roundtrip CPU REAL sin red0
-inventada; MSVC20focales fuera sandbox pasan. Dentro, reemplazo temporal denied5
-tambien en almacen anterior; logs preservados, sin codigo Windows nuevo.
-Fixtures iniciales corregidas/assercciones activas/N03 no arreglado.
-Falta atribucion/ventanas por exe, integracion F03 y persistencia de red REAL.
-C58/E11/P4/B2,75activas/3X,77,3%/22,7%; siguiente H04. Espejo99 confirmado: comentario90140272938633.
-
-Checkpoint98: [F03 aceptada/vista real](LINUX_NETWORK_ACCEPTANCE.md), E->C.
-Fuente nativa OPCIONAL implementada conforme al criterio previo, no totalidad
-universal/wire/async. SELF corregido (contexto completo+2lecturas kernel nuevas),
-externos conservan permisos/joins. WSL REAL30/30 strict/0excluidos, tres snapshots
-Monitor/red-epoch-metadata, UDP delta97/tasas/FDs limpios. Permiso temporal confirmado,
-ensayos<10s acumulados, sondas retiradas/no autorizacion permanente. EINVAL/actor
-no vivo iniciales preservados; churn falla-cerrado/requiere refresh autorizado.
-Linux133/133+30focales, MSVC10join/consumidor instalado exit0, nativo17 privado
-regresion TCP-UDP/IPv4-IPv6/updates/gap/fork PASS. H04/J04/N02/N03 abiertas.
-58/75=77,3%,17/75=22,7%,C58/E10/P5/B2. Siguiente H04/leer HISTORY.md.
-Recheck build Linux exit0 sin avisos tras clock-skew generado; logs preservados.
-Espejo98 confirmado: comentario90140272937903; TXT manda.
-
-Checkpoint97: [capacidad1024/lotes](LINUX_NETWORK_SCALE.md) terminada.
-RAW64/lote,16cookies por actor/16384buckets; continuidad de retenidos/altas
-frescas sin gap. No truncamiento ni garantia de1Hz; sin cambios de RLIMIT/config.
-Recompilar TODOS por constexpr. Fixtures65/129/1024/16384buckets/fallos lotes2y16;
-nativo65 SOLOprivados PUBLICO2lotes/87FDs+admision restringida/152FDs/UDP/tasas/
-UID/unchangedrefresh/limpieza, regresion17 positiva. Linux133/133+70focales,
-MSVC70focales/consumidor instalado exit0. Primer static_assert de consumer viejo
-actualizado al limite16384/log preservado, no checks relajados. Sin nuevos
-warnings C++/D9025 esperado/N03 abierto. Falta validacion/cobertura vista real,
-autorizacion WSL solicitada/no recibida en esta revision; NO captura global.
-F03/H04/J04 abiertas,76,0%/24,0%,sin credito parcial. Espejo97 confirmado: comentario90140272937319.
-
-Checkpoint96: [admision/procedencia Monitor/Sampler](LINUX_NETWORK_ADMISSION_MONITOR.md)
-integrada. SystemSnapshot metadata/red pareadas, no censo nuevo ni total global.
-Consentimiento CADAvez/defaultstrict/modos exclusivos/fallo cierra ambos,
-worker continua y flag/restart no rearma. Refresh concurrente/history/move/gap/
-origen probados. Layout SystemSnapshot0.x ampliado: recompilar TODOS.
-Linux133/133+100focales/consumidor instalado exit0, MSVC40focales; nativo SOLO
-2privados+marcador sintetico/enumerador restringido por objeto pasa, no vista
-completa autorizada/validada. Primer assertion MSVC preservado/causa no aislada,
-rebuild/repeats sin relajar asserts pasan; N03 consumidor75 no resuelto.
-Avisos clock-skew temporales WSL registrados; rebuild posterior exit0 sin avisos.
-F03/H04/J04 abiertas por escala/
-cobertura/validacion autorizada e integraciones siguientes;76,0%/24,0% sin credito parcial.
-Espejo96 confirmado: comentario90140272936245; historicos remotos intactos/TXT manda.
-
-Checkpoint95: [politica parcial opt-in/procedencia](LINUX_NETWORK_ADMISSION_POLICY.md)
-plan puro/strictdefault/verified_only explicito, exclusiones PID-estado-motivo
-junto al sample, no datosmalformed ocultos ni filas/tasas/UID ficticios. >64elegibles
-rechazaTODO, no first64; calidad all_encountered_verified NO readiness ni hostglobal.
-Snapshot calificado guarda ultimo refresh, no nuevo censo. LayoutAdmissionChange0.x
-ampliado: recompilar TODOS. Linux132/132+100focales/consumidor instalado exit0,
-MSVC40focales/nativo SOLO2privados+marcador sintetico positivos. Monitor/Sampler,
-escala>64 y validacion vista real autorizada pendientes, F03/H04/J04 abiertas.
-57/75=76,0%,18/75=24,0%,sin credito parcial.
-Espejo95 confirmado: comentario90140272317289; historicos remotos intactos.
-
-Checkpoint94: [admision estricta standalone](LINUX_NETWORK_ADMISSION.md)
-inventario-owner-proveedor observado publica; ALLverificados<=64 o rechazaTODO,
-consentimiento cadarefresh, conjunto igual conserva epoch/tasas. Sin captura
-al construir/polling/rearmado por sample. Nativo SOLO2hijos privados con
-enumerador restringido/procfs-pidfd-BPF nativos: gap/origen/unchanged/censos18->16
-->26/fork/desconocido/restart/vacio/limpieza pasan. NO vista completa capturada.
-Linux131/131+80focales/consumidor nuevoheader-API instalado exit0; MSVC20fixture,
-sin nuevos warnings C++/D9025 esperado. F03/H04/J04 abiertas: politica practica
-de vistas grandes/inaccesibles/validacion autorizada e integracion admision con
-Monitor/Sampler pendientes.57/75=76,0%,18/75=24,0%,sin credito parcial.
-Espejo94 confirmado: comentario90140272312863; TXT manda.
-
-Checkpoint93: [backend publico compartido observado](LINUX_NETWORK_SHARED_PUBLIC.md)
-activado standalone/Monitor/Sampler/owner. Nativos17 con N+14FDs iniciales,
-AB->B->AB con origen retenido/gap excluido/censos16->15->24/tasas-UID/epoch,
-move/fork/worker-concurrente/optout sin rearmado/limpieza PASAN. Estricto y
-declarado nativos pasan, sin cambio de API/layout/cobertura/consentimiento.
-Final93 Linux130/130 sin skips+60focales/consumidor instalado exit0;
-MSVC3/3+60focales pasan. Sin nuevos warnings C++/D9025 esperado. Error inicial del asistente
-por builds simultaneos mismo directorio/ranlib preservado, reconstruccion serial.
-F03/H04/J04 abiertas por admision general y posteriores integraciones, no global.
-57/75=76,0%,18/75=24,0%,sin cierre/credito parcial.
-Espejo93 confirmado: comentario90140272305719; historicos remotos intactos.
-
-Checkpoint92: [update interno autenticado compartido](LINUX_NETWORK_SHARED_UPDATES.md)
-terminado, NO backend publico activado. Retenidos sin reinicio, altas/readmisiones
-frescas sin gap, epoch/reset de todas las tasas. Lotes vivos acotados/no slots
-reciclados/no3sondas constantes tras churn; no corte atomico entre lotes.
-Nativo16->15->16; Linux130/130+40focales/consumidor instalado exit0, MSVC40focales.
-Publico/Monitor/Sampler/owner y admision pendientes. F03/H04/J04 abiertas;
-57/75=76,0%,18/75=24,0%,sin cierre/credito parcial.
-Espejo92 confirmado: comentario90140272299452; historicos remotos intactos.
-
-Checkpoint91: retirada RAW compartida segura terminada, NO update publico.
-Nativo17->16->1/origen retenido/8FDs/retirados excluidos aun enviando/limpieza;
-fixtures evento suspendido/64->63/regresion/fallos y fork. Linux130/130 sin skips,
-MSVC2/2 veinte veces. Altas/reincorporacion/transicion autenticada/publico siguen
-pendientes. [Contrato y limites](LINUX_NETWORK_SHARED_RETENTION.md). F03/H04/J04
-abiertas;57/75=76,0%,18/75=24,0%. Linux40focales y consumidor instalado exit0.
-Espejo91 confirmado: comentario90140272294875; historicos remotos intactos.
-
-Registro interno de referencia: SEGUIMIENTO.txt (no distribuido aquí), revisión95:
-57/75 subtareas cerradas (76,0%),11 en curso,5 pendientes,2 bloqueadas;18abiertas(24,0%).
-ClickUp es solo espejo. Resumen: [PROGRESS.md](PROGRESS.md). No es porcentaje
-de esfuerzo. Las cifras anteriores70% estimado y60,4% histórico quedan retiradas
-como indicadores vigentes. Actualizar tras cada unidad con evidencia.
-Prioridad revision63 por usuario: [terminar Linux antes de Windows](LINUX_FIRST_PLAN.md).
-Siguiente F03 -> H04/J04, una subtarea por vez; implementaciones Windows aplazadas
-en checkpoint62. No se elimina alcance ni cambian estados/conteo. Esta revision
-solo reordena trabajo: sin codigo/captura/UAC/suites/cierres nuevos. Regresion
-Windows solo cuando la compatibilidad compartida lo requiera.
-Espejo63 confirmado: comentario90140271872526; titulo/estados historicos no conciliados.
-Espejo75 confirmado: comentario90140272037855 en la lista.
-
-Espejo76 confirmado: comentario90140272039515 en la lista.
-
-Espejo77 confirmado: comentario90140272040593 en la lista.
-
-Espejo78 confirmado: comentario90140272041626 en la lista.
-
-Espejo79 confirmado: comentario90140272042530 en la lista.
-Espejo80 confirmado: comentario90140272044050 en la lista.
-
-Ultima unidad Revision90: F03 E->E, ventanas COMPARTIDAS autenticadas de seleccion FIJA terminadas.
-LinuxSharedSelectedNetworkSampler1..64/PID-start-pidfd/cookie0, dup propios/
-rollback completo, unicidad kernel/boot-observer y joins antes-despues del start.
-CADA ventana: join de TODOS antes Y despues del barrido, cada join nativo DOS
-consultas kernel actuales con permisos/liveness/procfs; UNA query de sesion
-gated para TODO el conjunto. Dominios locales/kernel separados, no cache permiso.
-Coherencia del productor compartido/bracket<=1s, epoch/metadata vacia/bucket
-nuevo sin tasa/reductor cuatro lanes/suma UID parcial. Fallo del ultimo AFTER
-join rechaza TODO/reset tasas; discard rebaseline, NO borra antirregresion raw.
-Fixtures64/1024/dos UID/four lanes20B-s,512known/UID/lane,10240B-s/UID/lane/
-proyeccion validada/old join-layout/errores-excepciones cada start/duplicados/
-contexto-clock-identity-fork/calidad/ultimo AFTER/reset-recovery.
-WSL PRIVADO17 PASA: owner liberado,31FD (17pidfds+8capture+6query), tres links
-trafico compartidos+uno identidad gated, cuatro tasas/UID integer oracle con
-TCP/UDP IPv4/IPv6, metadata vacia/primer bucket sin tasa/main-worker-main/padre
-excluido/fork padre intacto; actor salido rechaza TODO dos veces. Stop/start16
-epoch-vacio-contadores NUEVOS/30FD/discard-recovery; todos hijos salida normal/
-FD final limpio. Start420ms/medido517ms/stop2262ms incluyen joins-IPC-restart,
-NO benchmark. SOLO1netns real/64x16 fixtures,no64reales certificados.
-Linux130/130 sin skips/tres tests20veces/consumidor instalado exit0; MSVC3/3
-focales+nuevo test20veces. Fixture MSVC SegFault inicial: range-for en resultado
-temporal destruido, corregido reteniendo muestra; log final-targeted-msvc
-fallido preservado/final2-targeted-msvc y repeat-msvc positivos. Sin nuevos C++
-warnings/D9025 esperado; NO corrige consumidor75/N03/ni compatibilidad total.
-Sin API-layout publico/GUI/persistencia/dependencias/CLI/config nuevos.
-docs/LINUX_NETWORK_SHARED_WINDOWS.md, work/network-shared-window-*.
-PENDIENTE updates compartidos conservando captura/origen de retenidos y sin
-huecos/slots inseguros; despues activar backend publico/Monitor/Sampler y
-admision automatica. Proyeccion comprobada NO es backend publico activado.
-F03/H04/J04 abiertas; C57/E11/P5/B2,75activas/3X,76,0%/24,0%,18abiertas.
-Sin cierre/ID/credito parcial nuevo. Espejo90 confirmado: comentario90140272288882;
-lista leida/titulo-estados historicos no conciliados; TXT manda.
-
-Unidad anterior Revision89: F03 E->E, productor COMPARTIDO INTERNO de seleccion fija terminado.
-LinuxSharedNetworkSession/1..64tokens kernel declarados, no PID attestation.
-HASH TGID->slot+1 y ARRAY global+UID-inicio+105valores por actor; tres programas/
-links de trafico para TODO el conjunto. No seleccionado sale antes de contexto/
-contadores; inicio deshabilitado hasta adjuntar TODOS. No eviccion/cookie17 ni
-fallo de identidad/lectura/overflow como0: calidad sticky rechaza TODO.
-Writer/sequence GLOBAL y por actor, tabla/metadata y suma secuencias validadas,
-8reintentos/bracket<=1s; referencia previa preservada contra regresiones.
-Fixtures64x16=1024buckets/aislamiento/cuatro lanes/IPv4-IPv6/TCP-UDP/tabla/
-ultimo actor lleno/overflow; fallos-excepciones cada inicio rollback/clock/
-writers/fork/regresion-recuperacion. Solo3cargas-links para64 en fixture.
-WSL privado17 PASA: tokens asociados pidfd/procfs ANTES, exactamente8FD
-(2mapas/3programas/3links) tras liberar owner/query. UDP64..80 IPv4x2/IPv6x1,
-TCP IPv4/IPv6 4x64..80 por direccion/cuatro lanes/cookies/secuencias por actor
-y global; vacio/padre excluido/fork padre intacto/restart fresco/FD limpios/
-todos hijos salida normal. Start532ms/medido548ms/stop tras restart1765ms;
-incluye joins-IPC-workload, NO benchmark. SOLO1netns real/64x16 fixtures.
-Regresion PUBLICA17 anterior PASA cuatro tasas/UID y limpieza, NO backend nuevo.
-Linux129/129 sin skips/tres tests20veces/consumidor instalado exit0; MSVC3/3
-focales/sin nuevos C++ warnings/D9025 esperado; consumidor75 N03/no total.
-Sin API-layout publico/GUI/persistencia/dependencias/CLI/config nuevos.
-docs/LINUX_NETWORK_SHARED_PRODUCER.md, work/network-shared-*.
-PENDIENTE conectar productor a joins CONTINUOS pidfd/ventanas/tasas/updates con
-origen retenido, despues publico/Monitor/Sampler y admision automatica. No red
-general ni totales apps/usuarios; solo pruebas privadas autorizadas.
-F03/H04/J04 abiertas; C57/E11/P5/B2,75activas/3X,76,0%/24,0%,18abiertas.
-Sin cierre/ID/credito parcial nuevo. Espejo89 confirmado: comentario90140272276062;
-lista leida/titulo-estados historicos no conciliados; TXT manda.
-
-Unidad anterior Revision88: F03 E->E, consulta pidfd de sesion con compuerta terminada.
-Recursos cargados reutilizados/slot5 caller_pid_tgid exacto/0desarmado; sin
-identidad ni permiso cacheados. Caller/thread nuevos, borra resultados, DOS
-consultas por join y joins antes/despues; permisos/liveness/procfs intactos.
-Fallo de desarmado retira link/programa y rechaza; fork cierra copia SIN escribir
-mapas del padre. Fuentes inyectadas anteriores/ruta standalone conservadas.
-Fixture40transacciones/tres cargas/un adjunto/cambio hilo sin reload; gate0/
-caller distinto no lee contexto, stale/sin trigger/fallos-excepciones/fork/
-desarmado-recovery cubiertos. Prototipo link por consulta FALLA nativo17,
-log network-query-reuse-native17-linux preservado; NO cuenta aprobado.
-Diseno final gated PASA nativo17 completo: start1593ms, vacio1620ms,
-primero1647ms, medido1676ms, stop2986ms; fases27..29ms incluyen IPC/workload,
-no benchmark/latencia universal. Cuatro tasas/UID parcial/bytes17/padre excluido/
-owner clear/FD limpios/todos hijos salida normal; watchdogs55/60sin cambio.
-WSL worker2actores main-worker-updater/AB-B-AB/historial/epochs/gap/fallo update
-y estricto TCP-UDP/tasas/UID/fork padre intacto/restart/mask standalone positivos.
-Linux128/128 sin skips/seis focales20veces/consumidor instalado exit0; MSVC6/6
-focales/sin warnings C++ nuevos/D9025 esperado, consumidor75 sigue N03/no total.
-Sin API-layout publico/GUI/persistencia/dependencias/CLI/config permanente nuevos.
-docs/LINUX_NETWORK_QUERY_SESSION.md, work/network-query-gated-* y prototipo
-work/network-query-reuse-*. SOLO1netns real,17reales;64/1024 son fixtures.
-Siguiente productor multiactor compartido/cobertura-capacidad explicitas antes
-de admision automatica; solo actores privados autorizados, no captura general.
-F03/H04/J04 abiertas; C57/E11/P5/B2,75activas/3X,76,0%/24,0%,18abiertas.
-Sin cierre/ID/credito parcial nuevo. Espejo88 confirmado: comentario90140272264999;
-lista leida/titulo-estados historicos no conciliados; TXT manda.
-
-Unidad anterior Revision87: F03 E->E, capacidad ESTRUCTURAL64/BTF por sesion y coste medido.
-Estricto64procesos/declarado64filas/observado64x16=1024buckets, owner/puente
-max64/65rechaza sin truncar/rotar; cookie17 por actor sigue rechazada.
-Fixtures64/1024/ultimo actor falla-reset TODO/retencion-reorden-readd/calidad.
-BTF reutilizado por sesion; NO cache de identidades ni supresion de checks:
-permiso/liveness/pidfd/procfs y ambos extremos siguen actuales.
-Prueba nativa17 FALLA DOS veces, no aprobacion: tras ajuste start11,2s,
-vacio35,1s/primera53,6s desde inicio; primeros17contadores UDP correctos,
-segunda muestra pidfd salido al alcanzar vida55s hijos. NO tasas17/UID
-ni limpieza NORMAL final verificados; RAII cierra captura y recolecta hijos.
-No tercer intento ni mas watchdog. Regresion nativa estricta positiva:
-cuatro tasas/UID, identidad, padre excluido, fork/restart/FD limpios.
-Linux128/128 sin skips/seis focales20veces/consumidor instalado exit0;
-MSVC6/6 focales, sin warnings C++ nuevos/D9025 esperado, fallo consumidor75
-sigue N03/no compatibilidad total. Constante publica cambia: recompilar TODOS,
-sin layout publico existente/GUI/persistencia/dependencias/CLI nuevos.
-docs/LINUX_NETWORK_CAPACITY64.md, work/network-capacity64-*. Limite64 NO es
-garantia de rendimiento ni productor compartido; F03/H04/J04 abiertas.
-Siguiente reducir cargas/adjuntos BPF de identidad repetidos preservando TODOS
-los controles, antes de productor compartido/admision automatica.
-C57/E11/P5/B2,75activas/3X,76,0%/24,0%,18abiertas; sin cierre/credito parcial.
-Espejo87 confirmado: comentario90140272256311 en la lista; estados remotos no conciliados.
-
-Unidad anterior revision86: F03 E->E, [inventario visible/calidad por PID](LINUX_NETWORK_INVENTORY.md).
-PUBLICO readonly/procfs fijado-EOF/max100000/contexto-boot-observer/bracket5s
-cooperativo; TODOS PID encontrados verified-denied-disappeared-unavailable con
-Metric/motivos/UID observador/no0inventado. Fallo global sin parcial/no censo host.
-Puente exige TODOS verificados/max16, sin filtrar/truncar/rotar. Fixtures UID0-
-vacio/16-17/mixtos/3estados fallo/21fallos fuente/15frames alterados. WSL readonly
-/proc real/2hijos IPC verificados/al owner como subconjunto PRIVADO explicito/
-puente TODOS o ausencia/FD limpios; denegado-salido positivos fixtures/no hidepid-
-exit race real. Sin BPF/root/trafico capturado. Linux128/128 sin skips/2tests20veces/
-consumidor instalado exit0/build final sin warnings/1warning inicial corregido-
-log/notas stat aclaradas. MSVC2/2 focalizadas/sin nuevos C++ warnings/D9025 esperado,
-consumidor75 sigue N03/no total. Header/tipos/funciones/test aditivos sin layout
-existente/GUI/persistencia/dependencia/CLI/captura global nuevos. F03 E por
-admision automatica/captura escalable MAS DE16; H04/J04 abiertas.
-work/network-inventory-*. C57/E11/P5/B2,76,0%/24,0%,18abiertas;
-sin credito parcial. Espejo86 confirmado: comentario90140272246025 en la lista.
-
-Unidad anterior revision85: F03 E->E, [propiedad de pidfds por PID/inicio](LINUX_NETWORK_SELECTION_OWNER.md).
-PUBLICO readonly0..16candidatos declarados completos/consentimiento/shape-capacidad17
-rechaza sin fuente/truncar/rotar. Adquiere-retiene-retira-reemplaza/reorden sin
-generation nueva/TODOS por extremos/contexto/poll-fdinfo-stat/RAII/fork-move/vacio.
-Runtime fallo limpia propios; NO captura/enumeracion/auto-update. Prestamos cookie0,
-downstream duplica; clear/fallo owner NO detiene captura independiente: consumidor
-stop/update. Fixtures16positivos/17rechazo/13fallos runtime/calidad-contextos/
-excepciones/retencion-cambios/FD limpios; WSL readonly2hijos/move-fork/stale-start/
-exit-vacio y autorizado owner->PUBLICO BPF2hijos/fd originales cerrados/clear owner
-captura sigue/4tasas-UID oracle/A TCP12288/12288 UDP768/768 peek24 y B doble/
-2threads por actor/gap-exit-restart/FD limpios. SOLO1netns real/oracle SO inicializa
-cookies/16positivos fixtures/no general. Linux127/127 sin skips/2tests20veces/
-consumidor instalado exit0/build final sin warnings/3warnings indentacion inicial
-corregidos-log. MSVC2/2 focalizadas/sin nuevos C++ warnings/D9025 esperado,
-consumidor75 sigue N03/no total. Header/tipos/clase aditivos sin layout existente/
-GUI/persistencia/dependencia/CLI/captura global nuevos. F03 E por inventario con
-cobertura/admision automatica/escalabilidad MAS DE16; H04/J04 abiertas.
-work/network-selection-*. C57/E11/P5/B2,76,0%/24,0%,18abiertas;
-sin credito parcial. Espejo85 confirmado: comentario90140272050845 en la lista.
-
-Unidad anterior revision84: F03 E->E, [observado Monitor/Sampler](LINUX_PROCESS_NETWORK_OBSERVED_MONITOR.md).
-Setup3args opt-in/2args siempre estricto/callback viejo rechazado; activo-running
-no cambia modo/Sampler detenido+flag. Update vivo conserva modo/metadata/historial-
-epochs/retained origin/reset TODOS/nuevo sin gap. Optout-stop cierran/flag-restart
-no rearman/fallo update captura cerrada worker sigue. Fixtures ambos modos/calidad/
-excepciones/callback viejo/metadata vacia/default/flag/running/consumer. WSL Monitor
-PUBLICO2hijos/pidfds cerrados/move/vacio-tardio/4tasas-UID oracle/A TCP12288/12288
-UDP768/768 peek24 y B doble/2threads por actor/padre excluido/fork/update-retiro-
-readd-gap/exited2veces/stop-restart/default/optout/FD limpios; worker2actores/cookie0/
-vacios->buckets/4tasas-UID historial/AB->B->AB/updater concurrente-historial/epochs-
-reset/retained origin/nuevo sin gap/fallo update worker sigue/default/restart
-desarmado/FD limpios. SOLO1netns real/oracle SO inicializa cookies/no general.
-Regresion Monitor declarado positiva. Linux126/126 sin skips/3tests20veces/
-consumidor instalado exit0/sin warnings; MSVC3/3 focalizadas/sin nuevos C++ warnings/
-D9025 esperado, consumidor75 sigue N03/no total. Sin API/layout nuevo sobre83/GUI/
-persistencia/dependencia/CLI/captura global nuevos. F03 E por politica seleccion-
-cobertura general; H04/J04 abiertas. work/network-observed-monitor-*.
-C57/E11/P5/B2,76,0%/24,0%,18abiertas; sin credito parcial.
-Espejo84 confirmado: comentario90140272049411 en la lista.
-
-Unidad anterior revision83: F03 E->E, [proveedor publico observado](LINUX_PROCESS_NETWORK_OBSERVED.md).
-Opt-in/default estricto/1..16actores-cookie0/16cookies cada uno/256filas, coverage
-nuevo/observed_processes identidades aun vacios/primer bucket sin tasa/seq actor
-repetido no sumar. Proyeccion integral sin parcial. Layout0.x snapshot/SystemSnapshot
-nuevo: recompilar TODOS. Monitor/Sampler aun rechazado sin proveedor/siguiente.
-Fixtures vacio-mixto/multicookie/23invalidos/256proyeccion/consumer tipos nuevos.
-WSL PUBLICO2hijos/pidfds cerrados/move/vacio-tardio/4tasas-UID oracle/A TCP12288/12288
-UDP768/768 peek24 y B doble/2threads por actor/padre excluido/fork/update/retiro-
-readd-gap/epochs/exited2veces/remover recupera/stop-restart modo-vacio/FD limpios.
-SOLO1netns real/oracle SO inicializa cookies,256fixtures. Estricto nativo positivo.
-Linux126/126 sin skips/3tests20veces/consumidor instalado exit0/sin warnings;
-MSVC3/3 focalizadas/sin nuevos C++ warnings/D9025 esperado, consumidor75 sigue N03/
-no total Windows. Sin GUI/persistencia/dependencia/CLI/captura global nuevos.
-F03 E por Monitor/Sampler observados/politica general; H04/J04 abiertas.
-work/network-public-observed-*. C57/E11/P5/B2,76,0%/24,0%,18abiertas;
-sin credito parcial. Espejo83 confirmado: comentario90140272047500 en la lista.
-
-Unidad anterior revision82: F03 E->E, [ventana comun multiactor observada](LINUX_NETWORK_OBSERVED_MULTI.md).
-INTERNA1..16actores/16cookies cada uno/scope0..256filas, cookie entrada0/modo fijo,
-joins TODOS por extremos/bracket1s/fork; registro con identidad aun vacio/primer
-cookie sin tasa/4tasas-UID parcial. Fallo cualquiera reset TODOS/no parcial/commit
-registro final. Updates retienen origen/retiro-readd vacio sin gap/epoch/reset
-grupal/fallo runtime cierra todo. Fixtures32buckets/2UID/256filas reducer/limites/
-20fallos lectura/5inicio/adicion fallida. WSL2hijos/pidfds originales cerrados/
-no cookies entrada/vacio-tardio/4tasas-UID oracle/A TCP12288/12288 UDP768/768 peek24
-y B doble/2threads por actor/padre excluido/fork/retiro-readd-gap/exit rechaza
-grupo2veces/remover recupera/FD limpios. SOLO1netns real compartido/oracle SO
-inicializa cookies/32-256fixtures/no16actores reales. Regresiones comun estricta/
-individual observada positivas. Linux126/126 sin skips/3tests20veces/consumidor
-instalado exit0/sin warnings; MSVC3/3 focalizadas/sin nuevos C++ warnings/D9025
-esperado, consumidor75 sigue N03/no total. Sin API/layout publico/GUI/persistencia/
-dependencia/CLI/captura global nuevos. F03 E por proveedor publico/Monitor-Sampler
-observados/politica general; H04/J04 abiertas. work/network-observed-multi-*.
-C57/E11/P5/B2,76,0%/24,0%,18abiertas; sin credito parcial.
-Espejo82 confirmado: comentario90140272046531 en la lista.
-
-Unidad anterior revision81: F03 E->E, [ventanas seleccionadas observadas](LINUX_NETWORK_DISCOVERED_WINDOWS.md).
-Pidfd propio/join por extremos/guard fork/boot-contexto/bracket1s; sin cookie
-entrada/vacio conocido/primer bucket sin tasa/A->A+B/4tasas/UID parcial.
-Reset errores-contexto-discard sin ocultar regresion registro/contadores,
-stop/restart limpio/nuevo epoch/modos separados. Fixtures16cookies/solo exclusiones/
-scope0-17-multiactor/8fallos inicio/21lectura/recuperacion; WSL1hijo/pidfd original
-cerrado/TCP12288/12288 UDP768/768 peek24/2threads/4tasas-UID oracle/otros excluidos/
-fork-padre intacto/discard/restart/exited2veces/FD limpios. SOLO1netns real/oracle
-SO inicializa cookie/16cookies fixtures; estricto nativo positivo. Linux126/126
-sin skips,2tests20veces/consumidor instalado exit0/sin warnings; MSVC2/2 focalizadas
-sin nuevos C++ warnings/D9025 esperado, consumidor75 sigue N03/no total.
-Sin API/layout publico/GUI/persistencia/dependencia/CLI/captura global nuevos.
-F03 E por multiactor/bracket comun/API-Monitor-Sampler observados/politica general;
-H04/J04 abiertas. work/network-discovered-window-*.
-Espejo81 confirmado: comentario90140272044981 en la lista.
-C57/E11/P5/B2,76,0%/24,0%,18abiertas; sin credito parcial.
-
-Unidad anterior revision80: F03 E->E, [motor privado cookies observados](LINUX_NETWORK_DISCOVERY.md).
-Sin cookie entrada/token kernel actor,16slots/CMPXCHG64/sin eviccion/calidad
-sticky global/lectura integral8reintentos/validacion/vacio-detach-stop-reinicio.
-Fixtures16cookies/4lanes/peer igual-distinto/capacidad/calidad/rollback y WSL1hijo
-sin cookie productor/oracle SO/TCP12288/12288 UDP768/768 peek24/2threads/otros
-excluidos/detach/restart vacio luego TCP8192/8192 UDP512/512 peek16/FD limpios.
-SOLO1netns real,16cookies/race distinto/capacidad fixtures, oracle inicializa
-cookie. Regresion Monitor declarada positiva. Linux126/126 sin skips/2tests20veces/
-consumidor instalado exit0/build sin warnings; MSVC2/2 focalizadas/sin C++ warnings
-nuevos/D9025 assert esperado, consumidor75 sigue N03/no total. Error macro assert
-fixture corregido/log preservado. Sin API/layout publico nuevo/GUI/persistencia/
-dependencia/CLI/setns-unshare/captura global. F03 E por join/contexto/ventanas-tasas/
-multiactor/proveedor/politica general; H04/J04 abiertas. work/network-discovery-*.
-C57/E11/P5/B2,76,0%/24,0%,18abiertas; sin credito parcial.
-
-Unidad anterior revision79: F03 E->E, [buckets Monitor/Sampler](LINUX_PROCESS_NETWORK_BUCKET_MONITOR.md).
-Setup3args modo/consentimiento,2args siempre estricto tras stop; flag/restart no
-reautorizan, setup activo no cambia modo. Sampler detenido+flag/update conserva modo.
-Fixtures y WSL Monitor/worker4oraculos bucket-UID/retiro-readd/gap/historial/update
-concurrente/baselines/default estricto/limpieza positivos. SOLO1netns real/segunda
-cookie NO observada, no2netns reales simultaneos ni descubrimiento. Linux126/126
-sin skips,3tests20veces/consumidor instalado exit0/build sin warnings; MSVC3/3
-focalizadas sin C++ warnings nuevos/D9025 assert esperado, consumidor75 sigue N03/
-no total validado. API aditiva/sin layouts ni opciones nuevas/GUI/persistencia/
-dependencia/CLI/captura global. F03 E por politica-descubrimiento/buckets dinamicos/
-cobertura general, H04/J04 abiertas. work/network-bucket-monitor-*.
-C57/E11/P5/B2,76,0%/24,0%,18abiertas; sin credito parcial.
-
-Unidad anterior revision78: F03 E->E, [buckets declarados](LINUX_PROCESS_NETWORK_BUCKETS.md)
-en proveedor individual, constructor opt-in/16filas PID-start-cookie, varias por
-proceso/cookies disjuntos, filtro antes de mapa/default estricto intacto/calidad
-sticky/dedup-contexto-UID coherentes/coverage nuevo/suma parcial sin duplicado.
-Update epoch-reset TODOS baselines/retencion-retiro-readd sin trafico del gap.
-Fixtures2cookies positivos4lanes/negativos, WSL1hijo2cookies declarados/SOLO1netns
-real/otro cookie no observado:4oraculos/otro0/suma sin duplicado/gap/fork/FDs;
-NO2netns reales simultaneos, regresion estricta2hijos positiva. Linux126/126 sin
-skips/5tests20veces/consumidor instalado exit0/build sin warnings; MSVC5/5
-focalizadas sin warnings C++ nuevos/D9025 assert esperado, fallo consumidor75
-sigue N03/no total validado. Error protocolo fixture overflow corregido/log
-preservado. API aditiva/enum ampliado/sin layouts nuevos/GUI/persistencia/
-dependencia/CLI/setns-unshare/captura global. F03 E por modo buckets Monitor/
-Sampler/politica-descubrimiento/buckets dinamicos/cobertura general, H04/J04
-abiertas. work/network-buckets-*, C57/E11/P5/B2,76,0%/24,0%,18abiertas.
-
-Unidad anterior revision77: F03 E->E, [Sampler actualizable activo](LINUX_PROCESS_NETWORK_WORKER.md).
-Serializa coleccion/commit/update/stop; update pendiente tiene prioridad y wakeup
-protegido. Historial conserva epochs, latest no estado de captura. Captura
-existente/consentimiento nuevo, update no rearma, fallo cierra captura no worker.
-CTest concurrente40updates/start-stop/lecturas,3tests20veces; WSL2hijos privados
-AB->B->AB con worker/updater otro hilo/4oraculos actor-UID/gap/origen/baseline/
-fallo-restart sin rearmado/FDs limpios. Primer nativo fallo en retirada, eliminada
-posible inanicion/repeticion y final positivas/log preservado. Linux126/126 sin
-skips/consumidor instalado exit0/build sin warnings, MSVC3/3 focalizadas sin
-warnings C++ nuevos. N03 mantiene fallo consumidor75, no compatibilidad total.
-API aditiva/sin layouts nuevos/persistencia/GUI/dependencia/captura global.
-F03 E por politica-descubrimiento/buckets/cobertura general; H04/J04 abiertas.
-work/network-worker-*, C57/E11/P5/B2,76,0%/24,0%,18abiertas; sin credito parcial.
-
-Unidad anterior revision76: F03 E->E, [seleccion actualizable](LINUX_PROCESS_NETWORK_UPDATE.md)
-en proveedor publico/Monitor. AB->B->AB/reorden, retencion por PID/start/cookie,
-retiradas cerradas antes de nuevas, fresh consent/epoch y reset TODOS baselines.
-Contadores retenidos conservan origen/nuevos sin trafico del hueco. Runtime
-failure cierra TODO; Monitor cualquier fallo autorizado cierra. Fixtures y WSL
-2hijos privados4oraculos/gap/fork/salida-recuperacion/sin fugaFD. Linux126/126 sin
-skips,2tests20veces/consumidor instalado exit0/build sin warnings. Assert inicial
-orden fixture corregido/log preservado; API aditiva/sin layouts nuevos. F03 E por
-update worker/politica-descubrimiento/buckets/cobertura general; H04/J04 abiertas.
-N03 mantiene fallo consumidor MSVC revision75, no compatibilidad total validada.
-MSVC76:2/2 focalizadas pasan, D9025 esperado asserts activos/sin warnings C++ nuevos.
-work/network-update-*, C57/E11/P5/B2,76,0%/24,0%,18abiertas; sin credito parcial.
-
-Unidad anterior revision75: F03 E->E, [Monitor/Sampler seleccionados](LINUX_PROCESS_NETWORK_MONITOR.md)
-integrados Linux, flag false/setup explicito separado, opt-out/worker stop cierran,
-restart/flag no reautorizan. WSL2hijos4oraculos/ciclo worker/move/fork/rearmado/
-limpieza positivos. Linux126/126 sin skips,18tests red20veces/consumidor instalado
-Linux final exit0/build verificado sin warnings. Layout0.x nuevo SystemSnapshot/
-SampleOptions: recompilar TODOS. Metric header extraido sin cambio semantico.
-MSVC2/2 focalizadas pasa, consumidor general0xC0000409 despues de checks nuevos,
-causa NO probada/riesgo N03 pendiente, NO compatibilidad completa validada.
-work/network-monitor-*. No captura Windows nueva/GUI/persistencia/dependencia.
-F03 E por seleccion dinamica/buckets/cobertura general; H04/J04 abiertas.
-C57/E11/P5/B2,76,0%/24,0%,18abiertas; sin credito parcial.
-
-Unidad anterior revision74: F03 E->E, [proveedor publico seleccionado](LINUX_PROCESS_NETWORK.md)
-terminado. Nuevo LinuxProcessNetworkSampler Pimpl movable con start opt-in/
-sample/stop, cobertura tipada/estimated/IDs locales-kernel por clave, contadores/
-tasas/calidad/UID inicial parcial/brackets/contexto. Proyeccion pura/34negativos/
-baseline0/UID0/overflow/ordenes distintos. WSL API PUBLICA2hijos4oraculos actor-UID/
-FDs caller cerrados/move activo/idle0/padre excluido/fork-salida/limpieza.
-Linux125/125 sin skips,17tests red20veces, encabezado instalado/consumidor externo
-compilado/ejecutado exit0/build final sin warnings. Error fixture corregido/log
-preservado. API ADITIVA, sin cambiar layouts/ABI existentes/totales legacy.
-No autoMonitor/Windows nuevo/GUI/historial/dependencia, work/network-public-*.
-F03 E por integracion opt-in Monitor/politica seleccion-cobertura-buckets;
-H04/J04 abiertas. Siguiente flujo general seleccionado sin total falso,
-pruebas privadas/no captura global. C57/E11/P5/B2,76,0%/24,0%,18abiertas.
-Espejo74 confirmado: comentario90140271926244; titulo/estados remotos historicos.
-
-Unidad anterior revision73: F03 E->E, [ventana nominal comun/UID](LINUX_NETWORK_COMMON.md)
-terminada. Joins todos antes/despues/barrido<=1s/commit posterior; seleccion1..16/
-dedup TGID-start, fin nominal comun/tasas estimadas/UID parcial con availability/
-overflow/brackets/asociaciones por clave. Reset todos baselines ante fallo/
-excepcion/cambio/modo. Fixtures mismoUID/2UID/12fallos/1s/>60s/overflow/modos/fork,
-WSL2hijos privados4oraculos actor-UID/FDs caller cerrados/idle0/padre excluido/
-fork/salida/limpieza. Regresiones nativas selected/independent exit0.
-Linux124/124 sin skips,16tests red20veces, consumidor instalado exit0/build sin
-warnings, mismos CTests ampliados. work/network-common-*. Sin Windows/Monitor/
-API/ABI/historial/dependencia nueva. No snapshot atomico/global/cookies dinamicos.
-F03 E por contrato cobertura/buckets/proveedor publico; H04/J04 abiertas.
-Siguiente cobertura/proveedor opt-in seleccionado, pruebas privadas, no captura
-global. C57/E11/P5/B2,76,0%/24,0%,18abiertas; sin credito parcial.
-Espejo73 confirmado: comentario90140271923048; titulo/estados remotos historicos.
-
-Unidad anterior revision72: F03 E->E, [coleccion multiactor seleccionada](LINUX_NETWORK_MULTI.md)
-terminada. Lista fija1..16/dedup local-kernel/observer-boot comun, captura/dup
-pidfd por actor y rollback TODOS los baselines ante fallo/excepcion/cambio.
-Intervalos propios, no snapshot simultaneo/suma UID comun. Fixtures2actores
-2s/3s/mismo UID-cookie/5fallos inicio/4fallos segunda fila/reset/fork y WSL2hijos
-privados autorizados A4096/4096/256/256B B8192/8192/512/512B,4oraculos por actor,
-trafico cruzado-padre excluidos/idle0/FDs entrada cerrados/duplicado-fork/salida/
-limpieza sin fugaFD. Linux124/124 sin skips,16tests red20repeticiones, consumidor
-instalado exit0/build final sin warnings. Warning indentacion inicial corregido,
-log preservado. work/network-multi-*. Sin Windows/API/ABI/Monitor/historial/
-dependencia nueva. F03 E por ventana comun/agregacion UID/cobertura/buckets/
-integracion; H04/J04 abiertas. Siguiente ventana comun acotada/agregacion UID,
-pruebas privadas, no captura global. C57/E11/P5/B2,76,0%/24,0%,18abiertas.
-Espejo72 confirmado: comentario90140271920104; titulo/estados remotos historicos.
-
-Unidad anterior revision71: F03 E->E, [ventanas seleccionadas revalidadas](LINUX_NETWORK_SELECTED_WINDOW.md)
-terminadas. Dup pidfd propio, joins frescos extremos/kernel/boot/observer/contexto,
-commit reductor solo tras exito y baseline descartado ante fallo/excepcion/cambio.
-Tipo cobertura1actor/cookie separado SELF/global, productor distinto actor,
-epoca compartida/4tasas estimadas/UID parcial. Fixtures FD0/8fallos inicio/
-15fallos muestra/reset/fork y WSL hijo privado autorizado PID402/kernel913 UID0,
-oraculo4tasas/UID/caller FD cerrado/idle0/fork/reinicio/salida/sin fugaFD.
-Linux123/123 sin skips,15tests red20repeticiones, consumidor instalado exit0.
-Primer relink warnings make por timestamps DrvFS, build repetido sin warnings/
-suite repetida sin tocar reloj; logs preservados work/network-selected-window-*.
-Sin Windows/API/ABI/Monitor/historial/dependencia nueva. F03 E por multiactor/
-buckets/cobertura/integracion publica, cookie aun declarado; no atomicidad/ABA/
-vida futura/plazo duro. H04/J04 abiertas. Siguiente cobertura/buckets/multiactor,
-pruebas privadas, no captura global. C57/E11/P5/B2,76,0%/24,0%,18abiertas.
-Espejo71 confirmado: comentario90140271917419, titulo/estados remotos historicos.
-
-Unidad anterior revision70: F03 E->E, [join seleccionado pidfd/procfs](LINUX_NETWORK_PIDFD_JOIN.md)
-terminado: dup/poll, boot/contexto observador/objetivo estables por extremos,
-dos tokens kernel iguales, fdinfo del hilo caller/PID/start/status/ns revalidados.
-Dominios separados, UID procfs del observador, no conversion ticks/ns. WSL hijo
-privado autorizado PID2513/kernel6353 UID0, parent-read start/join repetido/
-negativos/captura4lanes/limpieza sin fugaFD. Tabla FD worker separada de lider
-probada sin privilegios: pipe/pidfd con mismo numero correctamente distinguidos.
-Linux122/122 sin skips,14tests red20repeticiones cada uno, consumidor instalado
-exit0/build sin warnings. work/network-join-*. No atomicidad/ABA/vida futura/
-cookie externo automatico/cobertura global. Sin Windows/API/ABI/Monitor/historial/
-dependencia nueva. F03 E por ventanas revalidadas/multiactor/buckets/cobertura/
-integracion; H04/J04 abiertas. Siguiente ventanas/tasas seleccionadas revalidadas,
-pruebas privadas. C57/E11/P5/B2,76,0%/24,0%,18abiertas; sin credito parcial.
-Espejo70 confirmado: comentario90140271913864; titulo/estados remotos historicos.
-
-Unidad anterior revision69: F03 E->E, [token desde pidfd](LINUX_NETWORK_PIDFD.md)
-terminado. Dup/liveness, consulta FD-1/EBADF con sonda FEXIT de permisos/hilo
-caller/modo0x12/ret0, BTF y resultado unico; sin attach ptrace/senales/parada del
-objetivo/recorrido global. Mascara caller temporal restaurada, puede retrasar
-handlers. WSL autorizado hijo sin reportar kernel token PID554/kernel1640 UID0,
-2consultas/negativos/captura TCP4096/4096 UDP256/256/8peeks/padre excluido/detach/
-start-UID incorrectos sticky/retiro/mask/sin fugaFD. Linux120/120 sin skips,
-12tests red20repeticiones, consumidor instalado exit0, build final sin warnings.
-work/network-pidfd-*, __pidfd_fget ausente descartado; warning pair corregido y
-target nuevo reconfigurado. Sin Windows/Monitor/API/ABI/historial publico/
-dependencia nueva. F03 E por join/revalidacion procfs/contexto/multiactor/buckets/
-cobertura/integracion; H04/J04 abiertas. Siguiente join pidfd-procfs seleccionado,
-pruebas privadas. C57/E11/P5/B2,76,0%/24,0%,18abiertas; sin IDs/cierres/credito.
-Espejo69 confirmado: comentario90140271911142; titulo/estados remotos no conciliados.
-
-Unidad anterior revision68: F03 E->E, [captura de actor seleccionado](LINUX_NETWORK_SELECTED.md)
-terminada: token kernel/cookie declarados, no identidad externa autenticada;
-tipo explicito separado de SELF,8puntos fallo/excepcion/rollback/FD0/reinicio.
-WSL autorizado hijo cooperativo PID2075/kernel2600,UID0,TCP4096/4096B,UDP256/256B,
-8peeks/padre excluido/detach/start-UID falsos sticky/pidfd salida/limpieza sin
-fugaFD. SELF asociado nativo PASS. Linux119/119 sin skips,11tests red20repeticiones,
-consumidor instalado exit0, build sin warnings, work/network-selected-*.
-Sin Windows/Monitor/API/ABI/historial publico/dependencia nueva. F03 E por
-identidad externa confiable/multiactor/buckets/cobertura/integracion; H04/J04
-abiertas. Siguiente F03 descubrimiento/revalidacion confiable de actores, pruebas
-privadas/permisos acotados. Preferencia GUI/CMake en LINUX_FIRST_PLAN.md.
-C57/E11/P5/B2,76,0%/24,0%,18abiertas; sin IDs nuevos/cierres/credito parcial.
-Espejo68 confirmado: comentario90140271905836; titulo/estados remotos no conciliados.
-
-Unidad anterior revision67: F03 E->E, [SELF kernel/procfs](LINUX_NETWORK_SELF_JOIN.md)
-asociado por caller directo: token local PID/start_ticks/UID/procfs/namespaces,
-lector pinned/acotado caller/lider y doble identidad BPF fresca/boot estable.
-No conversion ticks/ns ni igualdad de IDs; rechazo/cambio/permiso/contexto/raw-
-joined invalida baseline. Linux119/119 sin skips,11tests red20repeticiones,
-consumidor instalado exit0. Procfs nativo UID1000/PID950 estable20; WSL autorizado
-PID390/kernelTGID4965,UID0/0,TCP4096/4096B,UDP256/256B,8peeks/oraculo4tasas-UID/
-793949ns,idle0/fork/reinicio/sin fugaFD. work/network-self-join-*. Warning
-indentacion corregido, timestamps WSL preservados, build final sin warnings.
-Sin Windows/API/ABI/historial publico/Monitor/dependencia nueva. Solo SELF por
-extremos, no snapshot atomico/actores externos/apps. F03 E por multiactor/buckets/
-identidad externa/cobertura/integracion; H04/J04 abiertas, siguiente F03 actores
-externos con pruebas privadas/permisos acotados.
-C57/E11/P5/B2,76,0%/24,0%,18abiertas; sin IDs nuevos/cierres/credito parcial.
-Espejo67 confirmado: comentario90140271891145; titulo/estados remotos no conciliados.
-
-Unidad anterior revision66: F03 E->E, [ventanas/tasas de captura SELF](LINUX_NETWORK_WINDOW.md)
-conectadas. Sampler posee captura/scope/epoch/reductor, dominios iniciales del
-kernel tipados, scope1fila/cookie, boot UUID procfs y bracket monotono <=1s;
-tasas estimated entre finales/max60s, UID parcial. Ausencia descarta baseline,
-reinicio cambia epoch, fork rechaza copia. Linux117/117 Release,9tests red
-20repeticiones, consumidor instalado reconstruido/exit0. WSL autorizado TCP4096/
-4096B,UDP256/256B,8peeks,oraculo4tasas/UID,646362ns, idle0/fork/reinicio/sin fugaFD.
-work/network-window-*. Build inicial clock-skew0.27s, verificado sin warnings.
-Sin Windows/Monitor/API/ABI/historial publico/dependencia nueva. F03 E por
-multiactor/buckets/join procfs-apps-UID/cobertura/integracion publica; H04/J04
-abiertas. Siguiente F03 identidad procfs para el productor.
-C57/E11/P5/B2,76,0%/24,0%,18abiertas; sin IDs nuevos/cierres/credito parcial.
-Espejo66 confirmado: comentario90140271884970; titulo/estados remotos no conciliados.
-
-Unidad anterior revision65: F03 E->E, [namespace del socket](LINUX_NETWORK_NAMESPACE.md)
-terminado: BTF opcional skc_net.net->net.net_cookie, restriccion SELF declarada,
-mismatch/nulo/lectura fallida invalida de forma sticky, tambien peeks positivos.
-Linux116/116 Release,8tests red20repeticiones, consumidor instalado reconstruido/
-exit0. WSL autorizado cookie1 corroborado SO_NETNS_COOKIE, TCP6144/6144B,
-UDP384/384B,12peeks/hijo excluido/threads/retirada/reinicio sin fugaFD; cookie
-distinto rechazado persistentemente. Modo anterior PASS, work/network-netns-*.
-Sin setns/unshare/configuracion/dependencia nueva ni Windows/API/ABI/historial
-publico/Monitor. No prueba multins real. F03 E por buckets/multiactor/join/
-cobertura/ventanas/integracion; H04/J04 abiertas, siguiente continuar F03.
-C57/E11/P5/B2,76,0%/24,0%,18abiertas; sin IDs nuevos/cierres/credito parcial.
-Espejo65 confirmado: comentario90140271880147; titulo/estados remotos no conciliados.
-
-Unidad anterior revision64: F03 E->E, [sesion privada Linux SELF](LINUX_NETWORK_SESSION.md)
-con ciclo de vida terminada: opt-in/identidad exacta/mapa9/carga antes de attach,
-rollback en14puntos de fallo/excepcion, FD0, lectura coherente acotada y retiro/
-destructor/reinicio. Linux116/116 Release, fixture20repeticiones, consumidor
-instalado reconstruido/exit0. Nativo WSL autorizado PASS TCP6144/6144B,
-UDP384/384B,12peeks excluidos/hijo excluido/threads/retirada/reinicio/sin fugaFD;
-sin bandera77 confirmado. Build inicial aviso clock-skew0.0062s, posterior sin
-warnings; wrapper77 corregido por quoting. work/network-session-*. Sin avance
-Windows ni API/ABI/historial publico/Monitor nuevos. F03 sigue E por netns/join/
-multiactor/cobertura/ventanas/integracion, H04/J04 abiertas; siguiente F03.
-C57/E11/P5/B2,76,0%/24,0%,18abiertas, sin nuevos IDs/credito parcial.
-Espejo64 confirmado: comentario90140271876915; titulo/estados remotos no conciliados.
-
-Unidad anterior revision62: M02 E->E, [correlacion IRP](WINDOWS_DISK_CORRELATION.md)
-terminada: TDH init/completion version3/IRP32y64, identidad al inicio conservada
-tras salida/reuso PID/TID. Colisiones/duplicados/huerfanos/epoca/orden/cobertura/
-TTL/limites,10000pares y pipeline simulado probados. Windows136/136 ambas,
-Linux115/115 Release,20repeticiones decoder/correlador por entorno,3consumidores
-instalados reconstruidos/exit0, work/disk-correlation-*. Fixture far macro SDK
-corregido, D9025MSVC esperado; sin ETW/UAC/nueva prueba nativa/Monitor ni cambios
-API/ABI/persistencia/dependencias publicas. Productor nativo ciclos/inicioI/O/
-reconciliacion/drenaje/perdidas/disco/red generales pendientes; cobertura aun
-precondicion del caller. C57/E11/P5/B2,76,0%/24,0%,18abiertas.
-Espejo62 confirmado: comentario90140271870463; titulo/estados remotos no conciliados.
-
-Unidad anterior revision61: M02 E->E, [indice temporal PID/TID](WINDOWS_TRACE_IDENTITY.md)
-terminado. Epoca/generaciones/vidas QPC, lookup inicio real/intervalo, no
-completion ni IDs actuales. Cobertura completa precondicion del caller, no
-certificada. Reemplazo validado sin stale/solapamientos/duplicados, contencion/
-limites y100000registros, oraculo20000. Windows135/135 ambas,Linux114/114 Release,
-20repeticiones por entorno,3consumidores instalados reconstruidos/exit0,
-work/trace-identity-*. Sin ETW/UAC/reintento MSVC cancelado, sin API/ABI/persistencia/
-dependencias publicas nuevas. M02 productor nativo ciclos/inicioI/O, correlacion
-IRP/drenaje/perdidas/disco/red generales pendientes; no captura completa garantizada.
-C57/E11/P5/B2,76,0%/24,0%,18abiertas.
-Espejo61 confirmado: comentario90140271604191; titulo/estados remotos no conciliados.
-
-Unidad anterior revision60: M02 E->E, [decoder/conteo privado ETW](WINDOWS_DISK_EVENTS.md)
-terminados. TDH nativo por nombres/4bytes/version3, no PID/header/offsets manuales.
-Hilo propio vivo/ventana QPC/uint64/cero/overflow, oraculo10000. MinGW nativo PASS
-read1048576B/write1142784B,16reads/38writes, errores/perdidas reportadas0,
-archivo y sesion retirados, sin ETL. Primer schemaError13 conservado, causa exacta
-no diagnosticada. MSVC nativo no ejecutado por elevacion cancelada, no reintentada.
-Windows134/134 ambas,Linux113/113 Release,20repeticiones decoder/ciclo por Windows
-toolchain,3consumidores instalados reconstruidos/exit0, work/etw-disk-events-*.
-tdh nativoWindows exportado en paquete; sin API/ABI/persistencia publica nueva.
-M02 general disco/red/identidad temporal/drenaje/perdidas pendientes; no captura
-completa garantizada. C57/E11/P5/B2,76,0%/24,0%,18abiertas.
-Espejo60 confirmado: comentario90140271603279; titulo/estados remotos no conciliados.
-
-Unidad anterior revision59: M02 E->E, [control/ciclo de vida ETW](WINDOWS_DISK_TRACE_LIFECYCLE.md)
-terminado tras autorizacion prosigue a solicitud58. Sesion propia sinETL, eventos
-todos descartados, sin Monitor/default; propiedad/collision/errores/buffers/flags/
-idempotencia/cierre concurrente probados. Elevado MinGW/MSVC normal y watchdog
-PASS, STOP0/QUERY4201 ausencia confirmada,64KiB4/max64. Windows133/133 ambas,
-Linux112/112 Release,20repeticiones fixtures por Windows toolchain,3consumidores
-instalados reconstruidos/exit0. work/etw-lifecycle-*. Fallos iniciales ANSI/wide,
-flag hibrido13 y UPDATE87 corregidos, logs conservados y retirada confirmada en
-todos los intentos creados. Sin API/ABI/persistencia nueva. No llegada/atribucion
-de eventos ni disco/red por PID validados aun; M02 sigue E, C57/E11/P5/B2,76,0%/24,0%.
-Espejo59 confirmado: comentario90140271601441; titulo/estados remotos no conciliados.
-
-Punto de control anterior revision58: M02 E->E, [decision ETW disco](WINDOWS_PROCESS_DISK_DECISION.md).
-Prueba temporal15s/64MiB/sinETL pendiente de autorizacion: puede recibir eventos
-del sistema y requerir elevacion, retener solo datos privados. No implementado
-ni ejecutado, sin nuevas suites ni cierre; resultados vigentes revision57.
-Espejo58 confirmado: comentario90140271600221; titulo/estados remotos no conciliados.
-
-Unidad anterior implementada revision57 (2026-10-21) M02 E->E: E/S general Windows terminada.
-[Contrato](WINDOWS_PROCESS_IO.md). ProcessInfo.windows_io: seis contadores
-uint64 GetProcessIoCounters y tasas estimated por identidad/ventana propia,
-no disco fisico ni red causal. Campos especificos siguen sin proxy. Baseline,
-reuso/errores/reset/limites, cero y64bits probados. Windows132/132 MinGW/MSVC,
-Linux112/112 Release,20repeticiones por Windows toolchain; pipe privado1024B
-read/write1024B positivos, Monitor baseline/rates/off-on,3consumidores instalados
-reconstruidos/exit0. work/process-io-verified-* y install/consumer. Layout publico
-ProcessInfo0.x cambia: reconstruir biblioteca y TODOS los consumidores. Sin
-vtable/persistencia nuevos. C4312 fixture volumes corregido, D9025MSVC esperado.
-M02 disco/red especificos, atribucion/cobertura pendientes; M04 global/hardware
-pendiente, M05 aplazada. C57/E11/P5/B2,76,0%/24,0%,18abiertas.
-Espejo57 confirmado: comentario90140271599726; titulo/estados remotos no conciliados.
-
-Unidad anterior revision56 (2026-10-21) M04 E->E: AMD experimental explicito terminado.
-Usuario eligio opt-in separado21oct. [Contrato](WINDOWS_AMD_RUNTIME_MEMORY.md).
-Nueva API/tipos/dos cantidades estimated/driverCL; no global ni Monitor/Sampler/
-default/historial. ABI size_t[2]/KiB aclarado por primarias; no repetir formato
-desconocido como bloqueo: persiste alcance runtime/heaps/caches/budget/reservas.
-Interop unica observada/revalidada no identidadfisicaLUID, validaciones/64bits/
-cero/overflow. Helperextraido preserva proveedor versionCL. RX7900XT positivo
-ambas toolchains, primera muestra21435580416B/bloque21413273600B, Monitor globalAMD
-unknown. Windows131/131 ambas,Linux111/111 Release,20repeticiones AMD einterop
-por Windows toolchain,3consumidores instalados reconstruidos/exit0. work/amd-runtime-*;
-expectativa inicial4cierres corregida a opened==closed en rechazo temprano, logs
-conservados. D9025MSVC esperado, sin warningsC finales. API0.2 adicional sin
-layouts/vtable/formatos existentes cambiados. M04 globalAMD/Intel/NVIDIAfisico/
-matriz pendientes, M05 aplazada. C57/E11/P5/B2,76,0%/24,0%,18abiertas.
-Espejo56 confirmado: comentario90140271597603; titulo/estados remotos no conciliados.
-Unidad anterior revision55 (2026-10-21) M04 E->E: loader NVML System32/legacy terminado.
-[Contrato/evidencia](WINDOWS_NVML_LOADER.md): NVSMI por KnownFolder ProgramFilesX64
-y sufijo fijo solo ante ausenciaSystem32, no bypass denegacion/badimage ni PATH/
-entorno/instalar. Ruta absoluta validada/flags acotados, sin certificar firma/ACL/
-reparse/modulos del host. CUDA/KMT y13simbolos/identidad/memoria sin cambios;
-diagnostico Win32 en nota y sin status0 ficticio. Windows130/130 ambas,
-Linux111/111 Release,20repeticiones loader y memoria por Windows toolchain,
-3consumidores instalados reconstruidos/relinkados/exit0. work/nvml-legacy-*,
-tipos/narrowing inicial MinGW corregidos, D9025MSVC test esperado. NativeAMD
-ambas ubicaciones sin DLL126, sin positivo fisico NVIDIA. Sin API/ABI/vtable/
-formatos nuevos, Linux intacto. M04 freeAMD/Intel/cobertura pendientes, M05
-aplazada. C57/E11/P5/B2,76,0%/24,0%,18abiertas. Espejo55 comentario90140271596413.
-Unidad anterior revision54 (2026-10-21) M04 E->E: proveedor NVML free Windows terminado.
-Campo existente memory_available_bytes, bytes framebuffer sin asignar NVMLv1,
-no garantia allocatable/presupuesto/restaDXGI-PDH. [Contrato](WINDOWS_NVML_MEMORY.md).
-LUID/UUID CUDAv2->NVML root UUID exactos/unicos/relecturas, KMTcountfisico1
-antes/despues, limites/errores/no-write/parcial/MIG/linked unknown, cero/64bits
-conocidos. Uso/capacidad/shared/engines otros intactos, integrado tras PDH.
-System32 DLLs opcionales sin SDK/CLI/instalacion/fallbackNVSMI,13simbolos/caller64,
-sin crear contextos/buffers/kernels/workers propios; cuInit puede conservar
-estado/hilos internos del driver; NVMLbalanceado yKMT/DLL RAII. Windows129/129
-ambas,Linux111/111 Release,20repeticiones por Windows toolchain,3consumidores
-instalados reconstruidos/relinkados/exit0. work/nvml-free-* finales final-* y
-release-repeat-*; D9025MSVC test esperado, sin nuevos warningsC. HostAMD/probeDLLs
-ausentes, NO positivo fisico NVIDIA/WDDM/TCC/multiGPU/MIG/linked/hotplug. Sin
-API/ABI/vtable/formatos nuevos, Linux intacto. M04 freeAMD/Intel/cobertura
-pendientes, M05 aplazada. C57/E11/P5/B2,76,0%/24,0%,18abiertas. Espejo54 comentario90140271595547.
-Unidad anterior revision53 (2026-10-21) M04 E->E: Vulkan MSVC y unicidad terminados.
-CMake Windows admite PCINSIGHT_VULKAN_INCLUDE_DIR/VULKAN_SDK, privado biblioteca/
-test, headers ya locales sin instalacion/descarga/export ni linkloader. MSVC
-antes not-built, ahora RX7900XT1.4.349 por LUID igual MinGW. OFF probado1/1
-aun con headers; -U o buildnuevo para cache de comprobacion antiguo. Destinos
-de ID repetido/vacio unknown, otros unicos conservados, no valor stale.
-[Contrato/evidencia](WINDOWS_GPU_VULKAN.md), Windows128/128 ambas,Linux111/111
-Release,20repeticiones Vulkan por Windows toolchain,3consumidores instalados
-reconstruidos/relinkados/exit0. work/vulkan-portable-*, sin API/ABI/vtable/
-formatos nuevos; D9025MSVC test intencional. Investigacion AMDfree acotada sin
-decoder inventado/resta DXGI-PDH. M04 memoria global/cobertura pendiente,
-M05 aplazada y demas IDs conservados. C57/E11/P5/B2,76,0%/24,0%,18abiertas.
-Espejo53 confirmado: comentario90140271591287; titulo/estados remotos no conciliados.
-Unidad anterior revision52 (2026-10-21) M04 E->E: WGL opt-in terminado. Opcion
-existente/defaultfalse, GL_VERSION de contexto desktop llamador por LUID EXT
-Win32 estable/unica fila DXGI; no maximo/nodo fisico/aceleracion ni fallback
-por nombre. Contratos/limites/duplicados/version/cambios/sentinels, System32RAII/
-funciones por contexto; biblioteca no crea ventanas/contextos ni draw/glGetError.
-[Contrato](WINDOWS_CURRENT_OPENGL.md). Diagnostico privado querynodo AMD1280:
-prototipo por nodo descartado, ambito final ADAPTADOR viaLUID documentado sin
-consulta ni inferencia de nodo. Native RX7900XT4.6.0 atribuido correctamente en
-MinGW/MSVC directo+Monitor, sin error nuevo final ni consumir previo/contexto/DC
-cambiados. Test restaura/limpia ventana/contexto/clase privados. Windows128/128
-ambas,Linux111/111 Release,20repeticiones finales WGL por Windows toolchain,
-3consumidores instalados recompilados/relinkados/exit0. API/layout/vtable/formatos
-sin cambios, Windows opcion antes ignorada ahora opt-in, Linux EGL/GLX intacto,
-Sampler no hereda contextoGUI. Logs definitivos work/wgl-release-*; cero conocido/
-salida ausente o parcial/HighPart negativo probados, warning GCC inicial corregido,
-D9025MSVC /UNDEBUG test esperado. M04 resto criterio/memoria global/cobertura
-abiertos, M01 abierta/M05 aplazada/N01/A05/
-N03 conservados. C57/E11/P5/B2,76,0% cerrado/24,0% abierto. Espejo52 comentario90140271590512.
-Unidad anterior revision51 (2026-10-21) M01 E->E: compatibilidad MSVC x64 terminada,
-VS18/MSVC19.51/SDK26100. SDK rename faltante corregido por ABI interna documentada
-con offsets/static_assert/mismo simbolo y control por handles, sin WDK/fallback.
-C++ /utf-8+test literal, tipos/ASCII/variable explicitos; test negativo del reloj
-portable usando tick nativo, sin cambiar validador/almacen. Ver
-[MSVC_VALIDATION.md](MSVC_VALIDATION.md). MSVC127/127,MinGW127/127,Linux111/111
-Release,80repeticiones MSVC/100Linux,3consumidores instalados separados exit0.
-Native Startup privado positivo y CPU/firmware host, no mutacion real Startup/
-SCM ni hardware multigrupo certificado; manualSCM compilado no ejecutado.
-WarningsC finales corregidos, D9025 MSVC de /UNDEBUG test intencional conservado;
-MinGW/Linux sin warnings. Logs previos preservados, finales work/msvc-verified-*
-y msvc-native-suite/post-clock/consumidores. Sin API/layout/vtable/formato nuevo,
-version0.2. M01 sigue compresion estable/hardware multigrupo; N01/A05/N03 sin
-cierre, M05 aplazada por confirmacion explicita21oct. C57/E11/P5/B2,76,0%
-cerrado/24,0% abierto,18subtareas pendientes, sin credito fraccionario.
-Espejo51 confirmado: comentario90140271587468.
-Unidad anterior revision50 J05 P->C por capacidad indisponible justificada, la
-alternativa del criterio existente; NO desconexion real implementada. Nuevo
-query_linux_disconnect_capability por adaptador utmp/login1, sin I/O, false/
-available+motivo Linux, enum desconocido/noLinux unknown. Inventario propaga
-solo metadata conocida/reconocida; desconocida ahora unknown, no false generico.
-Fundamento nativo [documentado](LINUX_DISCONNECT.md), sin deducir capacidad de
-ID/Active/Remote/State/token logout ni afirmar imposibilidad de todo transporte
-remoto. No señales/bloqueo/logout/elevacion; J02/M06 separados, J03 no duplicado.
-Linux110/110,Windows126/126 Release,60repeticiones por plataforma, consumidores
-ambos recompilados/relinkados/ejecutados exit0. Hijo POSIX/utmp privados intactos,
-login1 real solo lectura1sesion/State/Active. Nuevo casoNUL inicialmente fallido
-por expectativa corregido exigiendo excepcion existente, sin cambiar validador;
-logs iniciales conservados. work/disconnect-capability-*. Sin layouts/vtable/
-historial/dependencias nuevas. C57/E11/P5/B2,76,0% cerrado/24,0% abierto.
-M05 aplazada sin consentimiento experimental por 'prosigue'. Espejo50 comentario90140270925508.
-Unidad anterior revision49 M05 E->E: investigacion documental, sin codigo ni nuevas
-pruebas. StartupTask administra el propio paquete y RequestEnableAsync no anula
-desactivacion del usuario; no resuelve control general de otras aplicaciones.
-Fuentes oficiales revisadas no aportaron contrato general StartupApproved; no
-se afirma inexistencia universal de API. Run6801 rev48 sigue pendiente sin
-reintentos/reconfiguracion/causa atribuida. Decision solicitada: aplazar M05 o
-aceptar proveedor experimental interno limitado por version. No se cambian
-criterios ni se autorizan writes reales/UAC/ACL. Ver
-[decision tecnica](WINDOWS_STARTUP_APPROVAL_DECISION.md). C56/E11/P6/B2,74,7%
-completo/25,3% abierto. Suites126/110 son evidencia48, NO reejecutadas aqui.
-Espejo49 confirmado: comentario90140270919388.
-Unidad anterior revision48 M05 E->E: HKLM32/64 lectura/listado terminados, control
-transaccional implementado/modelo probado pero native positivo pendiente6801.
-Listado por vista separado, read/accion por ID, listado/Monitor viejos soloHKCU.
-Software fijado por vista, flags explicitos, backup mismahive-view, permisos/
-arquitecturas correctos/sin fallback. Audit Run copia request antes callback.
-HKLM real32=1/64=4filas y lectura individual positivas sin writes; native privado
-redirigido6801sinwrites. No mutacion HKLM real/ACL elevada/legacy virtualizacion/
-MSIX certificada. WINDOWS_MACHINE_RUN_CONTROL.md y work/machine-run-pinned-*.
-Linux110/110,Windows126/126 Release,60repeticiones Windows/20Linux, consumidores
-ambos recompilados/relinkados/ejecutados exit0, builds finales sin warnings.
-API/enum adicionales sin virtual/layouts/formatos, sin Startup/HKLM real tocado.
-Comportamiento0.x HKLM all-users requiere consentimiento host, sin UAC/ACL/config.
-M05 sigue native positivo Run/StartupApproved/aprobacion/accion generica Windows,
-A05/L05/N03 abiertos. C56/E11/P6/B2,74,7% completo/25,3% abierto. Espejo48 confirmado: comentario90140270915863.
-Unidad anterior revision47 M05 E->E: Common Startup ARCHIVOS terminado, scope por
-ID/Known Folder y listado comun separado. User/Monitor siguen solo usuario.
-Comportamiento0.x ampliado: impacto todos los usuarios con derechos actuales,
-aviso/consentimiento host; no elevacion/ACL/fallback. Checked/audit/rename
-conservados, native privado dos raices positivo y conflictos/scopes/root/
-aislamiento verificados, error de permisos de enumeracion inyectado. Common
-real solo lectura; no ProgramData/UAC/ACL mutantes ni denegacion ACL nativa
-probados. WINDOWS_COMMON_STARTUP_FILE_CONTROL.md, logs work/startup-common-*.
-Linux110/110,Windows125/125 Release,60repeticiones Windows, consumidores ambos
-recompilados/relinkados/ejecutados exit0/builds sin warnings. API libre adicional,
-sin nuevos virtual/layouts/formatos ni Startup real tocado/fixtures residuales.
-M05 sigue por HKLM/aprobacion/StartupApproved/accion generica Windows; Run6801
-no resuelto, A05/L05/N03 abiertos. C56/E11/P6/B2,74,7% completo/25,3% abierto.
-Espejo47 confirmado: comentario90140270909066.
-Unidad anterior revision46 M05 E->E: accion explicita de archivos Startup integrada
-en SystemActions/AuditedActions, operacion distinta/ordinales preservados,
-request copiado antes de callback, checked backend sin fallback. Log ID sensible
-bounded sin contenidos/identidades. Politicas requested/completed/best-effort y
-excepcion conservadas. Native privado auditado retiro/restore y fallos de sink
-positivos, portable forwarding/errores/limites/callback mutante. Nuevo virtual0.x
-requiere recompilar TODOS los consumidores/backends; sin layouts Snapshot/Options/
-AuditEvent ni formatos cambiados. WINDOWS_STARTUP_FILE_AUDIT.md,
-work/startup-file-audit-*.log. Linux110/110,Windows125/125 Release,
-40repeticiones Windows/20Linux, consumidores ambos recompilados/relinkados/
-ejecutados exit0. Builds finales sin warnings, inicial WSL Clock skew registrado.
-Run6801 confirmado sin writes; suites anteriores incluian esa prueba aunque
-notas 'no repetido' (sin sondeo dedicado). Sin Startup real tocado/fixtures
-residuales; M05 sigue HKLM/common/aprobacion/accion generica Windows, A05/N03.
-C56/E11/P6/B2,74,7% completo/25,3% abierto. Espejo46 confirmado: comentario90140270903626.
-Unidad anterior revision45 M05 E->E: informe de respaldos Monitor/Sampler opt-in
-terminado, separado de Startup/Run. Off no invoca proveedor, on conserva
-empty/error/permisos/nota sin datos viejos; snapshots propios, latest/history/
-timed_history sin nueva persistencia/acciones/ventana60s. Native fixture privada
-positiva de llenado y Monitor/Sampler reales read-only; gates/errors/copy inyectados.
-SI cambia layout0.x Snapshot/Options, recompilar biblioteca y TODOS los consumidores;
-tipos proveedor trasladados sin cambio, sin ABI virtual/formatos persistidos nuevos.
-WINDOWS_STARTUP_FILE_MONITOR.md, logs work/startup-backup-monitor-*.log. Linux109/109,
-Windows124/124 Release,40repeticiones Windows/20Linux, consumidores ambos exit0.
-Clock skew WSL en compiler_depend.make registrado/pasada settled adicional,
-ultima exit0/sin warnings ni recompilaciones/enlaces; Windows sin warnings,
-sin cambiar reloj/configuracion ni atribuir causa. M05 conserva HKLM/common/
-aprobacion/audit/acciones genericas pendientes, Run6801 no resuelto/repetido,
-A05/N03 abiertos. C56/E11/P6/B2,74,7% completo/25,3% abierto. Espejo45 confirmado: comentario90140270896765.
-Unidad anterior revision44 M05 E->E: listado explicito de respaldos terminado,
-nombre UTF-8 y registration para restaurar sin IDs guardados. Enumeracion por
-handle, dos pasadas/identidades/contexto/conflictos, acotada/estimated/no atomica;
-no crea respaldo ni escribe, errores/permisos sin lista parcial. Native fixture
-privada positiva, multiples archivos/Unicode/tamano0/orden/exclusiones/conflictos;
-fallos/records/limites/permisos inyectados y cambios rechazados. Documento
-WINDOWS_STARTUP_FILE_CONTROL.md, logs work/startup-backup-listing-*.log.
-Linux108/108,Windows123/123 Release,20repeticiones Windows, consumidores ambos
-recompilados/relinkados/ejecutados exit0, builds finales sin warnings. Solo API/
-tipo adicionales, sin layouts existentes/ABI virtual/historial modificados.
-Sin CLI/elevacion/KTM/Startup real modificado; M05 sigue por HKLM/common/
-aprobacion/integracion, Run6801 no resuelto ni repetido. No cierre completo.
-C56/E11/P6/B2,74,7% completo/25,3% abierto. Espejo44 confirmado: comentario90140270891958.
-Unidad anterior revision43 M05 E->E: accion explicita nueva de retirar/restaurar
-archivos Startup del usuario actual, nativa POSITIVA en fixture privada fuera
-del Startup real. Identidad carpeta/archivo comprobada y rename no-replace por
-handles/NtCreateFile/NtSetInformationFile, respaldo PCInsight.Disabled.v1,
-mismo archivo/bytes/atributos. Read no crea, caller conserva ID para restore,
-no listado completo de respaldos integrado aun. Solo drive local; no UNC/common/
-HKLM/StartupApproved ni integracion SystemActions/Monitor/audit automatica.
-Sin CLI/KTM/elevacion/fallback ni cambios a layouts existentes/ABI virtual/historial. Documento
-WINDOWS_STARTUP_FILE_CONTROL.md, logs work/startup-file-control-*.log.
-Linux108/108,Windows123/123 Release,20repeticiones Windows; consumidores ambos
-recompilados/relinkados/ejecutados exit0, builds finales sin warnings. Readonly
-conservado, conflictos/stale/sharing/cambios/limites probados;2fixtures abortadas
-por expectativa readonly incorrecta limpiadas por nombre exacto, finales limpias.
-Pendientes M05 conservados, Run TxR6801 no solucionado/repetido. No cierre.
-C56/E11/P6/B2,74,7% completo/25,3% abierto. Espejo43 confirmado: comentario90140270888697.
-Unidad anterior revision42 M05 E->E: corregida aceptacion de raiz Startup con colon
-de stream por is_absolute (regresion fallo antes/paso despues). Drive/UNC normal/
-extendido, rechazo antes de enumerar, cleanup; GLOBALROOT/pipes/UNC incompleto
-ya se rechazaban en runtime actual, sin fallo previo atribuido. Documentado en
-WINDOWS_STARTUP_FOLDERS.md, evidencia work/startup-root-*.log. Linux108/108,
-Windows122/122 Release,20repeticiones Windows; consumidores instalados ambos
-relinkados/ejecutados exit0, builds sin warnings. Run TxR sigue6801 sin writes;
-sin cambiar KTM/Startup real. Acciones/aprobacion pendientes, no cierre M05.
-C56/E11/P6/B2,74,7% completo/25,3% abierto. Espejo42 confirmado: comentario90140270883882.
-Unidad anterior revision41 L03 B->C: opcion avanzada limitada aceptada tras
-propuesta concreta con advertencia de PID/TID reutilizable, sin checked/EcoQoS/
-threads nuevos/restore garantizados. SystemActions generico on/off Linux ahora
-no soportado sin tocar destino, availability false/available; checked sigue
-no soportado, sin fallback. apply/restore avanzados exigen ack=true explicito
-y recibo conservado tras fallos. Cambio de COMPORTAMIENTO0.x documentado en
-LINUX_EFFICIENCY.md y LINUX_EFFICIENCY_DECISION.md, sin firmas/layouts/ABI
-virtual/historial nuevos; Windows EcoQoS intacto. Nativo hijos privados con
-rechazos sin cambios, opt-in2threads, restore completo/mixto denegado con flags
-pendientes, caller intacto e hijos recolectados. Linux108/108,Windows122/122,
-20repeticiones Linux y consumidores instalados ambos recompilados/relinkados/
-ejecutados exit0, builds finales sin warnings. No carrera resuelta/helper/
-elevacion/ptrace/cgroup nuevos; L05/N02/N03 conservados.
-C56/E11/P6/B2,56/75=74,7%,19/75=25,3%; Espejo41 confirmado: comentario90140270880053, sin IDs/fracciones nuevos.
-Unidad anterior revision40 E06 E->C: usuario respondio "prosigue" a propuesta
-concreta E06, identificacion reportada/unknown aceptada sin NVMe=>SSD, no medio
-exacto universal implementado ni aceptacion L03. RPM permission_required ahora
-conservado sin reporte valido con ATA/B1 denegada; dato independiente sobrevive.
-Tests capas/VPD ajena, ausencia/permisos/stale SSD/no-RPM0 y alias valor-soporte-
-nota. LINUX_DISK_IDENTITY.md. WSL4contextos/0medios (unknown correcto), positivos
-tecnologicos fixtures, no fisicos,N02/N03 conservados. Linux108/108,Windows122/122
-Release,10repeticiones focalizadas Linux; consumidores ambos recompilados/
-relinkados/ejecutados exit0, sin warnings. Sin layouts/API/ABI virtual/historial/
-dependencias/acceso /dev/CLI/elevacion/cambios de discos nuevos.
-C55/E11/P6/B3,55/75=73,3%,20/75=26,7%; Espejo40 confirmado: comentario90140270876164, sin IDs/fracciones nuevos.
-Unidad anterior revision39 C03 E->C: limite estimado aceptado en respuesta
-"prosigue" a propuesta concreta C03. Diferencia instalada-utilizable estimada
-y etiquetada, unknown sin datos validos; no reserva exclusiva hardware/BIOS.
-No aceptacion para E06/L03. Permiso del total utilizable propagado a diferencia/
-alias, fixtures ausencia/denegacion/valor contradictorio/unsupported/cero
-SIEMPRE estimated, sin dato viejo. LINUX_MEMORY_COMPOSITION.md. Linux108/108,
-Windows122/122 Release,10repeticiones focalizadas Linux; ambos consumidores
-instalados recompilados/relinkados/ejecutados exit0, builds sin warnings.
-Nativo composicion positiva, zram0observados,Zswap/firmware ausentes, no ceros
-globales. Positivos compresion/firmware fixtures,N02/N03 conservados.
-Sin layouts existentes/ABI virtual/historial/dependencias/elevacion/zram/swap/
-presion de RAM nuevos. C54/E12/P6/B3,54/75=72,0%,21/75=28,0%; Espejo39 confirmado: comentario90140270873160.
-Unidad anterior revision38 M03 E->C: WMI5/5,2HDD/3SSD SATA/NVMe, sin UAC/cambios
-de permisos ni codigo WMI. Fallo previo historico/no causa corregida. FS5/5,
-sistema1/pagefile1,read/write/latencia5/5; active valido1/5 en muestra detallada,
-diagnostico posterior5/5 (disponibilidad variable, sin clamp/cero).
-Red55tasas send/receive conocidas sin generar
-trafico. API query_windows_network_identity LUID/GUID/PnP unico/revalidado,
-fabricante/descripcion Metric:9fabricantes/8Ethernet, Realtek PCIe2.5GbE positivo.
-WINDOWS_NETWORK_IDENTITY.md;20repeticiones identidad y20red. Windows122/122,
-Linux108/108 Release, consumidores ambos recompilados/relinkados/ejecutados
-exit0. API adicional sin layouts existentes/ABI virtual/historial nuevos.
-Cierre proveedores soportados/topologias/ausencia explicitas, no marca fisica
-autenticada ni RAID/MPIO/hotplug fisico universal/reparto arbitrario de capas.
-M02/M06/F03/N01/N03 conservados. C53/E13/P6/B3,53/75=70,7%,22/75=29,3%.
-Espejo38 confirmado: comentario90140270634154; sin IDs/fracciones nuevos.
-Unidad anterior revision37 M07 E->C: open_windows_service read-only para GUI,
-errores tipados/metadata Metric para vacio conocido vs inaccesible, sin CLI/UAC.
-Estado/PID/UTF16/buffers/handles verificados; grupo carga/descripcion SCM raw.
-WINDOWS_SERVICE_VIEW.md; positivo8servicios/8descripciones/8grupos. Launch propio
-con argv confirmado, token obsoleto rechazado, EcoQoS checked on/off releido y
-end checked mismo handle/exit1; hijo privado limpiado.20repeticiones por nueva
-prueba(40ejecuciones). SCM positivo revision36 conservado/limpiado, no repetido.
-Windows121/121,Linux108/108 Release; consumidores ambos recompilados/relinkados/
-ejecutados exit0. API adicional sin layouts existentes/ABI virtual/historial
-nuevos. Sin modo combinado/ahorro/restore auto ni texto localizado/grupo svchost
-prometidos. L05/M02/M06/N01/N03 abiertos. C52/E14/P6/B3,52/75=69,3%,23/75=30,7%.
-Espejo37 confirmado: comentario90140270623147; sin IDs/fracciones nuevos ni cambio de criterio.
-Unidad anterior revision36 M07 E->E: control SCM real autorizado/UAC, servicio
-exclusivo LocalService manual/sin dependencias. API publica start/stop/restart/
-idempotencia e inventario estado/PID/descripcion/grupo positivos. Copia en
-ProgramData ACL protegida, no permisos del perfil ni LocalSystem. Watchdog60s,
-registro/copia/directorio eliminados/ausencia reconsultada. RESULT PASS, harness
-tests/windows_service_native.cpp manual NO CTest; WINDOWS_SERVICES.md. Fallo
-inicial Win32=5 desde perfil limpiado/evidencia preservada. Guardas sin opt-in/
-privilegios verificadas. Windows119/119,Linux108/108 Release, sin codigo productivo/
-API/ABI/layout/historial nuevos, consumidores sin migracion necesaria. M07
-pendiente abrir detalles y disponibilidad metadata; UAC productivo en L05.
-C51/E15/P6/B3,51/75=68,0%,24/75=32,0%; sin cierre global/IDs nuevos.
-Espejo36 confirmado: comentario90140270598882; titulo/estados remotos sin cambios.
-Unidad anterior revision35 E07 P->C: consulta read-only ext2/3/4 por region/ID de
-disco, sin montar. Sysfs/particiones/objeto completo, expected major:minor y
-revalidacion de identidad/layout/diskseq; total solo si TODAS regiones conocidas/
-no solapadas, no parcial/aliases/capas. Capacidad declarada incluye metadata,
-NO statvfs util/libre ni total fisico universal. LINUX_FILESYSTEM_CAPACITY.md.
-Nativo imagenes32MiB reales, FS32MiB en fuente48MiB, WSL8:48/sdd1TiB/checksum y
-consulta por disco positivos. Sin discos/mounts reales modificados; SDK sin CLI/
-dependencias nuevas (formatter solo harness). Linux108/108,Windows119/119,
-consumidores instalados recompilados/relinkados/ejecutados ambos exit0, builds
-sin warnings. API adicional sin layouts existentes/ABI virtual/historial nuevos.
-Otros formatos/MBR-GPT raw/reparto fisico RAID/LVM/loop desconocidos. N02/N03
-abiertos, F03 diferida. C51/E15/P6/B3,51/75=68,0%,24/75=32,0%; Espejo35 confirmado:
-comentario90140270531513.
-Unidad anterior revision34 H05 P->C: LinuxNotificationObserver opt-in/consentimiento,
-politica de privacidad/atribucion/periodos y positivo nativo. Notify/respuesta
-owner/sender/serial; llamadas aceptadas/reemplazos, no avisos mostrados/leidos.
-Rechazos/sin-acuse/pendientes/expiraciones separados, hint app declarado estimated,
-unknown sin hint, no PID/exe/CPU join. Sin contenido retenido/CLI/descargas/
-autolaunch/elevacion/persistencia. LINUX_NOTIFICATIONS.md. Nativo privado con
-aceptadas3/reemplazos1/rechazadas1/appunknown1/sinacuse1, denegacion real y owner-loss;
-10/10 repeticiones/directo exit0 no skip. Linux106/106,Windows118/118 y consumidores
-instalados ambos recompilados/relinkados/ejecutados exit0; builds sin warnings.
-API adicional sin layouts existentes/ABI virtual/SystemSnapshot/historial nuevos.
-No protocolo universal GTK/portal/vendor ni retroactivo, H04/M08/F03/N03 abiertos.
-C50/E15/P7/B3,50/75=66,7%,25/75=33,3%; Espejo34 confirmado: comentario90140270530011.
-Unidad anterior revision33 I05 E->C: proveedor AppStream/politica de fuentes y
-condiciones ausentes, criterio conservado. Editor declarado estimated mediante
-match desktop-id explicito/unico; no firmante/propietario del ejecutable.
-Consulta publica y Monitor opt-in, libxml2 del sistema opcional sin instalar/
-helpers/descargas. Error/ausencia/ambiguedad limpia etiqueta vieja, queda unknown.
-LINUX_STARTUP_PUBLISHER.md; nativo XML/Monitor con archivos privados exit0/no skip,
-rechazos DTD/XXE/permisos/duplicados/idiomas/limites/lector incompleto probados.
-Linux104/104,Windows117/117, consumidores instalados recompilados/relinkados/
-ejecutados ambos exit0, sin warnings finales. Nuevo flag SampleOptions0.2:
-recompilar TODOS; sin cambio StartupEntry/ABI virtual/historial. No inventario
-universal de fuentes/vendor/Flatpak/Snap ni cierre I07/K03/F03/N03.
-C49/E15/P8/B3,49/75=65,3%,26/75=34,7%; Espejo33 confirmado: comentario90140270529005.
-Unidad anterior revision32 E05 E->C: archivo swap activo REAL privado64MiB,
-autorizado en WSL/ext4. /proc/swaps65532KiB/used0 -> sdd -> lector/informe
-nativos -> Monitor.contains_page_file=true estimated. swapoff/unlink/rmdir
-completados, swap previo intacto, sin fstab/config permanente/herramientas.
-LINUX_SWAP_DISKS.md, prueba manual linux_swap_active_native.cpp (NO CTest),
-flag obligatorio/guard77. Linux102/102,Windows116/116, consumidores ambos exit0,
-sin warnings. Sin API/layout/historial nuevos. Alcance particiones/ext2/3/4,
-topologia conservadora; no kernel-inode universal ni XFS/Btrfs/F2FS/RAID/LVM.
-C48/E16/P8/B3,48/75=64,0%,27/75=36,0%; Espejo32 confirmado:
-comentario90140270527425. Estados/titulo remotos sin cambios. F03 diferida/N03 abiertos.
-Unidad anterior revision31 J06 P->C: integracion explicita Manage user
-accounts via host GUI. AccountManagementIntegration query/open, capacidad
-reconsultada y recibo host_invoked aun con errores/excepciones; sin provider
-no ejecuta nada. No gestor nativo incluido/panel universal/CRUD/elevacion ni
-comandos adivinados. Host aporta vista/gestor; no sandbox de callbacks.
-ACCOUNT_MANAGEMENT.md. Positivo publico con hijo privado, no UI de cuentas real.
-Linux102/102,Windows116/116, consumidores instalados ambos recompilados/relinkados/
-ejecutados exit0; sin warnings. API adicional sin ABI virtual/layouts existentes/
-historial nuevos. C47/E17/P8/B3,47/75=62,7%,28/75=37,3%; solo J06 P->C sin IDs/
-fracciones nuevos. F03/J04/N03 abiertos. Espejo31 confirmado: comentario90140270525751.
-Unidad anterior trabajada revision30 F03 E->E: identidad y calidad privadas,
-TGID/start_boot/UID y guardas activos/secuencia/overflow sticky. Native autorizada
-positiva (threads mismo lider, negativos de UID/inicio/overflow, hijo/retirada),
-TCP6144/6144,UDP384/384,12peeks. LINUX_NETWORK_QUALITY.md. Linux101/101,Windows115/115,
-consumidores ambos exit0, sin warnings. Solapamiento rechazado por fixtures,
-no observado en vivo (10lecturas coherentes/0ocupadas). No productor integrado/
-netns/join/API publica/ABI/historial. F03 E, J04/H04 abiertos, N03 conservado.
-46/75=61,3%,29/75=38,7% sin cambio. Usuario pide no alargar: diferir integracion
-F03 y pasar a otro ID abierto. Espejo30 confirmado: comentario90140270524925.
-Unidad anterior trabajada revision29 F03 E->E: clasificacion privada4lanes TCP/UDP
-IPv4/IPv6 por socket/BTF, control de fallos de lectura y flags positivos
-excluidos PEEK/TRUNC/ERRQUEUE. LINUX_NETWORK_CLASSIFIED.md. Native autorizada
-send/sendto+sendmsg TCP4096/4096,UDP256/256,0fallos,8peeks excluidos; hijo y
-retirada3enlaces comprobados, exit0. Legacy1088/1088 sigue positivo. Linux101/101,
-Windows115/115 y consumidores instalados ambos exit0; builds sin warnings.
-Root temporal sin pin/config permanente/utilidades instaladas; native manual,
-nunca CTest con sondas. No API publica/ABI/historial ni productor completo
-UID/start_boot/netns/identidad duradera/saturacion/coherencia ni integracion.
-F03 E, J04/H04 abiertos, legacy red ausente y N03 conservado.46/75=61,3%,
-29/75=38,7% abiertas sin IDs/fracciones. Continuar F03 identidad/calidad.
-Espejo29 confirmado: comentario90140270524004, estados/titulo remotos sin cambios.
-Unidad anterior trabajada revision28 F03 E->E: prueba privada eBPF autorizada
-positiva __sys_sendto/sock_recvmsg, firmas BTF/slots correctos, TGID del kernel
-obtenido con TEST_RUN no adjuntado y filtro previo a contexto/mapa. TCP1024+
-UDP64=1088/1088; fases, hijo excluido y retirada comprobados. Root temporal,
-RAII, sin pin/config permanente. LINUX_NETWORK_PROBE.md. Linux100/100,
-Windows114/114, consumidores instalados ambos exit0. Fallos iniciales registrados
-(helper14 en SOCKET_FILTER, sock_sendmsg0/1088, __sock_sendmsg ausente BTF).
-No API publica/ABI/historial nuevos. NO productor real4lanes/UID/start_boot/
-netns/perdidas/coverage ni integracion reductor/Monitor/legacy red. F03 E,
-J04/H04 abiertos y N03 conservado.46/75=61,3%,29/75=38,7% abiertas sin IDs/
-fracciones. Continuar F03 productor/cobertura/identidades. Espejo28 confirmado:
-comentario90140270523263, estados/titulo remotos sin cambios.
-Unidad anterior trabajada revision27 F03 E->E: reductor interno TCP/UDP/UID,
-tasas/ventanas/perdidas/identidad/cobertura y overflow sin convertir ausencias
-en0. LINUX_NETWORK_ACCOUNTING.md. Fixtures/oraculo10000casos, no captura real.
-Linux99/99,Windows113/113 finales, consumidores instalados ambos exit0.
-Windows sandbox inicial98/113 (15fallos de entorno/acceso), fuera113/113 sin
-debilitar tests; logs conservados. Sin API publica/ABI/historial ni productor/
-cargador/sondas nuevos. F03 E por proveedor real/cobertura/integracion/pruebas
-positivas pendientes; J04/H04 abiertos y red legacy ausente. Usuario autorizo
-explicitamente2026-10-18 prueba temporal WSL solo procesos privados, privilegios
-necesarios/limpieza final, sin configuracion permanente ni instalar herramientas.
-No carga realizada en esta unidad. N03 sigue abierto.
-C46/E17/P9/B3,46/75=61,3%,29/75=38,7% abiertas sin nuevos IDs/fracciones.
-Continuar F03 productor/cargador/integracion. Espejo27 confirmado:
-comentario90140270522304, sin cambiar titulo/estados remotos.
-Unidad anterior trabajada revision26 F03 E->E: preparacion BTF interna read-only,
-firmas/tipos/offsets compatibles sin utilidades externas ni constantes de kernel.
-LINUX_NETWORK_BTF.md. Linux98/98 (BTF nativo Passed),Windows112/112; consumidores
-instalados ambos relinkados/ejecutados exit0. Fixture inicial corregido sin
-relajar parser; logs de fallo/finales conservados. No API publica/ABI/historial
-nuevos. NO cargador/sondas/mapas/eventos/contabilidad TCP/UDP implementados aqui.
-Prueba futura de sondas privadas pendiente de autorizacion explicita; no carga,
-attach ni elevacion. F03 E, J04/H04 abiertos, legacy red ausente y N03 sin resolver.
-46/75=61,3%,29/75=38,7% abiertas, C46/E17/P9/B3 sin IDs/fracciones nuevos.
-Continuar F03 con cargador/contabilidad/pruebas autorizadas. Espejo26 confirmado:
-comentario90140270363748, sin modificar estados/titulo remotos.
-Unidad anterior trabajada revision25 F03 E->E: consulta TCP de holder por PID/token/
-FD, pidfd_getfd externo/self F_DUPFD_CLOEXEC. Comprueba procfs/Pid proyectado de
-fdinfo, PID/start_ticks/vigencia pidfd y slot cookie/dev/inode antes/despues.
-Sin fallback proc-fd/inode ni elevacion/cambios de datos/flags; dup prolonga vida
-del socket brevemente. Holder no es origen exclusivo/causal, cookies compartidas
-no son trafico independiente. LINUX_TCP_HOLDERS.md. Linux96/96,Windows111/111 y
-ambos consumidores instalados reconstruidos/relinkados exit0. Nativo8192B ACKed/
-recibidos y hijo privado pidfd_getfd positivo misma cookie padre; reemplazo FD/
-token/UDP/listener/flags/datos verificados. F03 sigue E por atribucion causal/
-exclusiva, UDP/otras coberturas e integracion. J04/H04 abiertos, legacy red ausente.
-No layouts existentes/ABI virtual/historial nuevos ni IDs/fracciones.46/75=61,3%
-y conteo sin cambio. Continuar F03; espejo25 confirmado: comentario90140270363050. Riesgos N03 conservados.
-Unidad anterior trabajada revision24 F03 P->E: LinuxTcpSampler opt-in SOCK_DIAG/
-TCP_INFO sin CLI/eBPF/elevacion. Contadores y tasas por cookie/familia/inode/
-socket_uid/namespaces del hilo; suma parcial estimada por UID DEL SOCKET, no
-UID real/PID/app/red total. Solo TCP ESTABLISHED/CLOSE_WAIT; UDP/otras coberturas,
-atribucion PID/app/sockets compartidos y contabilidad/integracion pendientes.
-LINUX_TCP.md. Linux94/94,Windows110/110 sin skip TCP nativo; consumidores
-instalados ambos recompilados/relinkados exit0. Loopback propio8192B reconocidos/
-8192B recibidos,2sockets/1UID. No benchmark ni captura ajena ni nuevos layouts
-existentes/ABI virtual/historial. J04/H04 siguen abiertos y legacy red ausente.
-46/75=61,3% sin IDs nuevos/fracciones. Continuar F03; espejo24 confirmado: comentario90140270361819.
-Unidad anterior trabajada revision23 J04 P->E: disco visible por UID numerico con
-LinuxUserIoDetails/cobertura, no username como clave de E/S. UID real observado
-coincidente alrededor de lecturas y extremos del intervalo D02; ausencia/cambio/
-permiso descarta atribucion del intervalo aunque tasa por proceso siga conocida.
-Cobertura/suma parcial estimated explicitas; UID repetido comparte total, utmp
-sin UID sin I/O. Red F03 pendiente: J04 NO cerrada. LINUX_USER_IO.md.
-Linux92/92,Windows109/109 y consumidores instalados recompilados/relinkados exit0.
-Nativo UID1000:8779070B/s,4conocidas/2ausentes tras temporal privado, no benchmark;
-1informe publico con procesos ocultos. Nuevo layout ProcessInfo/UserSession/
-SystemSnapshot0.x: recompilar TODOS.46/75=61,3% sin nuevo ID/fraccion. Siguiente
-dependencia F03 iniciada revision24, espejo23 confirmado: comentario90140270360992; limites/riesgos previos conservados.
-Ultima unidad cerrada revision22 K04: inventario/abrir detalles/control del manager
-systemd del usuario efectivo mediante API separada LinuxServiceTarget/Inventory/
-View con scope system/current_user, UID y owner de observacion. Bus local fijo
-sin redireccion por entorno; peer UID y owner UID verificados, destino/sender
-fijados y owner revalidado; no GUI/shell/elevacion/fallback. Job confirmado para
-Start/Stop/Restart con errores/outcome unknown. LINUX_USER_SERVICES.md.
-Linux91/91,Windows108/108; consumidores instalados recompilados/relinkados exit0.
-WSL solo lectura199servicios sistema/19usuario y abrir detalles ambos; controles
-nuevos positivos en loader simulado, no servicios reales modificados. Sin layout
-previo/ABI virtual nuevo; no token persistente. K04 P->C:46/75=61,3%. Propuesta
-J04 iniciada revision23, espejo22 confirmado: comentario90140270360264. K03/L05/N01/N02 y riesgos previos separados.
-Unidad anterior cerrada revision21 G06: auditoria/correcciones DRM/sysfs/NVML.
-Lector bounded por campo/FD/bindings, PCI subsystem, version de modulo real
-sin nombre-como-version. LinuxGpuSysfsDetails VRAM/GTT/sensores por etiqueta,
-margen estimated no libre exacta/shared Windows inventado/presupuesto proceso.
-NVML tuple completo coherente por PCI available y alias dedicated_used;
-linux_gpu_inventory_source separa opt-out/vacio/ausente/parcial.
-LINUX_GPU_TELEMETRY.md. Linux89/89,Windows107/107 y consumidores instalados
-recompilados/relinkados/ejecutados exit0. WSL0filas DRM estimated/NVML ausente,
-positivos de lector/campos son fixtures; G07/N02 fisicos y M04 separados.
-Nuevo layout GpuInfo/SystemSnapshot0.x: recompilar TODOS.45/75=60,0%, sin nuevo
-ID/denominador. L03 B/otros limites/riesgos N03 no resueltos implicitamente.
-Propuesta K04 realizada en revision22; espejo21 confirmado: comentario90140270359672.
-Unidad cerrada revision20 G08: politica de fuentes/ausencia motivada de
-fecha GPU Linux, NO fuente de fecha real. Criterio original admite ausencia
-motivada: DRM/sysfs/NVML sin fuente verificada de publicacion/instalacion,
-driver_date ausente/unsupported con motivo por fuente/merge. No inferir BIOS,
-mtime/build/paquetes/kernel/API ni placeholder DRM0. LINUX_GPU_DRIVER_DATE.md.
-Linux88/88,Windows106/106 y consumidores instalados reconstruidos/relinkados/
-ejecutados exit0; WSL0filas GPU, positivos de politica/merge son fixtures.
-Sin API/ABI/layout/formato cambiado ni nuevas consultas GPU/dependencias.
-G08 P->C:44/75=58,7%,31abiertas. G06/G07/N02/M04 y L03 B siguen pendientes,
-propuesta G06 auditoria no iniciada; espejo20 confirmado: comentario90140270359048.
-Unidad cerrada revision19 G05: contexto EGL/GLX por PCI y capacidades de
-perfiles GLX declaradas, separadas de GL_VERSION en LinuxOpenGlDetails/Metric.
-GLX directo/Mesa con interop ABI1, IDs/aceleracion/sysfs y contexto/display/screen
-comprobados; rechazo de cambios/ambiguedad/duplicados. LINUX_CURRENT_GLX.md.
-Linux87/87,Windows105/105 y consumidores instalados recompilados/ejecutados exit0;
-4tests EGL/GLX con10repeticiones cada uno. Fixture GLX dinamico y sysfs privado,
-nativo WSL sin contexto GLX/0atribuciones, no hardware positivo ni headless.
-G07/N02 y M04 separados. Nuevo layout GpuInfo0.x: recompilar TODOS.
-43/75=57,3%, sin nuevos IDs/denominador. L03 sigue B sin aceptar limite;
-propuesta G08 no iniciada. Espejo revision19 confirmado: comentario90140270358672.
-Revision18 L03 E->B: decision pendiente de aceptar proveedor limitado actual o
-elegir diseno adicional cooperativo/invasivo. LINUX_EFFICIENCY_DECISION.md.
-No se introduce helper/tracing/integracion en apps destino sin decision.
-Syscalls numericas y listas muestreadas no cumplen checked/alcance universal.
-Solo diagnostico/documentacion; ningun codigo ni pruebas nuevas, evidencia de
-revision17 conservada. Conteo56,0% sin cambio, espejo18 confirmado: comentario90140270357868.
-Unidad revision17 L03 parcial: API Linux opt-in unchecked por threads capturados,
-recibo de originales nice/ioprio y flags de writes pendientes. Restore exacto
-por campo, conflictos observados, validacion completa del recibo y reintentos;
-sin auto-rollback/elevacion ni default0/BE4 como falso restore. Linux85/85,
-Windows105/105, consumidores instalados reconstruidos/ejecutados exit0 y20/20
-repeticiones Linux. Nativo con hijos privados de2threads: restauracion E/S y
-denegacion CPU13 explicita con recibo parcial. LINUX_EFFICIENCY.md.
-L03 permanecio E en revision17 (B en revision18) por identidad checked y alcance completo/nuevos threads; stat-check
-no elimina reutilizacion entre syscalls. Sin layout/virtual existente cambiado.
-Conteo sin cambios42/75=56,0%; espejo revision17 confirmado: comentario90140270357119.
-Tarea cerrada K01 en revision16: metadata/estado systemd por Metric, group=Slice o vacio
-con proveedor/group_kind separados, no grupo Windows/Unix; MainPID0 y strings
-vacios conocidos distinguidos de ausencia/permiso. Unit.Id y owner comprobados,
-fuente manager vs fallback parcial, sin metadata efectiva inventada en archivos.
-LINUX_SERVICE_METADATA.md. Linux85/85,Windows105/105 y consumidores instalados
-recompilados/relinkados exit0;199servicios WSL,117MainPID/117Slice conocidos
-(15Slice vacios), sin crear/controlar servicios reales. Nuevo layout ServiceInfo/
-SystemSnapshot0.x: recompilar TODOS. K03/K04/L05/N01/N02 siguen pendientes.
-Propuesta L03 iniciada en revision17; checked/alcance completo aun pendientes.
-Unidad revision15 J01: LinuxSessionDetails con State/Active/Remote/UID y
-fuente por campo, metadata/identidad verificadas y cobertura de inventario
-explicita para login1/utmp/vacio/ausente. No equivalencia WTS ni total global
-de recursos, sumas siguen visibles por username. LINUX_SESSION_STATE.md.
-Linux85/85,Windows105/105 y consumidores instalados recompilados exit0; WSL
-1sesion/1State/1flag foreground conocidos, utmp privado3registros/vacio/ausente,
-sin controlar sesiones reales. Nuevo layout UserSession/SystemSnapshot0.x:
-recompilar TODOS. J04/J05/J06 y N02 no cerrados. K01 se cerro luego en revision16.
-Unidad revision12 A01: contrato Metric y vista comun AppHistorySample con
-disponibilidad/origen, alias legacy explicito e importacion sin promover ceros
-ni positivos a mediciones. Ver METRIC_AVAILABILITY.md. No elimina tipos raw
-compatibles ni cierra cobertura de backends/auditoria de cada campo/API1.0.
-Validacion A01:Linux83/83,Windows103/103; consumidores instalados recompilados exit0. API
-aditiva, sin layout existente nuevo ni formato v1/v2 cambiado. C03/E05 abiertas;
-N03 P->E: diagnosticos CPU completados por motivo, incluyendo estado/valores
-de retroceso, con evaluacion compartida. Integracion imprime nota antes de la
-asercion original; formula/guardias sin cambio. Fixtures y100 repeticiones nativas
-pasaron; fallo historico no reproducido ni causa demostrada. N03 sigue abierta;
-LINUX_CPU_USAGE.md. Suites83/83 y103/103 y consumidores instalados relinkados
-exit0 repetidos en revision13.
-Revision14 E06 P->E: identificacion SAT/SCSI/NVMe reportada y comprobada con
-protocolo/transporte/medio/RPM separados; LINUX_DISK_IDENTITY.md. E06 abierta
-por medio exacto restante o aceptacion explicita del limite unknown (sin respuesta
-asumida). Linux final84/84,Windows104/104 y consumidores instalados recompilados
-exit0. Nuevo layout DiskInfo/SystemSnapshot0.x, recompilar TODOS. WSL4contextos/
-0medios; positivos fisicos solo fixtures. Primera suite83/84 fallo historial
-ausente con discos desactivados, logs preservados; luego3/3 y84/84. Nota de prueba
-anadida, logica/aserciones intactas; causa pendiente N03, no atribuida al CPU.
-
-## Linux implementado
-
-| Área | Estado | Fuente sin subprocess |
+# Actual implementation status
+
+For the scope of the public release, start with [Support status](SUPPORT_STATUS.md).
+The checkpoints below are historical evidence. They do not establish that
+all fields or providers are complete, and they do not represent remote CI.
+
+This document distinguishes fields defined by the API from metrics that
+are actually implemented.
+
+Checkpoint 172: [Linux hardware verifier](LINUX_HARDWARE_EVIDENCE.md)
+tested against the installed 0.2.0 SDK. Synthetic and WSL tests each
+passed 10/10, and the Linux regression suite passed 200/200. N02/G07
+remain blocked pending physical hardware evidence. Official count:
+60/75=80%. ClickUp mirror: 90140278768612.
+
+Checkpoint 171: [Firmware evidence](LINUX_FIRMWARE_VIRTUALIZATION_EVIDENCE.md),
+B08 E→E. WSL had none of the OEM/KVM paths checked. Focused tests
+passed 10/10, with no positive physical result or new code.
+Official count: 60/75=80%. ClickUp mirror: 90140278765329.
+
+Checkpoint 170: [Linux CI](LINUX_CI.md), N01 P→E. Local rehearsal of
+the Release verification stage: Linux 200/200, delivery 12/12, marker
+1/1, and controlled rejection cases. Windows unchanged; no push or
+remote CI. Official count: 60/75=80%. ClickUp mirror: 90140278762897.
+
+Checkpoint 169: [SDK policy](SDK_VERSION_POLICY.md) and the 54-file
+Linux manifest verified. Modified digest rejected; marker 1/1, baseline
+3/3, Linux 200/200. A05 stays E with no declaration of a 1.0 ABI or
+library or versioning changes. Next: N01 Linux CI review. Official
+count: 60/75=80%. ClickUp mirror: 90140278761934.
+
+Checkpoint 168: [Linux baseline](LINUX_ABI_BASELINE.md), A05 E→E.
+The installed SDK probe checked 15 signatures/types and 28 sizes and
+alignments under GCC 13.3.0/libstdc++ 20240904. Three tests, 30 runs,
+and Linux 200/200. No library change or 1.0 ABI declaration. Official
+count: 60/75=80%. ClickUp mirror: 90140278760856.
+
+Checkpoint 167: [SDK header marker](SDK_HEADER_COMPATIBILITY.md),
+A05 P→E. The Linux/MSVC SDK checks matched and exited 0, and the
+alternate symbol was rejected after compilation. The older Linux
+archive was rejected. Direct g++ build exited 0; Linux passed 200/200.
+SDK 0.2.0: no layout, vtable, or format changes or 1.0 ABI guarantee.
+Official count: 60/75=80%. ClickUp mirror: 90140278759496.
+
+Checkpoint 166: [Linux delivery audit](LINUX_DELIVERY_AUDIT.md)
+against R01–R20. Dedicated SDK: 53 files, exact 0.2.0 accepted and 0.2.1
+rejected, six examples with 12/12 checks, and direct g++ linking exit 0.
+Linux 200/200. N03 remains open overall. Next: Linux A05 compatibility
+review, not a 1.0 ABI declaration. Official count: 60/75=80%.
+ClickUp mirror: 90140278755570.
+
+Checkpoint 165: [Linux Services requirements](LINUX_SERVICES_REQUIREMENTS.md)
+traced per provider. Read-only SDK example uses systemd inventory
+without fallback and queries details. Linux 200/200 plus 20 focused
+checks, ten portable MSVC checks, and 25 links. No library/ABI change.
+N03 stays E; Linux delivery audit is next. K03 and L05 remain open;
+SysV control still needs authorization. Official count: 60/75=80%.
+SDK consumer self-test and sample exited 0, with 199 systemd rows
+and no fallback. ClickUp mirror: 90140278753524.
+
+Checkpoint 164: [Linux Users and Sessions](LINUX_USERS_REQUIREMENTS.md)
+traced with separate CPU/RAM, disk, and partial network scopes. SDK
+example performs no actions or capture. Linux 198/198 plus 20 focused
+checks, ten portable MSVC checks, and 20 links. No library/ABI change.
+N03 stays E; Services is next. Official count: 60/75=80%. SDK consumer
+self-test and sample exited 0. ClickUp mirror: 90140278752093.
+
+Checkpoint 163: [Linux Startup Apps](LINUX_STARTUP_REQUIREMENTS.md)
+traced with configuration, eligibility, and impact kept separate.
+Inventory and Properties example does not display raw values or perform
+actions. Linux 196/196 plus 20 focused checks, ten portable MSVC checks,
+and 29 links. I07 remains open and ABI unchanged. N03 stays E; Users
+is next. Official count: 60/75=80%, 15/75 open. SDK consumer self-test
+and sample exited 0. ClickUp mirror: 90140278750348.
+
+Checkpoint 162: [Linux App History](LINUX_APP_HISTORY_REQUIREMENTS.md)
+traced with an SDK example that separates CPU, network, and notifications
+and does not treat legacy counters as measured. It does not activate
+BPF or the observer, or write history. Linux 194/194 plus 20 focused
+checks, ten portable MSVC checks, and 16 links verified. N03 stays E;
+Startup is next. No library, ABI, or format changes. Official count:
+60/75=80%, 15/75 open. Installed SDK consumer self-test and sample
+exited 0. ClickUp mirror: 90140278748341.
+
+Checkpoint 161: [Linux Processes/Details and actions](LINUX_PROCESS_REQUIREMENTS.md)
+traced with a read-only SDK example, SELF output, and a separate partial
+network report by bucket/lane. Run new task, End task, and Efficiency
+are documented, not invoked by the example. Linux 192/192 plus 40 focused
+checks and 20 portable MSVC checks. N03 remains open; App History is next.
+No ABI/library change or inferred SysV permission. Official count:
+60/75=80%, 15/75 open. SDK consumer self-test and SELF sample exited 0.
+ClickUp mirror: 90140278746290.
+
+Checkpoint 160: [Linux Performance contract](LINUX_PERFORMANCE_REQUIREMENTS.md)
+completed: public fields, units, support, tests, and CPU/RAM/disk/network/GPU
+limits, with the 60 s window and Windows differences documented explicitly.
+The SDK-only linux_performance.cpp example shows help by default, has a
+pure --self-test and a two-read --sample, and performs no actions or
+capture. Verified unknown versus 0/false, NaN, permissions, parent
+relationships, empty zram, and engines. Linux 190/190 plus 20 focused
+checks, MSVC 10; installed SDK consumer relinked, self-test/sample exit 0,
+65 links checked, no code warnings. Logs: work/performance-contract-*.
+Production library and layouts unchanged. N03 stays E for traceability
+of the remaining blocks/actions, delivery and audit, and historical risks
+NOT fixed here. G07/N02/B08 and real K03 acceptance remain pending; no
+explicit SysV permission. L05/I07/Windows unchanged. No installation,
+elevation, real services, eBPF, or CI claim. C60/E10/P3/B2 plus 3 X:
+80% closed/20% open. TXT authoritative; no new IDs or partial credit.
+Mirror 160 confirmed: comment 90140276895356; remote 60% title is historical.
+
+Checkpoint 159: [Public OpenRC API](LINUX_OPENRC_CONTROL_PUBLIC.md)
+installed: LinuxOpenrcService open/request/close and Runner wait,
+terminate_runner, and diagnostic PID. Selection retains FDs, metadata,
+directories, and UID/GID context, is revoked when they change, requires
+consent, and is consumed when the child is returned. No reopening a
+different target or automatic retry. Exit/ACK is NOT service state.
+Off by default; reader, Monitor, and SystemActions unchanged. Linux
+188/188 plus 50 OpenRC checks, 20 portable MSVC checks, three SDK consumers
+relinked with exit 0 (new consumer used only the installed SDK), verified
+FD handling, cleanup, and final builds. Initial D9025 from UNDEBUG was
+expected; no final code warnings. Private model, NOT real OpenRC. No
+tool installation, elevation, real services, or CI claim. K03 stays E:
+public integration complete; real acceptance pending. Read-only PATH
+probe did not find runit/s6/OpenRC; this does not establish global absence.
+SysV permission requested, NOT yet granted. L05 deployment deferred,
+I07/Windows unchanged. C60/E10/P3/B2 plus 3 X: 80% closed/20% open;
+TXT authoritative. Mirror 159 confirmed: comment 90140276888517;
+remote 60% title is historical.
+
+Checkpoint 158: [Internal OpenRC control](LINUX_OPENRC_CONTROL.md)
+implemented, opt-in and OFF by default, only for explicit start/stop/restart.
+Pinned ELF runtime, protected and revalidated script and paths, closed
+environment and FD set, gating/pidfd, ACK and waitid(P_PIDFD), and exit,
+timeout, and explicit cancellation of the runner only. It does not
+establish live service state or stop the service on cancellation. Tests
+used a private model, never real OpenRC or services. Linux 187/187 plus
+40 OpenRC runs, ten portable MSVC checks, two SDK consumers relinked with
+exit 0, verified FDs, cleanup, and final builds. Initial compilation
+failures and clock skew retained in logs; final delivery clean. No new
+public API, Monitor/SystemActions integration, dependency installation,
+elevation, or CI claim. K03 stays E: next public selection and consent
+integration, then real acceptance as environment and permissions allow.
+L05 deployment remains E and deferred, no new Unix channel; SysV/I07
+unchanged. TXT authoritative. C60/E10/P3/B2 plus 3 X: 80% closed/20% open,
+no new IDs or partial credit. Earlier checkpoints are historical.
+Mirror 158 confirmed: comment 90140276877977; remote 60% title is historical.
+
+Checkpoint 157: [Transport boundary](LINUX_PRIVILEGED_TRANSPORT.md)
+tested. A TEST-ONLY profile on a real private broker limits messages
+to 32 KiB, rejects a 64 KiB string before the handler, and continues
+serving another client. Three attempts, two handler entries, two
+authorization checks, and zero Manager calls. Limits are broker-wide,
+NOT per helper. Do not install on a shared bus. Initial zero FD quotas
+blocked authorization; failure retained and positive fixture corrected.
+Linux 186 plus 160 L05 checks across 30 brokers, MSVC ten argument checks,
+two SDK consumers exit 0, FD cleanup, and clean Linux builds. Production
+library, public API/layout/formats, Monitor, and SystemActions unchanged.
+No new production transport, installation, elevation, real services,
+real polkit, acceptance, or CI claim. L05 stays E: pending choice between
+deferring L05 deployment and continuing K03/OpenRC (recommended), or
+extending a private Unix channel. No extra runtime broker or host-wide
+change inferred. Process/loader, policy and consent, acceptance, and UAC
+remain pending. K03/I07 unchanged; OpenRC 148 still covers explicit
+control only. C60/E10/P3/B2 and 3 X: 80% closed/20% open, no new IDs or
+credit. Mirror 157 confirmed: comment 90140276862936; remote 60% title
+is historical.
+
+Checkpoint 156: [Admission and queue pressure](LINUX_PRIVILEGED_ADMISSION.md)
+completed. Token bucket per receiving connection and broker sender:
+defaults 64/16 s and 16/4 s, 64-entry table, 300 s idle timeout, integer
+credit under a mutex, TTL at least the full refill period, no eviction
+of active entries. Read/write queue thresholds of 64 reject work before
+RPC. No per-UID, fairness, or global DoS guarantee; the guard does not
+bound queue bytes, pre-receipt work, or replies. Both endpoints share
+admission; OFF and busy return earlier. Tests use real private broker
+and libsystemd with simulated Authority/Manager. The five-request case
+with two authorization checks, one Manager call and one Subscribe
+verifies rejection before budget use, checks, or dispatch; a new sender
+cannot bypass the shared quota. Regression with 56 requests, 32
+authorization checks, 18 Manager calls, and two Subscribe calls uses an
+explicit high-limit profile, not changed defaults. Linux 185 plus 150
+L05 checks across 20 brokers, MSVC 20 admission-argument checks, two SDK
+consumers exit 0, FD cleanup, and clean Linux builds. L05 stays E for
+transport contract, deployment, and real acceptance. No installation,
+helper activation, elevation, real services or polkit, public API/layout/
+format changes, Monitor/SystemActions integration, or CI claim. OpenRC
+148 still covers explicit control only; SysV/K03/I07/UAC unchanged.
+C60/E10/P3/B2 and 3 X: 80% closed/20% open, no new IDs or partial credit.
+TXT authoritative. Mirror 156 confirmed: comment 90140276857313; remote
+60% title is historical.
+
+Checkpoint 155: [Per-request budget](LINUX_PRIVILEGED_BUDGET.md)
+completed. Steady clock and mutex; 1 ms–30 s and 1–128 instrumented RPCs
+(default 5 s/96). Identity, daemon, Authority, Manager, match, Subscribe,
+and dispatch share one budget. RAII restores the default timeout, and
+explicit calls cap their timeout at the time remaining. Owned auth-only
+also uses 5 s/96; unbudgeted legacy raw retains its prior contract. This
+is cooperative, NOT an absolute deadline or a transport rate, queue, or
+byte limit. A timeout after an attempt is UNKNOWN and MAY have acted;
+no retry. Real private broker/libsystemd with simulated Authority/Manager:
+56 requests, 32 authorization checks, 18 Manager calls, two Subscribe
+calls. Holds before and after send show the call returned before the
+holds were released. The native 2 s timeout was restored per request.
+Linux 183 plus 130 L05 checks across ten brokers, MSVC 20 budget-argument
+checks, two SDK consumers exit 0, FD cleanup. Initial clock skew retained;
+final build clean and final suite 183 without changing clock or mtime.
+L05 remains E: next admission and transport queues. Deployment, process
+and loader, real polkit, acceptance, and UAC pending. No public API,
+layout or format changes, Monitor/SystemActions integration, installation,
+helper activation, elevation, real services, or CI claim. OpenRC 148
+still covers explicit control only; SysV/K03/I07 unchanged.
+C60/E10/P3/B2 and 3 X: 80% closed/20% open, no new IDs or partial credit.
+TXT authoritative. Mirror 155 confirmed: comment 90140276845885;
+remote 60% title is historical.
+
+Checkpoint 154: [Asynchronous job tracking](LINUX_PRIVILEGED_JOBS.md)
+completed. Match and Subscribe use the owner before dispatch; cache by
+connection/owner, with the slot owned by the connection. Shared data and
+snapshots are thread-safe and make no bus calls. Checks cover uoss,
+body, sender, bus, uint32 ID, path, and unit. Limits: 64 early events,
+4,096 events, 64 pending watches, 1 ms–30 s deadline. Handles duplicates,
+conflicts, future results, and pending/completed/failed/unknown states.
+Timeout and revocation do NOT cancel; completed does NOT establish
+current service state. Real private broker/libsystemd with simulated
+Authority/Manager: 50 requests, 29 authorization checks, 16 Manager calls,
+two Subscribe calls. Spoofed events ignored, subscription failure prevents
+dispatch, FD cleanup verified. Linux 182 plus 120 L05 repetitions across
+ten brokers, MSVC 20 FSM-argument checks, two SDK consumers exit 0, clean
+Linux builds. No public API/layout/format changes, Monitor/SystemActions
+integration, installed helper, activation, elevation, real services,
+real polkit, acceptance, or CI claim. L05 remains E: next receiver-wide
+limits and deadline; deployment, process/loader, and real polkit pending.
+OpenRC 148 still covers explicit control only; SysV/K03/I07/UAC unchanged.
+C60/E10/P3/B2 and 3 X: 80% closed/20% open, no new IDs or partial credit.
+TXT authoritative. Mirror 154 confirmed: comment 90140276834738;
+remote 60% title is historical.
+
+Checkpoint 153: [Closed internal execution](LINUX_PRIVILEGED_EXECUTION.md),
+OFF by default. ControlSystemService is separate from auth-only and
+revalidates fresh authorization, context, gate, policy, connection,
+and Manager owner/UID. Fixed start/stop/restart method, unit, and replace
+sent to the unique owner. One dispatch with autostart and interaction
+off, 5 s, no retry. A receipt with exact cookie/sender/signature/path
+means job_queued, NOT completion. Failures or changes after a send
+attempt yield dispatch_unknown (it MAY have acted). No rollback, retry,
+or atomic revocation. Real private broker/libsystemd, simulated Authority
+and Manager. Per run: 41 requests, 20 authorization checks, eight Manager
+calls, none to a real service. Linux 181 plus 110 L05 repetitions across
+ten brokers, MSVC 20 default/argument checks, two SDK consumers exit 0,
+FD cleanup. Initial clock skew retained; clean incremental build and
+final suite 181 without changing the clock. No public API/layout/format
+changes or new public actions, installed helper, elevation, real polkit,
+acceptance, or CI claim. L05 remains E: next job limits and tracking;
+deployment, loader, and real polkit pending. OpenRC 148 still covers
+explicit control only; SysV/K03/I07/UAC unchanged. C60/E10/P3/B2 and 3 X:
+80% closed/20% open, no new IDs or partial credit. TXT authoritative.
+Mirror 153 confirmed: comment 90140276823908; remote 60% title is historical.
+
+Checkpoint 152: [Owned anchor and connection](LINUX_PRIVILEGED_CONNECTION.md).
+Absolute anchor without symlinks or unsafe ancestors; calling thread's
+PID/EUID and mount/user namespaces checked. Sticky ancestors OFF by
+default, explicitly ON only for /tmp tests. New connection checks endpoint,
+node UID and peer separately, with Hello, Unix stream peer credentials,
+CLOEXEC, and readiness. FDs, anonymous access, interaction, and
+exit-on-disconnect set to 0; timeout <=5 s. No default bus, environment
+bus, or CLI. Per-connection generation and persistent revocation.
+Receiver bound to its own bus with revalidation afterward. Real private
+broker/libsystemd and simulated Authority: 22 requests and nine checks.
+Directory change during positive authorization yields UNKNOWN and revokes
+the connection. Linux 180/180 plus 100 L05 repetitions across ten
+brokers, MSVC 20 argument/fallback checks, two SDK consumers exit 0,
+FD cleanup. Initial indentation warnings fixed and retained in logs;
+verification and final builds clean. No hardened process/loader,
+operational helper, real polkit, executor, installation, elevation,
+real services, API/layout/format changes, or CI claim. L05 remains E:
+next limits, closed execution flow, and deployment before acceptance;
+no authority to activate or install. OpenRC 148 still covers explicit
+control only; SysV/K03/I07/UAC unchanged. C60/E10/P3/B2 and 3 X:
+80% closed/20% open, no new IDs or partial credit. TXT authoritative.
+Mirror 152 confirmed: comment 90140276816812; remote 60% title is historical.
+
+Checkpoint 151: [Protected L05 policy](LINUX_PRIVILEGED_POLICY.md).
+Closed parser with limits of 96 KiB and 256 rules. openat reads from
+a trusted anchor with trusted UIDs, permission/type/link/path checks,
+and revalidation; no shell. Store tracks generations, invalidates on
+refresh without fallback, and the managed receiver discards invalidated
+policy during identity/authorization. Real private broker/libsystemd
+and simulated Authority: 21 requests and eight checks, including
+discarding a positive reply after invalidation and then recovering.
+Linux 179/179 plus 90 L05 repetitions across ten brokers, MSVC 20
+parser/argument/fallback checks, two SDK consumers exit 0, FD and private
+fixture cleanup, clean Linux builds. No new API, layouts, formats, or
+actions. No trusted process/anchor/loader bootstrap, watcher, executor,
+real polkit, installation, elevation, acceptance, or CI claim. L05
+remains E: next bootstrap and connection. OpenRC 148 still covers
+explicit control only; SysV/K03/I07/UAC unchanged. C60/E10/P3/B2 and
+3 X: 80% closed/20% open, no new IDs or partial credit. TXT authoritative.
+Mirror 151 confirmed: comment 90140276807772; remote 60% title is historical.
+
+Checkpoint 150: [Closed L05 receiver](LINUX_PRIVILEGED_RECEIVER.md)
+completed. Exact method, path, interface, and signature; version,
+operation, intent, unit, and preflight; no client-provided identity
+fields. Real libsystemd/broker transport, UID, owner, and serials on a
+private bus without activation. Simulated Authority, no polkitd.
+Per run: 16 requests and five checks. Spoofed sender does not impersonate
+the client; 11 rejections without Authority; start/stop/restart observed
+and denial conservative. Linux 178/178 plus 80 L05 repetitions across
+ten brokers, MSVC ten argument/fallback checks, two SDK consumers
+relinked with exit 0, FD and private fixture cleanup. Initial build
+clock skew retained; final build clean. No operational helper, executor,
+demonstrated human consent, real policy, installation, elevation, new
+actions or API/layout/format changes, or CI claim. L05 remains E: next
+protected configuration and lifecycle, then executor and acceptance.
+OpenRC 148 still covers explicit control only; SysV/K03/I07/UAC unchanged.
+C60/E10/P3/B2 and 3 X: 80% closed/20% open, no new IDs or partial credit.
+TXT authoritative. Mirror 150 confirmed: comment 90140276799432;
+remote 60% title is historical.
+
+Checkpoint 149: [Native CheckAuthorization](LINUX_PRIVILEGED_NATIVE_AUTHORIZATION.md)
+implemented and connected to the coordinator with a frozen factory.
+Preflight, subject/owner, before/after identity, sender/cookie,
+type/signature, bounded parser (64/128/4,096/16 KiB), and rejection of
+duplicates and trailing data. Autostart 0, interaction OFF; no retry,
+cache, or executor. Linux 176/176 plus 60 L05 repetitions, MSVC ten
+argument/fallback checks, two SDK consumers relinked with exit 0, clean FDs.
+Simulated libsystemd ABI and real private kernel socket, NOT real
+Authority/broker, authenticated client, helper, receiver, dialogs,
+execution, installation, or acceptance. Initial clock skew retained;
+final incremental build clean and suite 176 without changing the clock.
+No new API, layouts, formats, Monitor/SystemActions integration, Windows
+feature, N03 fix, or CI claim. L05 remains E: next isolated receiver,
+closed payload, and real transport identity, then bootstrap, secure
+configuration, executor, and acceptance. OpenRC 148 still authorizes
+explicit control ONLY, no SysV extension; K03/I07/UAC unchanged.
+C60/E10/P3/B2 and 3 X: 80% closed/20% open, no new IDs or partial credit.
+Mirror 149 confirmed: comment 90140276792674; TXT authoritative.
+
+Checkpoint 148 (2026-11-02): [Current OpenRC authorization](LINUX_OPENRC_CONTROL_DECISION.md).
+The user approved existing scripts/runtime ONLY for explicit
+start/stop/restart, opt-in and OFF by default, with private tests.
+Never for data collection, installation, elevation, or real services.
+No SysV, helper, polkit, or autostart authorization. Resolves decision
+132, but does not implement the executor, validate acceptance, or
+close K03. Earlier notes about no OpenRC exception are historical.
+L05 remains active; isolated native CheckAuthorization is next.
+Do not ask again for development permission when resuming K03, but
+each action requires consent. No new code, execution, or tests from
+this record. Evidence 147 remains historical. C60/E10/P3/B2 and 3 X:
+80% closed/20% open, no new IDs, partial credit, or closures.
+Mirror 148 confirmed: comment 90140276786160; TXT authoritative.
+
+Checkpoint 147: [Native L05 identity](LINUX_PRIVILEGED_IDENTITY.md)
+from current message, ready client connection, address, destination,
+and sender; Unix endpoint, router UID from SO_PEERCRED, and FD;
+daemon queries for ID, caller UID, Authority owner and UID, with
+revalidation and context checks. No identity from payload or fixed
+root UID. Native code validated with a SIMULATED ABI and real private
+kernel socket: NOT a real broker, polkit authorization, receiver,
+helper, or CheckAuthorization. Linux 174/174 plus 40 L05 repetitions,
+MSVC ten argument/fallback checks, two SDK consumers relinked with exit
+0, clean FDs and initial/final Linux builds. No new API, layouts,
+formats, actions, dialogs, installation, activation, elevation, CI
+claim, Windows feature, or N03 fix. L05 remains E: next native
+CheckAuthorization with pinned subject, correlation, and bounded
+parsing in isolated tests, without an executor. Configuration,
+bootstrap, receiver, integration, acceptance, and UAC pending.
+K03/OpenRC 132/I07 unchanged. C60/E10/P3/B2 and 3 X: 80% closed/20% open,
+no new IDs or partial credit. Mirror 147 confirmed: comment
+90140275959685; TXT authoritative.
+
+Checkpoint 146: Internal [L05 coordinator](LINUX_PRIVILEGED_AUTHORIZATION.md),
+fixtures only: copy, context, one check, revalidation, cookies, denial,
+challenge, retention, and errors without caching. Expected Authority
+UID comes from mechanism configuration, NOT hardcoded 0. Corrected
+in review and tested for non-root, root, mismatch, and absence. The
+boolean means conservative acceptance, not raw is_authorized or a
+ticket. NO native adapter, real authenticated identity, real polkit,
+helper, IPC, executor, elevation, or installation. Linux 172/172 plus
+20 repetitions, MSVC ten pure checks, two SDK consumers relinked with
+exit 0, clean initial/final Linux builds. No new API, layouts, formats,
+actions, CI claim, Windows feature, or N03 fix. L05 remains E: next
+native identity/Authority adapter with verified transport and private
+rejection tests, before connecting an executor/helper. K03 deferred;
+OpenRC 132/I07 unchanged and UAC deferred. C60/E10/P3/B2 and 3 X:
+80% closed/20% open, no new IDs or partial credit.
+Mirror 146 confirmed: comment 90140275958832; TXT authoritative.
+
+Checkpoint 145: [K03 audit](LINUX_K03_AUDIT.md) complete. K03 remains E
+and was deferred because script control was not authorized and real
+acceptance was unavailable. Inventory, views, and Monitor were tested
+against their contracts, not certified universally. Literal command -v
+checks found no paths for four supervisors in WSL PATH. Nothing was
+installed or run, and this does not establish global absence.
+[L05/Linux](LINUX_PRIVILEGED_PREFLIGHT.md) moves P->E with a pure
+private preflight for system systemd start/stop/restart against a
+mechanism-owned allowlist: exact target, declared intent, limit 256,
+invalid config denied, and an owned copy. No authentication,
+authorization, peer identity, IPC, polkit grant, helper, or execution.
+No new public layouts, formats, or API. Linux 171/171 plus ten
+repetitions, MSVC ten pure checks, two SDK consumers relinked and
+exited 0, initial and final Linux builds clean. Next: identity and
+authorization boundary with private rejection fixtures, before
+installing, activating, or executing anything. K03/OpenRC 132/I07
+unchanged, UAC deferred. C60/E10/P3/B2 and 3 X: 80% closed/20% open;
+no new IDs, partial credit, Windows feature, N03 fix, or CI claim.
+Mirror 145 confirmed: comment 90140275957563; TXT authoritative.
+
+Checkpoint 144: [Monitor service selection](LINUX_SERVICE_SELECTION.md).
+Seven explicit routes/views without fallback. Selected arguments are
+saved before I/O; errors, permission failures, and switches do not retain
+old rows. Known empty and partial remain distinct. legacy_default keeps
+the old route; disabled performs no query. OpenRC reads only the chosen
+view without a name join or querying another source. No new actions
+or raw source in the snapshot. SampleOptions ABI extended: REBUILD ALL
+0.x clients. ServiceInfo/SystemSnapshot layouts and formats unchanged.
+Linux 170/170 plus ten repetitions, MSVC ten pure dispatcher checks
+(NOT Windows Monitor), two SDK consumers rebuilt/relinked and exited 0,
+including the new Linux Monitor path. Private FD and sentinel checks
+passed. Initial /mnt/c clock skew retained; final incremental build
+clean, suite 170 passed without changing clock or mtime. No execution,
+scripts, real acceptance, or CI claim. K03 remains E: next audit closure
+per provider, evidence, and blockers, then L05 as appropriate. Do not
+wait indefinitely for unavailable hardware. OpenRC 132/I07 unchanged.
+C60/E9/P4/B2 and 3 X: 80% closed/20% open; no new IDs, partial credit,
+Windows feature, or N03 fix.
+Mirror 144 confirmed: comment 90140275956990; TXT authoritative.
+
+Checkpoint 143: [OpenRC to ServiceInfo](LINUX_OPENRC_SERVICES.md).
+Separate configured and marked views by source and index, without
+joining identities by name. IDs are distinct and scoped. Estimated
+marked-* Metrics do NOT establish liveness or readiness. PID,
+description, group, and policy are UNKNOWN. Partial results, permissions,
+and failures are independent; original source Metrics are preserved.
+An incomplete source does not suppress another complete source or
+produce an invented stopped state. Linux 169/169 plus 30 OpenRC
+repetitions, MSVC ten pure/fallback checks, two SDK consumers exit 0,
+FD/sentinel checks passed, initial and final Linux builds clean.
+No librc, CLI, execution, scripts, creation, or real acceptance.
+Monitor, defaults, layouts, and other providers unchanged. K03 remains
+E: next explicit Monitor provider selection, no silent fallback or
+new actions. Integration, control, and acceptance pending. OpenRC
+132/I07 unchanged. C60/E9/P4/B2 and 3 X: 80% closed/20% open; no new
+IDs, partial credit, Windows feature, N03 fix, or CI claim.
+Mirror 143 confirmed: comment 90140275956062; TXT authoritative.
+
+Checkpoint 142: [s6 to ServiceInfo](LINUX_S6_SERVICES.md). Explicit
+query preserves source, evidence, logger, and index. Estimated
+record-pid-present/zero/finishing/paused states do NOT establish
+liveness, readiness, control capability, or authenticated peer.
+uint64 PID, wait word, and ready are source-only; common PID/main_pid
+is UNKNOWN. Ready with PID 0 is valid source data. Partial, invalid,
+and permission cases remain UNKNOWN. Logger and shape guards and
+scoped IDs; no inferred group, description, or policy. Linux 168/168
+plus 50 s6 repetitions, MSVC ten pure/fallback checks, two SDK
+consumers exit 0. Private FD, sentinel, and no-control-bytes checks
+passed. Initial /mnt/c clock skew under 1 s retained; final incremental
+build clean and suite 168 passed without changing clock or mtime.
+No changes to Monitor, layouts, or contracts 133–136; no execution,
+scripts, or real acceptance. K03 remains E: OpenRC next, integration
+and acceptance pending. OpenRC 132/I07 unchanged. C60/E9/P4/B2 and
+3 X: 80% closed/20% open; no new IDs, partial credit, Windows feature,
+N03 fix, CI claim, or persistence.
+Mirror 142 confirmed: comment 90140275955591; TXT authoritative.
+
+Checkpoint 141: [runit to ServiceInfo](LINUX_RUNIT_SERVICES.md).
+Explicit query returns aligned source, evidence, and rows from the
+same call. Estimated reported-down/run/finish/paused Metrics do NOT
+establish kernel liveness, readiness, or authenticated peer. Raw PID
+is source-only; common PID/main_pid UNKNOWN. Partial census, invalid
+record, or permission failure yields unknown status. No invented
+description, group, or policy. Scoped hex IDs do not enable actions.
+Linux 167/167 plus 30 runit repetitions, MSVC ten pure projection/
+fallback checks, two SDK consumers exit 0. Private FD, sentinel, and
+no-control-bytes checks passed; initial and final Linux builds clean.
+No changes to Monitor, systemd, layouts, persistence, or contracts
+128–129; no execution, CLI, scripts, or real acceptance. K03 remains
+E: s6 projection next; other providers, integration, and acceptance
+pending. OpenRC 132/I07 unchanged. C60/E9/P4/B2 and 3 X: 80% closed/
+20% open; no new IDs, partial credit, Windows feature, N03 fix, or
+CI claim. Mirror 141 confirmed: comment 90140275955125; TXT authoritative.
+
+Checkpoint 140: [SysV to ServiceInfo](LINUX_SYSV_SERVICES.md).
+Explicit query returns revision 139 evidence and aligned rows from
+the same call. LSB Short/Long description with availability,
+permission, and partial-result information. Scoped hex IDs do not
+enable actions. PID, liveness, group, and enablement remain UNKNOWN.
+No changes to Monitor, systemd, or shared layouts; no execution or
+CLI. Linux 166/166 plus 40 SysV repetitions, MSVC ten pure projection/
+fallback checks, two SDK consumers exit 0; private FD/sentinel checks
+passed. Initial /mnt/c clock skew under 1 s retained; final incremental
+build clean and suite 166 passed without changing clock or mtime.
+No acceptance on a real init or control. K03 remains E: runit projection
+next; other providers, integration, control, liveness, and acceptance
+pending. OpenRC 132/I07 unchanged. C60/E9/P4/B2 and 3 X: 80% closed/
+20% open; no new IDs, partial credit, Windows feature, N03 fix, CI
+claim, or persistence.
+Mirror 140 confirmed: comment 90140275954616; TXT authoritative.
+
+Checkpoint 139: [SysV catalog with descriptions](LINUX_SYSV_DESCRIBED_CATALOG.md).
+Opt-in metadata binds to the pinned candidate and identity from the first
+census. A second census and root/context checks guard publication.
+Swaps before pinning or after reading, root changes, wrong identity,
+and partial results yield UNKNOWN; no join by an old basename.
+Budget 0–16 MiB (default 8), conservatively reserving two prefixes,
+not disk usage. Catalog 137 does not read script bodies. Linux 165/165
+plus 30 SysV repetitions, MSVC 20 portable/fallback checks, two SDK
+consumers exit 0 and clean FDs. Initial /mnt/c clock skew under 1 s
+retained; final incremental build clean and suite 165 passed without
+changing clock or mtime. No execution, CLI, control, liveness, enablement,
+or real acceptance. K03 remains E: explicit projection into the common
+model next; integration, control, liveness, and acceptance pending.
+OpenRC 132/I07 unchanged. C60/E9/P4/B2 and 3 X: 80% closed/20% open;
+no new IDs, partial credit, Windows feature, N03 fix, CI claim, or
+persistence. Mirror 139 confirmed: comment 90140275953534; TXT authoritative.
+
+Checkpoint 138: [LSB descriptions](LINUX_SYSV_LSB.md). Pure parser
+and type-checked reader of a pinned 64 KiB prefix, with independent
+declared Short-Description and Description fields. Invalid UTF-8,
+exceeded bounds, duplicates, truncation, and control characters yield
+UNKNOWN. No shell, eval, execution, CLI, or publisher, liveness, or
+default-policy claim. No unsafe join with an earlier catalog.
+Focused Linux/MSVC checks initially failed because indentation counted
+toward the 1,024 limit. Trimming and the optional-value test were
+corrected; logs retained. Linux 164/164 plus 20 SysV/LSB repetitions,
+MSVC ten portable checks, two SDK consumers exit 0, private FDs clean.
+Relink clock skew under 1 s on /mnt/c retained; final incremental build
+clean and suite 164 passed without changing clock or mtime. K03 remains
+E: next bind metadata to the pinned candidate. Integration, control,
+liveness, and acceptance pending. At this checkpoint OpenRC decision
+132 and SysV script control had no exception; observer-only I07 unchanged.
+C60/E9/P4/B2 and 3 X: 80% closed/20% open; no new ID, partial credit,
+N03 fix, Windows feature, CI claim, or format.
+Mirror 138 confirmed: comment 90140275952208; TXT authoritative.
+
+Checkpoint 137: [SysV catalog](LINUX_SYSV.md). One explicit init.d
+and one parent for rcN.d, with eleven levels (0–9 and S). Includes .sh
+candidates and execute-bit metadata without checking access or
+launching them. S/KNN and suffix naming conventions do NOT establish
+identity. Device/inode index must be unique in a stable scope.
+Hard links, external targets, and partial data yield UNKNOWN.
+A missing runlevel differs from a broken alias. Two metadata scans,
+root/context checks, bounds, and visible partial results. No script
+body reads, execution, CLI, PID, liveness, status, control,
+enable/disable, current state, or effective boot policy. Linux 163/163
+plus 20 repetitions, MSVC ten pure fallback checks, two SDK consumers
+exit 0, clean FDs and final build. Private fixtures, NOT real SysV
+acceptance. K03 remains E: bounded LSB description comments without a
+shell next. Control, integration, real acceptance, and other pending
+work unchanged. OpenRC script decision 132 remained unauthorized at
+this point; observer-only I07 unchanged. C60/E9/P4/B2 and 3 X: 80%
+closed/20% open; no new ID, partial credit, N03 fix, Windows feature,
+CI claim, or persisted format.
+Mirror 137 confirmed: comment 90140275949924; TXT authoritative.
+
+Checkpoint 136: [s6 observation](LINUX_S6_OBSERVATION.md). read_record()
+is tied to the pinned control target. LinuxS6Observation uses one-shot
+consent, a baseline, polling, and a deadline. RAW conditions only: no
+liveness, readiness, freshness, or causal completion. Ready is ignored;
+restart requires a later changed TAI value, not just a PID or readiness
+timestamp change. Finish and gaps are excluded. Delivery counts are
+retained and completion stays UNKNOWN even when a condition is observed.
+No retry, worker, timer, undo, or final read. Late values do not confirm
+the window, timeout does not mean failure, and the report is frozen.
+Linux 162/162 plus 40 s6 repetitions, ten portable MSVC checks, two SDK
+consumers exit 0, clean build and private FDs. Initial indentation warning
+fixed. No real s6 acceptance. K03 remains E for integration, liveness,
+real acceptance, and other init systems. Read-only SysV inventory is next.
+I07 and OpenRC script decision 132 remain deferred and unchanged.
+C60/E9/P4/B2 and 3 X: 80% closed/20% open; no new ID, credit, Windows
+feature, N03 fix, CI claim, or persisted format.
+Mirror 136 confirmed: comment 90140275948612; TXT authoritative.
+
+Checkpoint 135: [s6 inventory](LINUX_S6_INVENTORY.md). Explicit
+ScanRoot, visible directories and aliases, and one logger level with
+the parent name. No recursion, manager autodetection, or global installed
+inventory. Raw record and FIFO type stay separate; neither establishes
+liveness, active status, peer identity, permissions, delivery, or an
+action token. readAtPin reuses the reader from checkpoint 133. Service
+and logger share a parent. Bindings, context, and root are guarded, with
+caps and visible partial results. A broken logger is not absent.
+No CLI, execution, scripts, locks, writer probes, writes, mkdir,
+dependencies, or real services. Linux 161/161 plus 30 s6 record/control/
+inventory repetitions, ten MSVC fallback checks, two SDK consumers
+exit 0, clean FDs and final build. No real s6 acceptance. K03 remains E
+for observation, integration, real acceptance, and other init systems.
+Next: observe the pinned control target. OpenRC script decision 132
+was still unauthorized and deferred; observer-only I07 unchanged.
+C60/E9/P4/B2 and 3 X: 80% closed/20% open; no new ID, credit, N03 fix,
+or Windows feature. Mirror 135 confirmed: comment 90140275946721;
+TXT authoritative.
+
+Checkpoint 134: Public [s6 FIFO control](LINUX_S6_CONTROL.md) with
+open/request, consent, target pins, context checks, and u/d/cru.
+Delivery counts do NOT establish completion, readiness, liveness, or
+peer authentication/version. Completion stays UNKNOWN. No CLI, libs6,
+execution, scripts, persistent down state, worker, retry after positive
+delivery, or wait. Private fixtures cover EPIPE, EAGAIN, pending SIGPIPE
+and mask handling, fork staleness, replacement, and FD cleanup.
+Linux 160/160 plus 20 s6/control repetitions, ten pure/fallback MSVC
+checks, two SDK consumers exit 0, clean final build. No real s6
+acceptance. K03 remains E: s6 inventory next; observation, integration,
+real acceptance, and other init systems pending. OpenRC script control
+was still unauthorized and deferred; observer-only I07 unchanged.
+C60/E9/P4/B2 and 3 X: 80% closed/20% open; no new ID, partial credit,
+Windows feature, N03 fix, or CI claim.
+Mirror 134 confirmed: comment 90140275943430; TXT authoritative.
+
+Checkpoint 133: Public [s6 reader](LINUX_S6.md) decodes and reads
+the raw 35-byte record. It does not establish supervisor or process
+liveness or effective readiness. Two raw TAI values, uint64 PID
+without narrowing, wait word, and reported flags. PID 0 with ready=true
+is valid. openat2 pins, context, two reads, metadata and type/size
+checks, and permission_required. Missing, invalid, or changed data
+yields UNKNOWN. No execution, CLI, libs6, skalibs, scripts, lock probes,
+FIFO I/O, dependencies, autodetection, or ServiceInfo join.
+Linux 159/159 plus 20 repetitions, ten pure/fallback MSVC checks,
+two SDK consumers exit 0, and clean private FDs. No real s6 acceptance.
+Next: s6 handle/control; inventory and integration pending. A
+“prosigue” advances the s6 alternative without assuming an OpenRC
+script exception under decision 132, still deferred and open.
+Observer-only I07 unchanged. K03 remains E. C60/E9/P4/B2 and 3 X:
+80% closed/20% open; no new ID, partial credit, Windows feature,
+N03 fix, or CI claim.
+Mirror 133 confirmed: comment 90140275941116; TXT authoritative.
+
+Checkpoint 132: [OpenRC control audit](LINUX_OPENRC_CONTROL_DECISION.md)
+ONLY. The reviewed official route runs scripts/runtime. A librc
+marker does not replace control, and the global init FIFO is not opened
+to control an individual service. Decision requested: allow an opt-in
+exception ONLY for explicit start/stop/restart, never collection, with
+private tests and no installation, elevation, or real services; or
+defer OpenRC control and continue with s6/SysV. Without a response, do
+not implement or execute the exception; “prosigue” alone is not enough.
+No new code or tests in 132. Latest results from 131 (Linux 158 plus 20,
+MSVC 10, two SDK consumers exit 0) were not rerun. K03 stays E with
+criteria unchanged; observer-only I07 unchanged. C60/E9/P4/B2 and 3 X:
+80% closed/20% open, no credit.
+Mirror 132 confirmed: comment 90140275939136; TXT authoritative.
+
+Checkpoint 131: [OpenRC catalog](LINUX_OPENRC_CATALOG.md). One
+explicit init.d and one runlevels directory. Regular candidates and
+executable_mode bits do not grant launch permission. Service links
+match unique device/inode pairs; ambiguous hard links yield UNKNOWN.
+Direct stacks use inode matches without recursion, expansion, or
+unbounded cycles. No elevation, CLI, librc, script-body reads, script
+execution, or mkdir. Two metadata scans with root/context guards and
+bounds; partial remains UNKNOWN and local indices are not authority.
+No boot-enabled status, effective state, live PID, control, or real
+acceptance. Linux 158/158 plus 20 OpenRC reader repetitions, ten
+pure/fallback MSVC checks, two SDK consumers exit 0, clean private FDs.
+Millisecond-scale /mnt/c relink clock skew retained; final incremental
+build clean and suite 158 passed without changing clocks or mtime.
+K03 remains E for control, liveness, integration, real OpenRC/runit,
+s6, and SysV. Observer-only I07 stays deferred; N03 remains open.
+C60/E9/P4/B2 and 3 X: 80% closed/20% open; no new IDs or partial credit.
+Next: review native OpenRC control.
+Mirror 131 confirmed: comment 90140275938588; TXT authoritative.
+
+Checkpoint 130: [OpenRC markers](LINUX_OPENRC.md). Explicit filesystem
+observation API for seven categories. Its own decoder does not use
+RC_SERVICE. Two passes, pins, context, bounds, and UNKNOWN for partial
+results. Symlink metadata without following targets. No librc, shell,
+scripts, CLI, or mkdir. A started marker does NOT establish running state
+or PID; absence does NOT mean stopped; an empty root does NOT mean zero
+installed services. Linux 157/157 plus 20 repetitions, ten pure/fallback
+MSVC checks, general SDK and header consumers exit 0, clean private FDs.
+Initial millisecond-scale /mnt/c clock-skew log retained; final incremental
+build clean and suite 157 passed without changing clocks. K03 remains E
+for installed services/runlevels, control, liveness, real OpenRC acceptance,
+integration, real runit, s6, and SysV. No I07 scope change, Windows feature,
+N03 fix, or CI claim. C60/E9/P4/B2 and 3 X: 80% closed/20% open; no new ID
+or partial credit. Next: OpenRC installed services and runlevels.
+Mirror 130 confirmed: comment 90140275936748; TXT authoritative.
+
+Checkpoint 129: [runit observation](LINUX_RUNIT_TRANSITIONS.md).
+K03 one-shot observation with consent, exact baseline, explicit polling,
+and steady-clock deadline. Restart requires a new TAI epoch; stop
+excludes down with want-up. An observed target condition does not establish
+readiness or causal completion; delivery.completed is always UNKNOWN.
+Late values do not confirm the window. No retries, worker, scripts, or
+undo. Linux 156/156 plus 20 repetitions, ten MSVC transition checks,
+general SDK and runit new-symbol consumers exit 0, clean final build and
+private FDs. No real runsv acceptance. K03 remains E for real runsv,
+OpenRC, s6, SysV, and integration. I07 cause remains UNKNOWN and deferred;
+observer only, no new launcher. N03 open. C60/E9/P4/B2 and 3 X: 80%
+closed/20% open, no new IDs or partial credit.
+Mirror 129 confirmed: comment 90140275461997; TXT authoritative.
+On 2026-10-30 the user explicitly chose to keep observing and move to
+K03: do not develop a custom launcher or close I07 when cause cannot
+be verified. Decision mirrored: comment 90140275539280.
+
+Checkpoint 128: [runit](LINUX_RUNIT.md). K03 explicit open/read/
+inventory/request API, 20-byte status and FIFO, reader checks on ok,
+pins/context, and two reads. Raw TAI and reported PID are not identity;
+description and group unknown. Start u, stop d, and restart tcu report
+delivery only; completion is UNKNOWN. No CLI, scripts, elevation, manager
+autodetection, or existing ServiceInfo/layout changes. PRIVATE native
+Linux protocol I/O, aliases, unknown data, bounds, replaced FIFO, EPIPE,
+pending SIGPIPE/mask, and FD cleanup passed. NO real runsv acceptance;
+real services untouched. runsv not found in WSL PATH, query only.
+Linux 155/155 plus 20 repetitions, general SDK and new-header consumer
+exit 0, ten MSVC decoder/unsupported checks, clean build. K03 remains E
+for transition confirmation, real runsv, OpenRC, s6, SysV, and integration.
+“Prosigue” continues the recommended observer-only scope without a new
+launcher. I07 cause stays UNKNOWN and deferred, no closure and criteria
+unchanged; N03 open. C60/E9/P4/B2 and 3 X: 80% closed/20% open; no new ID,
+partial credit, or Windows feature.
+Mirror 128 confirmed: comment 90140275459137; TXT authoritative.
+
+Checkpoint 127 AUDIT: [Causal attribution decision](STARTUP_EARLY_DECISION.md).
+Session metadata, GIO, unit names, proximity to login, and a host we
+control do not establish automatic OS cause. A SCOPE decision separate
+from the already authorized recorder 103 was requested: keep observing,
+defer I07 cause, and continue K03 (recommended); or develop an opt-in
+launcher privately without installing or activating it or launching
+real apps. Even a managed host does not prove the OS started it.
+Keep the result Unknown. Do not assume a UI default, close the task,
+or redirect work before a reply. No new code, tests, or probes in 127.
+Revision 126 evidence (Linux 154 plus 30, MSVC 20, SDK exit 0) is
+historical. I07 stays E and N03 open. C60/E9/P4/B2 and 3 X:
+80% closed/20% open; no new ID or partial credit.
+Mirror 127 confirmed: comment 90140275454763; TXT authoritative.
+
+Checkpoint 126, 2026-10-29: The INTERNAL [manual-only recorder bridge](STARTUP_RECORDER_MANUAL.md)
+is integrated into the EXISTING LinuxStartupRecorder. It uses an owned
+source, start/finish, canonical archive, and safe PCIMAN save, with two
+consent checks and no acceptance of GIO data or Monitor scans. Legacy tables
+stay empty, raw data stays unbound, automatic origin is UNKNOWN, and the
+public legacy save rejects it. Guards cover context, clock, support, capture,
+entry, PID, outcome, and native observer. Move/abandon does not perform a
+final read, kill, or reap; PID ownership is returned unchanged. Explicit
+polling against the public deadline finishes observation. Resource windows
+are relative to birth. Four private cases with the REAL recorder cover a
+positive result, failure, live UNKNOWN, finish/save/reload/reprojection,
+0600 permissions, and FD cleanup. Linux 154/154 plus 30 checks, MSVC 20
+manual/legacy checks, SDK exit 0. Initial make future-timestamp warnings
+retained; final rebuild and suite 154 clean. I07 remains E for a trusted
+managed-autostart context, other paths and reapers, and descendants.
+N03 open; no activation, new public API/format, or Windows feature.
+C60/E9/P4/B2 and 3 X: 80% closed/20% open.
+Mirror 126 confirmed: comment 90140275453225; TXT authoritative.
+
+Checkpoint 125, 2026-10-29: INTERNAL [PCIMANv1](STARTUP_MANUAL_STORE.md)
+completed. Raw manual receipt and embedded PCISTART3 birth records,
+window, and policy, with 16 MiB limit, checksum, and strict validation.
+HISTORICAL only: no live ownership, FDs, authorization, or capture.
+Links and resources are recalculated; caches are not serialized. The shared
+memory codec and legacy I/O were extracted without changing PCISTART1/2/3,
+app history, or public API. Linux manual save checks 0600 and current
+ownership BEFORE writing payload. Filesystems that ignore the mode are
+rejected and the old file is preserved; /tmp positive. Windows inherits
+ACLs; no POSIX claim. Four private 0600 envelope round trips tested
+same-source reprojection, UNKNOWN, raw unbound data, and FD cleanup.
+Linux 153/153 plus 30 manual/birth/legacy repetitions, SDK exit 0, MSVC
+ten manual and two legacy I/O compatibility checks. Initial fixture offset
+type and privacy-failure mode corrected, guard tested. Initial make
+future-timestamp logs retained; final rebuild and suite 153 clean without
+adjusting the clock. I07 remains E for recorder, managed-autostart context,
+other paths, and descendants. No activation; manual is not automatic
+cause. N03 open. C60/E9/P4/B2 and 3 X: 80% closed/20% open, no new ID
+or partial credit.
+Mirror 125 confirmed: comment 90140275450450; TXT authoritative.
+
+Checkpoint 124, 2026-10-29: INTERNAL [receipt-to-resources bridge](STARTUP_DESKTOP_RESOURCES.md)
+completed. A one-shot operation arms the creator's birth/final/exec
+observations BEFORE launch, then obtains the receipt. Explicit finish
+polls, closes, samples, and detaches; no hidden wait or signal, and no
+final read on stop. Exact join by boot, kernel TGID/UID/start boot,
+capture, namespace PID, and first file. Full read-only validator and
+staging copy; no bitwise comparison of timestamps across sensors or
+changed binding. MANUAL resource lower bounds, 60 s birth window,
+pre-exec data, I/O including waited-for children, and high-quality
+lower bounds or unknown. No summing, autostart, or proof of app, content,
+or current identity. Four private cases: CPU 22,418,570 ns and disk
+1,155,072 B AFTER reap (1 MiB fsync and 20 ms CPU); two unattributed
+pre-exec errors; live finish UNKNOWN with WNOHANG 0, caller release and
+wait with exit 7, raw unbound data, and FD/probe cleanup. Linux 152/152
+plus 20 checks, MSVC ten pure checks, SDK exit 0. Initial make
+future-timestamp warnings retained; final rebuild and suite 152 clean.
+I07 remains E: recorder, persistence, trustworthy managed-autostart
+route without activation, other paths, and descendants. Manual is not
+automatic cause; N03 open. No new public API, file, format, RunNewTask,
+associate path, or Windows feature. C60/E9/P4/B2 and 3 X: 80% closed/20%
+open, no new ID or credit.
+Mirror 124 confirmed: comment 90140275447569; TXT authoritative.
+
+Checkpoint 123, 2026-10-29: INTERNAL [controlled manual receipt](STARTUP_DESKTOP_RECEIPT.md)
+completed. The session combines desktop route, gate, and selected first
+exec, with two consent checks before I/O, child creation, or probes.
+One-shot, no fallback or relaunch after stop. The HISTORICAL receipt
+records fixed manual_request, full kernel/local/boot/namespace identity,
+request and file pin, outcome, exec quality, and exit. A true/false link
+requires known exec, exact quality, and a released PID. Absence, EOF,
+exit, estimated quality, or flags leave it UNKNOWN; contradictions fail
+closed. No allocation after release in start. Four private native cases:
+one match AFTER reap, two pre-exec errors yielding UNKNOWN/ECHILD, and
+one live match. Stop does not kill or reap; caller releases and waits.
+Copies, replay, one-shot behavior, and FD/probe cleanup passed.
+Linux 151/151 plus 20 focused checks, MSVC ten pure denial/fallback
+checks, SDK exit 0. Initial make future-timestamp warnings retained;
+final rebuild and suite 151 clean without adjusting clock or mtimes.
+I07 remains E for receipt/recorder/resource integration, trustworthy
+managed-autostart route without activation, other paths, and descendants.
+Manual is not automatic cause. N03 open; no new public API, archive,
+RunNewTask, associate path, or Windows features. C60/E9/P4/B2 and 3 X:
+80% closed/20% open.
+Mirror 123 confirmed: comment 90140275444937; TXT authoritative.
+
+Checkpoint 122, 2026-10-29: INTERNAL [direct XDG route](STARTUP_DESKTOP_LAUNCH.md)
+completed. Wrapper obtains its OWN effective snapshot and requires
+eligible condition exactly true. Supported Exec subset with two escaping
+stages, whole-argument quoting, literal argv, and Path; no alternative
+command supplied by the caller. Terminal, D-Bus, unknown vendor options,
+and unsupported field codes are rejected. No implicit shell or PATH
+lookup. Rechecks fields, ID, order, precedence, and eligibility BEFORE
+and AFTER callback; stale data cancels and reaps the still-gated child.
+No atomic transaction or proof of current file, content, or app.
+Linux 150/150 plus 20 focused checks, MSVC ten pure denial/non-Linux
+checks, SDK exit 0. Private native desktop-to-gate-to-selected-first-exec
+matched the file pin AFTER reap; FDs cleaned, probe removed. Two
+mutations during arming canceled with ECHILD; shadowed, disabled, and
+unknown-condition entries rejected. MANUAL action is not autostart
+cause. Next: managed receipt with manual/automatic distinction,
+integration, other paths, and descendants. No new public API, archive,
+RunNewTask, or associate path; no host/login/GUI activation, global
+capture, or Windows features. N03 open. C60/E9/P4/B2 and 3 X:
+80% closed/20% open, no new IDs, fractions, or estimated hours.
+Mirror 122 confirmed: comment 90140275443077; TXT authoritative.
+
+Checkpoint 121, 2026-10-29: INTERNAL [selected first exec](STARTUP_SELECTED_EXEC.md)
+completed. Duplicates the pidfd and image pin inside the arming
+callback. Full kernel/local/boot/namespace identity and context checked
+before release; attach with an empty allowlist and enroll LAST, for
+one TGID/start boot. No release_task or CPU dependency, no invented
+birth or counters: raw fields 4–14 are UNUSEDZERO. First exec filesystem
+tuple is compared with the pin, not proof of content, app, or cause.
+Re-exec does not replace it; sticky first failure, publication rules,
+and unknown state are preserved. Post-reap, own replay, and caller
+guards; stop detaches and cleans FDs without signals or reaping.
+Public API, RunNewTask, store, and associate unchanged. Linux 149/149
+plus 20 focused checks, SDK exit 0, MSVC 20 pure decoder/denial/non-Linux
+checks. Five private native children: three successful matches including
+symlink/re-exec to a DIFFERENT inode, two pre-exec errors UNKNOWN, and
+five ignored sentinels. Post-reap samples, immutability, FDs/mask/NNP,
+and probe removal verified. Logs: selected-exec-*. I07 remains E:
+validated desktop route, managed receipt, reliable cause, other paths,
+and descendants. N03 open; no host/login/GUI activation or Windows
+features. C60/E9/P4/B2 and 3 X: 80% closed/20% open, no new IDs,
+fractions, or estimated hours.
+Mirror 121 confirmed: comment 90140275441257; TXT authoritative.
+
+Checkpoint 120, 2026-10-29: [Internal pre-exec gate](STARTUP_GATED_LAUNCH.md)
+completed. Pins a regular ELF with O_PATH/NO_MAGIC, atomic clone3/PIDFD,
+gate and arming callback, and full context, identity, credentials, and
+stamp recheck before execveat on the pinned object. Cancels its own
+held child via pidfd and reaps it. For released success/unknown the
+caller uses waitpid; no hidden post-exec kill. Child NNP, raw syscalls,
+kernel mask restored, no libc atfork, literal argv and environment.
+No shell, PATH lookup, script, elevation, or fallback. The gate does
+not prove exec success, app identity, or autostart and is not a sandbox.
+Linux 148/148 plus 20 focused checks: positive self ELF, symlink,
+denial/throw/stop cancellation, error FIFO, FDs/mask/NNP. Four manual
+private kernel pidfd joins before release, probes removed; SDK consumer
+exit 0. MSVC ten denial/non-Linux fallback checks; no Windows features.
+Final C++ build clean, initial indentation warning fixed, intentional
+D9025 for assertions. No new public API, layout, format, host, login, or
+GUI. I07 remains E: selected SUCCESSFUL exec and reliable file-pin/desktop
+route next, then receipt, managed autostart, other paths, and descendants.
+N03 open. C60/E9/P4/B2 and 3 X: 80% closed/20% open, no new IDs,
+fractional credit, or estimated hours.
+Mirror 120 confirmed: comment 90140275436885; TXT authoritative.
+
+Checkpoint 119, 2026-10-29: [Historical birth overlay](STARTUP_BIRTH_OVERLAY.md)
+completed. Pure apply_startup_birth_impact API, consent false by default,
+exact accepted capture ID/boot/PID namespace context, shared v3 validator,
+and rollback before noexcept commit. IDs are declared, not proof of app
+or cause or identity in the CURRENT snapshot. Single-group CPU/disk
+estimated high or unknown; multiple groups are not summed, only a
+high-quality lower bound or unknown. Legacy interval unknown. HISTORICAL
+scope with capture, boot, namespace, source, quality, and window. Current
+and unrelated fields and source are unchanged. No OS/file I/O, automatic
+Monitor integration, or GUI. Linux 147/147 plus 20 focused checks,
+MSVC ten pure checks, SDK exit 0. Thirteen native cases with 23 rows
+from v3, 0600, FDs, and cleanup passed. Custom 1 ms high threshold used
+ONLY in tests; defaults and previous assertions intact. No new layouts
+or changes to existing formats. I07 remains E: receipt, reliable app and
+cause attribution, other paths, and descendants next. N03 open; Windows
+deferred. C60/E9/P4/B2 and 3 X: 80% closed/20% open, no new IDs, fractional
+credit, or hour estimate.
+Mirror 119 confirmed: comment 90140275428976; TXT authoritative.
+
+Checkpoint 118, 2026-10-29: [Birth-aware PCISTARTv3](STARTUP_BIRTH_STORE.md)
+completed. Archive.births preserves the complete raw report, keys, metric
+presence/support/notes, exec evidence, window, and all four policy
+thresholds, including pending, unbound, empty, and failed states.
+Recorder.save v3 resolves the rejection in 117 without duplicate projections,
+clock coercion, sums, or action authorization. Reads v1/v2/v3; writes without
+birth data retain v1/v2. Historical absence is not empty or zero. No automatic
+migration or app history changes. SDK and consumers rebuilt for ABI changes.
+Linux 146/146 plus 20 focused checks, SDK exit 0. Thirteen native cases with
+23 rows (18 finals, five absent) passed v3 save/load, reprojection, 0600,
+FD, and cleanup checks. Three final MSVC fixtures passed outside isolation;
+two initial runs aborted on assertions with replace error 5/access denied.
+Stage/native-error diagnostics and logs retained without changing the
+assertion or write/flush/close/replace sequence. This does not establish
+the cause of, or fix, historical N03. Clean C++ builds; intentional D9025
+for assertions. I07 remains E for receipts, reliable app/cause attribution,
+guarded overlay, other paths, and descendants. N03 open; Windows deferred,
+no host/login/GUI activation. C60/E9/P4/B2 and 3 X: 80% closed/20% open,
+no partial credit. Mirror 118 confirmed: comment 90140275426329; TXT authoritative.
+
+Checkpoint 117, 2026-10-29: [Child capture in the recorder](STARTUP_RECORDER_BIRTH.md)
+completed. watch_births is opt-in for one creator, with its own native
+factory and polling on each call. associate_birth uses the exact key even
+after close; cleanup, failures, and retention handled. birth_capture and
+birth_impacts are separate from legacy views. Windows are relative to each
+birth, not a global phase; no clock coercion, summing, or automatic cause.
+After attachment, save rejects even an empty capture before touching the
+filesystem, with replaced=false: v2 cannot represent these identities.
+A new format is pending; no silent loss. Report layout extended; SDK
+consumer rebuilt. Linux 145/145 plus 20 focused checks, MSVC 10, SDK exit 0.
+Thirteen native scenarios with 23 rows (18 finals, five absent) and private
+CPU/I/O oracles; lifecycle, binding, replay, FD, and source checks retained.
+No host/login/GUI activation or Windows work. I07 remains E for receipts,
+reliable app/cause attribution, a birth-aware format, overlay, other paths,
+and descendants. N03 open. C60/E9/P4/B2 and 3 X: 80% closed/20% open;
+no new IDs or fractional credit. Caller-scheduled stop does NOT certify
+global coverage. Mirror 117 confirmed: comment 90140275422485; TXT authoritative.
+
+Checkpoint 116, 2026-10-29: [Short-lived child impact](STARTUP_BIRTH_IMPACT.md)
+completed as the pure measure_startup_birth_impact API, using the report,
+exact key, and prior binding. The 60 s window starts at EACH BIRTH, not
+boot, login, or a global timestamp. Checked kernel deadline and CPU/disk
+deltas when release is within the window yield estimated lower bounds.
+Missing or late data yields unknown without clipping or prorating. High
+requires exceeding the policy threshold; low values NEVER establish
+low/medium impact or complete coverage. Measured zero, permission, and
+overflow are explicit. No invented legacy clock or PID/start_ticks and
+no tree totals. Cause is always unknown; binding is declared.
+Linux 144/144 without skips plus 20 focused checks, MSVC 10, SDK consumer
+exit 0. Thirteen native scenarios with 23 rows passed post-reap/binding
+checks, with 18 finals and five absent. High was verified using a CUSTOM
+1 ms test policy only; defaults unchanged. Independent source/default
+behavior, candidates, replay, FDs, and cleanup preserved. No format,
+activation, GUI, or Windows implementation changes. I07 remains E for
+receipts, reliable app/cause attribution, recorder/persistence/overlay
+integration, other paths, and descendants. N03 open. C60/E9/P4/B2 and
+3 X: 80.0% closed/20.0% open, no new IDs or partial credit.
+Mirror 116 confirmed: comment 90140275370635; TXT authoritative.
+
+Checkpoint 115, 2026-10-29: [Same-capture validation](STARTUP_CAPTURE_VALIDATION.md)
+corrected. Prior mode 8 reproduction: CPU 10,441,812 versus 10,581,094 ns
+(139,282 ns difference), equal I/O. The harness treated TWO independent
+sensors as one source. Now it checks exact passthrough of the SAME real
+capture with native context, then a second DEFAULT instance against a
+private clock with the same CPU bounds, exact I/O/fstat checks, and its own
+immutable replay. A new regression rejects CPU 0 rewritten to 1 ns and
+preserves CPU 0 and binding. No formula, probe, or threshold change.
+Release-observed CPU is not guaranteed to be full post-switch lifetime CPU.
+Linux 143/143 plus 20 focused checks, MSVC 10, SDK consumer exit 0.
+Native 13 plus 20 positive scenarios. Exact kernel interleaving remains
+unproven; do not claim a CPU fix or N03 closure. I07 remains E for receipts,
+reliable app/cause attribution, integration, other paths, and descendants.
+C60/E9/P4/B2 and 3 X: 80.0% closed/20.0% open, no new IDs or fractional
+credit; Windows deferred. Mirror 115 confirmed: comment 90140275365822;
+TXT authoritative.
+
+Checkpoint 114, 2026-10-29: [XDG filesystem candidates](STARTUP_EXECUTABLE_MATCHES.md)
+completed. Read-only API uses the current caller's catalog, exact key,
+boot, and PID namespace. Validated literal absolute Exec subset with
+string, quote, and field-code checks; O_PATH/openat2 NO_MAGICLINKS and
+stat rechecks, pinned properties, batching, 16 MiB budget, and censuses.
+A unique match requires exactly one match and a complete catalog and is
+always estimated. Shared or disabled ambiguity and unknown results
+preclude uniqueness. No binding, execution, autostart cause, or impact;
+no guarantee of historical catalog or target UID. Linux 143/143 plus 30
+focused checks, ten MSVC matcher checks, SDK consumer exit 0. Native 13
+passed with six real exec results, including unique-to-shared ambiguity,
+without promoting provenance or bindings. First Native4 failed resource
+equality in mode 10; diagnostic added without weakening checks. Four
+plus 13 repeats passed without reproducing it. Cause not established
+or fixed; N03 open. Indentation warnings and fixture <map> fixed, logs
+retained, Release checks active, final Linux clean, intentional MSVC D9025.
+I07 remains E for receipts, reliable app/cause attribution, temporal
+integration, other paths, and descendants. C60/E9/P4/B2 and 3 X: 80.0%
+closed/20.0% open; Windows deferred, no persisted format or activation.
+Mirror 114 confirmed: comment 90140275359283; TXT authoritative.
+
+Checkpoint 113, 2026-10-29: [First successful exec](STARTUP_FIRST_EXEC.md)
+completed. observe_first_exec is OFF by default. first_executable Metric
+contains historical inode, device major/minor, process UID, and kernel
+monotonic time. The allowlist includes only authenticated births, keyed by
+TGID/start; only task/start is used to validate hits, with no unrelated
+file or credential reads. Anonymous BTF MM depth eight and budget 256;
+raw20, CAS for first record, state published last, time bracket, failure
+state 3, and flag 64. Re-exec does not replace the first evidence or make
+it the current executable, path, hash, app, or cause. Estimated caller
+bindings and unknown autostart origin unchanged. CPU, I/O, and PID are
+independent. Thirteen native cases, 23 rows, 18 finals, five absent, and
+six exec records checked against own fstat after reap. Direct, failure,
+re-exec, non-leader, replay, and FD cases covered. Initial anonymous-BTF
+failure and proc self-exe fixture after leader exit fixed; logs retained.
+Linux 142/142 plus 30 focused checks, MSVC 30 fixtures, installed SDK
+consumer exit 0. Extended public layouts require rebuilding; persisted
+format unchanged. Clean Linux build and intentional MSVC D9025 for
+assertions. I07 remains E for reliable app/desktop/launch attribution,
+temporal cause, integration, other paths, and descendants. C60/E9/P4/B2
+and 3 X: 80.0% closed/20.0% open. N03 open; Windows deferred, no activation
+or global capture. Mirror 113 confirmed: comment 90140275341609; TXT authoritative.
+
+Checkpoint 112, 2026-10-29: [Public API and per-child association](STARTUP_BIRTH_OBSERVER.md)
+completed. LinuxStartupBirthObserver start/poll/associate/close/report is
+opt-in without worker, automatic elevation, launch, or installation.
+Key combines capture, boot, and kernel TGID/UID/start, with separate PID
+namespace. Caller binding is estimated and idempotent; conflicts rejected.
+No app inferred from creator, name, or PID. Full caller context, not just
+PID; transaction, replay, immutable final records, flags, and modes.
+Errors retain accepted data. Close does no final read; report is a copy.
+No tree I/O sums, classification, or synthetic ticks/steady time. Public
+API usable, but executable evidence and cause still unknown. Nine native
+cases with 15 public rows compared to the internal sensor, ten finals and
+five absent. Binding/replay after reap, close, and FD checks passed.
+Linux 142/142 plus 30 focused checks, ten MSVC fixture/non-Linux fallback
+checks, installed SDK and new-header consumer exit 0. Initial indentation
+warning and optional fixture corrected, logs retained, final clean.
+MSVC D9025 from NDEBUG to UNDEBUG is intentional. No persisted format
+or automatic integration. I07 remains E for app/exec/launch evidence,
+autostart cause, temporal integration, other paths, and descendants.
+C60/E9/P4/B2 and 3 X: 80.0% closed/20.0% open. N03 open; Windows deferred.
+Mirror 112 confirmed: comment 90140275314523; TXT authoritative.
+
+Checkpoint 111, 2026-10-29: INTERNAL [local PID at birth](STARTUP_BIRTH_PID.md)
+completed. Independent BTF lookup searches upid from 0 through level
+(at most 32) by inode of the authenticated OBSERVER namespace, not a
+global PID or innermost namespace. local_pid Metric is independent of
+kernel identity/start/UID. Flag 32 preserves CPU and I/O if mapping
+fails. Fifteen private uint64 fields before birth publication. Missing
+schema disables the feature with a note; invalid namespace, range, or
+pairs rejected. No public API/format, worker, extra FD, or activation.
+Nine native cases, 15 post-reap PIDs, ten finals, and five expected
+missing finals. Private init self PID 1 differs in the observer's view;
+no mounts or global changes. Two-child fixture EOF retained without a
+proven syscall cause. Corrected one-init case passed alone and in suite
+9 without collector changes. VM cases cover 0/32, global 88 to local 12,
+faults, retained CPU zero, and adversarial BTF. Linux 141/141 plus 30
+focused checks, MSVC 20, SDK consumer exit 0. Intentional MSVC D9025
+from NDEBUG to UNDEBUG keeps assertions active. N03 not fixed; Windows
+deferred. I07 remains E for app/exec/launch attribution, integration,
+other paths, descendants, and reliable cause. C60/E9/P4/B2 and 3 X:
+80.0% closed/20.0% open; TXT authoritative. Suite 9 repeated with exit 0:
+self PID 1, observer PID 450, kernel TGID 1568, namespace 4026532221.
+Mirror 111 confirmed: comment 90140275296541. Temporary probes removed.
+
+Checkpoint 110, 2026-10-29: INTERNAL [birth-to-final records bridge](STARTUP_CHILD_FINALS.md)
+completed. Opt-in OFF. release_task is installed before the birth hook;
+early filter uses the same authenticated creator/reaper. Child matching
+uses TGID/start/UID, live=0, and nr=1. Atomic publication, bracket, checked
+deltas, and flags 8–16. Scheduler CPU uses task and signal accounting;
+I/O uses task and signal and includes waited-for children. Do not sum trees.
+Observer does not preselect, enumerate, or obtain pidfds for each child.
+Eight native scenarios with nine finals and five expected missing finals,
+private CPU oracle and exact I/O. Auto-reap unknown, known zero, quota,
+thread, sentinel, fork, replay, and FDs checked. Kernel IDs still lack local
+mapping, app attribution, or autostart cause. No Monitor/recorder/history
+automation or global other-reaper/descendant coverage. Linux 141/141 plus
+30 focused checks, MSVC ten birth-final and ten exit-BTF checks, SDK
+consumer exit 0; recheck clean after initial retained clock skew. No new
+API, format, or global activation. C60/E9/P4/B2 and 3 X: 80.0% closed/
+20.0% open. I07 remains E for mapping, attribution, integration, and
+reliable cause. N03 not fixed. TXT authoritative; ClickUp only a mirror.
+Mirror 110 confirmed: comment 90140275274389. Eight native scenarios
+passed again.
+
+Checkpoint 109, 2026-10-29: [Internal birth sensor](STARTUP_BIRTH.md)
+completed. FENTRY wake_up_new_task, authenticated creator TGID/UID/start,
+and new leader. ARRAY quota 1–64 with explicit reservation, publication,
+and failures. Records kernel IDs and CPU/I/O AT BIRTH, not finals, local
+PID, app, real_parent, or autostart. No user-space census or preselection
+of each child. Not yet integrated with recorder or history. Private
+native creator plus thread and two children reaped BEFORE first child
+PID read: capacity four gave two quality-0 records; capacity one gave
+one quality-2/estimated record. Sentinel and thread ignored, fork copy
+denied, creator reaped, replay retained, clean FDs; measured zero birth
+counters. Linux 141/141 plus 30 focused checks, MSVC ten birth and ten
+exit-BTF checks, SDK consumer exit 0. Indentation warning fixed and
+initial clock skew retained; clean recheck. No new public API/layout/
+format, activation, or global capture. Inherited fork references must
+be closed or released through exec; stop releases owned references,
+with no atfork guarantee. I07 remains E for child finals, local mapping,
+attribution and integration, more descendants, and reliable cause.
+C60/E9/P4/B2 and 3 X: 80.0% closed/20.0% open; N03 not fixed.
+Delayed mirror 108 confirmed: 90140275243922. TXT authoritative.
+Mirror 109 confirmed: 90140275259142.
+
+Checkpoint 108: [Compatible final CPU](STARTUP_SCHEDULER_CPU.md)
+integrated for selected, covered targets. Sample.cpu_counter identifies
+the source. The POSIX process CPUCLOCK_SCHED reader requires a live pidfd,
+identity checks before and after, and checked conversion to ns. Ticks are
+not presented as scheduler time. With the legacy disk flag opted in, the
+recorder attempts a new baseline. Reader kinds survive limits and failed
+attachment; use a compatible final count or fall back to a lower bound,
+without mixing sources, resetting counters, or converting unknown to 0.
+Defaults OFF; no BPF for the live reader. Partial and gap states retain
+their limitations; observed high impact does not prove autostart.
+Wire v1/v2 unchanged with CPU source notes. exit_disk_* still describes
+DISK diagnostics. New Sample layout requires rebuilding.
+Native worker released before baseline, plus seven private BPF cases:
+six CPU/disk recoveries and one uncovered unknown. CPU alone produced
+high at 1,241,171,380 ns with 262,144 B of disk I/O. Archive, metadata,
+flags, 0600, and FDs verified. Linux 140/140 plus 30 focused checks,
+MSVC ten recorder and ten impact checks, installed SDK consumer exit 0,
+clean build. I07 remains E for lifetimes not preselected, descendants,
+and reliable cause. Compatible CPU and durable diagnostics for selected
+targets are complete. No login activation, global capture, or new Windows
+support. C60/E9/P4/B2 and 3 X: 80.0% closed/20.0% open.
+
+Checkpoint 107: [Durable diagnostics](STARTUP_DIAGNOSTICS.md) completed.
+Optional Archive.diagnostics preserves settings, elapsed time, 16 counters,
+provenance, and presence in the same atomic v2 file. v1 remains readable
+with metadata ABSENT, not invented zero. Counts, duration, booleans, enums,
+overflow, truncation, and checksum checks are all-or-nothing.
+released_without_final includes processes still alive at close; it does
+not prove a missed exit. finished_at is in memory; elapsed time uses
+checked integer arithmetic. Close rejects a backward clock and save rejects
+an extreme interval. Archive/Report layout changes require rebuilding;
+older readers reject v2. No migration on load or app-history changes.
+CLI reports v2. Linux 140/140 without skips plus 30 focused checks;
+MSVC one store and ten recorder checks. Private late/empty host cases and
+six private cases using actual BPF, provider, recorder, observer, and store
+verified diagnostics, flags, notes, 0600, and clean FDs. Installed SDK
+updated; rebuilt consumer exit 0. No login activation or global capture.
+I07 remains E for compatible CPU, never-selected lifetimes, and reliable
+cause. Aggregate persistence is complete, not global coverage or I07
+closure. C60/E9/P4/B2 and 3 X: 80.0% closed/20.0% open without partial
+credit; N03 not fixed. Mirror 107: comment 90140272944220.
+
+Checkpoint 106: [Final disk recovery](STARTUP_DISK_TAIL.md) integrated
+into LinuxStartupRecorder/Observer/Store. Opt-in OFF, concurrent cap 1–32.
+Last procfs CPU remains a LOWER BOUND and is not mixed with scheduler ns.
+finish_partial_process marks gap, closure, and incomplete coverage.
+Notes and flags persist in the existing format. A pending record after
+procfs disappears waits until the deadline instead of producing false
+zero. No late tail, reset, or automatic privileges. The phase includes
+setup; start can close during scan/attach, and the CLI reports actual
+state without BPF by default. New Options/Report fields require rebuilding;
+prior ABI/layout not promised, format unchanged. Private native test used
+an injected census (NOT an autostart/GIO test) and real provider, recorder,
+observer, and store. Five recoveries after reaping, one auto-reap UNKNOWN,
+six round trips with 0600/flags/CPU note/cleanup/FD checks, and 4 MiB
+classified as high with partial coverage. Linux 140/140 plus 30 focused
+checks, MSVC ten recorder and ten observer checks, SDK consumer exit 0.
+Initial fixture tick was not due; corrected without weakening the guard.
+No host activation or real global capture; N03 remains. I07 stays E for
+compatible CPU, unselected lifetimes, reliable cause, and durable diagnostics.
+C60/E9/P4/B2 and 3 X: 80.0% closed/20.0% open, no partial credit.
+Mirror 106 confirmed: comment 90140272943424; TXT remains authoritative.
+
+Checkpoint 105: INTERNAL [direct-release counters](STARTUP_FINAL_RESOURCES.md)
+completed. FENTRY release_task targets the released task, not the reaper.
+BTF, identity, leader, live=0, nr_threads=1, overflow, publication, context,
+fork, and cleanup checks. Scheduler runtime ns stays separate from procfs.
+Group-accounted I/O includes already-waited-for children; it is not
+exclusive I/O or an automatic tree total. Five private native cases: four
+positives with CPU clock/procfs I/O oracle and one repeated internal
+auto-reap case correctly UNKNOWN. Before reaping, an exited pidfd does not
+invent totals. After parent ACK and procfs absence, data and replay are
+retained. FDs clean. Linux 140/140 without skips plus 40 focused checks
+(four times ten), MSVC pure checks repeated ten times, SDK consumer exit 0,
+clean incremental recheck. Initial fixture and clock-skew failures retained;
+no weakening of schema/decoder or fix for N03. No new public API, layout,
+vtable, or format. No installation, host activation, or global capture.
+I07 remains E for compatible baseline, integration, unselected lifetimes,
+reliable cause, and durable diagnostics. C60/E9/P4/B2 and 3 X: 80.0%
+closed/20.0% open, unchanged.
+Mirror 105 confirmed: comment 90140272941957; TXT remains authoritative.
+
+Checkpoint 104: INTERNAL [selected-exit sensor](STARTUP_SELECTED_EXIT.md)
+completed. BTF/FENTRY/taskstats_exit for the last thread, pidfd and joins,
+and a one-shot event retained after reaping. No certified CPU, disk, or
+autostart cause. Native private grandchildren, ECHILD, absent procfs,
+single and multiple threads: a zombie leader with a live worker is not
+final, but the last worker is. Sentinel, fork, parent exclusion, and FD
+cleanup verified. F03/Monitor/Sampler/UID/H04 real-file regression passed
+with the extracted shared BTF reader. Linux 140/140 plus 30 focused
+checks, MSVC fixture ten repetitions, installed consumer exit 0, clean
+recheck. Initial fixture index, cleanup-write, and clock-skew logs retained;
+schema not weakened, N03 not fixed. No new public API, layout, vtable,
+or format, and no host installation or activation. I07 remains E for
+final counters, lifetimes not preselected, descendants, reliable cause,
+and durable integration. 80.0% closed/20.0% open, unchanged.
+Mirror 104 confirmed: comment 90140272941185; TXT remains authoritative.
+
+Checkpoint 103: [Optional recorder host](STARTUP_RECORDER.md)
+completed. Development of the second option was authorized, NOT
+installation or activation. Reusable LinuxStartupRecorder API with
+start/poll/close/report/save and a separate executable. Opt-in OFF by
+default, no install rule or startup entry. Consent, context, EUID, fork,
+deduplication, bounds, deadline, gaps, close, and late windows handled.
+Explicit historical archive, with no persisted census diagnostics or
+claim of autostart from GIO. Native host ready BEFORE launching a
+private candidate: real CPU, partial coverage, 0600 file, Exec unchanged,
+invalid/corrupt inputs preserved, and honest empty result. Real login
+untouched. Linux 139/139 plus 30 focused checks, private MSVC controller
+repeated ten times, installed consumer exit 0. Executable verified NOT
+installed in the private SDK prefix. Initial unknown-versus-enum fixture
+fixed; classifier and absence assertions unchanged, log retained.
+Additive API without layout, vtable, or format changes. I07 remains E
+for reliable cause, other short-lived processes, descendants, early
+coverage, and durable diagnostics. 60/75=80.0% closed and 15/75=20.0%
+open, unchanged; no new IDs or partial credit. Continue I07.
+Mirror 103 confirmed: comment 90140272940396; TXT remains authoritative.
+
+Checkpoint 102: I07 audited, no new code, capture, or suites. Still need
+to choose the [early-capture host](STARTUP_EARLY_DECISION.md): future
+GUI at login or a small optional recorder before opening the GUI. No
+real startup entry installed or activated, and no additional architecture
+accepted by silence. Neither option alone proves autostart or covers
+other short-lived processes. I07 remains E. 60/75=80.0% closed and
+15/75=20.0% open, unchanged; results from 101 below are historical.
+Mirror 102 confirmed: comment 90140272939947; TXT remains authoritative.
+
+Checkpoint 101: [Linux network by UID](LINUX_USER_NETWORK.md), J04
+E->C. Revision 23 disk reporting preserved. New network report counts
+each observer UID once, with domain, lanes, partial send/receive/total,
+coverage and overflow, and paired F03 metadata. No duplicated sessions
+or joins by bus UID or username. Legacy session network remains absent;
+the new report is authoritative. Dedicated flag without session inventory.
+Native two private children with UID 0 and two buckets: oracle
+4164+4164=8328 B/s, worker AB->B->AB, history and clean FDs, real H04
+258->516 B, replay and store unchanged. Linux 136/136 plus 40 focused
+checks, installed consumer exit 0. Pure MSVC projection passed ten times.
+Windows Monitor trial aborted with 0xC0000409 after the pure phase;
+logs retained, cause under N03. Fixture native integration restricted to
+Linux without weakening Linux assertions or modifying or validating
+Windows functionality. 0.x layout: rebuild ALL. C60/E9/P4/B2, 75 active
+and 3 X, 80.0% closed/20.0% open. Next: I07, not started.
+Mirror 101 confirmed: comment 90140272939846; TXT remains authoritative.
+
+Checkpoint 100: [Linux network history](LINUX_NETWORK_APP_HISTORY.md),
+H04 E->C. Observed F03 integrated into Monitor/Sampler with executable
+verified by pidfd, procfs, boot, namespaces, PID/start, UID, inode, and
+path/stamp before and after reads and between samples.
+linux_network_app_history is separate from CPU; deltas by bucket, no
+retroactive counting, double counting, or automatic I/O. The exec-ABA
+limitation is documented as estimated. Two private native children,
+258->516 B, 50 replays, real archive, clean FDs, and probes removed.
+Linux 135/135 plus 30 focused checks, installed consumer exit 0; new
+MSVC fixture passed ten times. Earlier CPU units/boot-changed repeat
+failure retained under N03; final run passed without changing assertions.
+New SystemSnapshot 0.x layout: rebuild ALL consumers.
+C59/E10/P4/B2, 75 active and 3 X, 78.7% closed/21.3% open. Next: J04,
+not started. Mirror 100 confirmed: comment 90140272939021; TXT remains
+authoritative.
+
+Checkpoint 99: [Linux history store with availability](LINUX_HISTORY_STORE.md)
+ready. H04 P->E, NOT closed: F03 does not yet supply per-app network_bytes.
+LinuxHistoryStore saves CPU/network/notification rows with value, Support,
+and note in a separate format. Cumulative merge avoids double counting
+and validates strictly; reset does not remove directories. No automatic
+I/O, new capture, or change to existing ABI. Linux 134/134 plus 30 focused
+checks, installed consumer exit 0, and a REAL CPU round trip without
+invented network zero. Twenty focused MSVC checks passed outside the
+sandbox. Inside, temporary replacement returned access denied (5), also
+with the older store. Logs retained; no new Windows code. Initial fixtures
+corrected, assertions active, N03 not fixed. Executable attribution and
+windows, F03 integration, and REAL network persistence remain pending.
+C58/E11/P4/B2, 75 active and 3 X, 77.3% closed/22.7% open. Next: H04.
+Mirror 99 confirmed: comment 90140272938633.
+
+Checkpoint 98: [F03 acceptance and real view](LINUX_NETWORK_ACCEPTANCE.md),
+E->C. The OPTIONAL native source meets the existing criterion, not
+universal coverage, a wire format, or async support. SELF fixed with full
+context and two fresh kernel reads; external actors retain permission
+and join checks. REAL WSL: 30/30 strict, zero excluded, three Monitor
+snapshots with paired network, epoch, and metadata, UDP delta 97, rates,
+and clean FDs. Temporary permission confirmed, trials under 10 s total,
+probes removed, no permanent authorization. Initial EINVAL and non-live
+actor failures retained; churn fails closed and requires authorized
+refresh. Linux 133/133 plus 30 focused checks, ten MSVC join checks,
+installed consumer exit 0. Private native 17-actor TCP/UDP, IPv4/IPv6,
+update, gap, and fork regression PASS. H04/J04/N02/N03 open.
+58/75=77.3% closed, 17/75=22.7% open; C58/E10/P5/B2. Next: H04;
+read [History](HISTORY.md). Linux build recheck exited 0 without warnings
+after clock skew on generated files; logs retained. Mirror 98 confirmed:
+comment 90140272937903; TXT authoritative.
+
+Checkpoint 97: [Capacity 1,024 and batching](LINUX_NETWORK_SCALE.md)
+completed. RAW64 per batch, 16 cookies per actor and 16,384 buckets.
+Retained actors continue; additions start fresh without counting gaps.
+No truncation or 1 Hz guarantee; no RLIMIT/config changes. Rebuild ALL
+for the constexpr change. Fixtures cover 65/129/1,024 actors, 16,384 buckets,
+and failures in batches 2 and 16. Native PUBLIC test used ONLY 65 private
+actors: two batches and 87 FDs, restricted admission with 152 FDs, UDP,
+rates, UID, unchanged refresh, and cleanup. 17-actor regression passed.
+Linux 133/133 plus 70 focused checks, MSVC 70 focused, installed consumer
+exit 0. Old consumer static_assert updated to 16,384; log retained, no
+checks weakened. No new C++ warnings, expected D9025, N03 open. Real-view
+validation and coverage pending. WSL authorization requested but not
+received in this revision; NO global capture. F03/H04/J04 open, 76.0%
+closed/24.0% open, no partial credit. Mirror 97 confirmed:
+comment 90140272937319.
+
+Checkpoint 96: [Monitor/Sampler admission and provenance](LINUX_NETWORK_ADMISSION_MONITOR.md)
+integrated. SystemSnapshot pairs metadata and network data, not a new
+census or global total. Consent EVERY time, strict default, exclusive
+modes. Failure closes both reports, the worker continues, and flag/restart
+does not rearm. Concurrent refresh/history, move, gaps, and provenance
+tested. SystemSnapshot 0.x layout extended: rebuild ALL. Linux 133/133
+plus 100 focused checks, installed consumer exit 0, MSVC 40 focused.
+Native test passed with ONLY two private actors, a synthetic marker,
+and object-restricted enumeration. Full view neither authorized nor
+validated. First MSVC assertion failure retained; cause not isolated.
+Rebuild and repeats passed without weakening assertions; N03 consumer
+issue from checkpoint 75 unresolved. Temporary WSL clock skew logged;
+later rebuild exit 0 without warnings. F03/H04/J04 open for scale,
+coverage, authorized validation, and later integrations. 76.0% closed/
+24.0% open, no partial credit. Mirror 96 confirmed: comment 90140272936245;
+remote history unchanged; TXT authoritative.
+
+Checkpoint 95: [Opt-in partial policy and provenance](LINUX_NETWORK_ADMISSION_POLICY.md).
+Pure plan, strict default, explicit verified_only. PID/state/reason
+exclusions accompany the sample; no hidden malformed data or fabricated
+rows, rates, or UID totals. More than 64 eligible actors rejects ALL,
+not first 64. all_encountered_verified describes quality, NOT readiness
+or host-wide coverage. Qualified snapshot retains the last refresh,
+not a new census. AdmissionChange 0.x layout extended: rebuild ALL.
+Linux 132/132 plus 100 focused checks, installed consumer exit 0, MSVC
+40 focused. Native positive used ONLY two private actors and a synthetic
+marker. Monitor/Sampler, scale beyond 64, and authorized real-view
+validation pending; F03/H04/J04 open. 57/75=76.0% closed, 18/75=24.0%
+open, no partial credit. Mirror 95 confirmed: comment 90140272317289;
+remote history unchanged.
+
+Checkpoint 94: [Standalone strict admission](LINUX_NETWORK_ADMISSION.md).
+Connects inventory, owner, and public observed provider. ALL must be
+verified and at most 64, or reject ALL. Consent on each refresh;
+unchanged set retains epoch/rates. No capture on construction, polling,
+or rearm on sample. Native test used ONLY two private children, restricted
+enumeration, and native procfs/pidfd/BPF. Gap/provenance, unchanged refresh,
+FD counts 18->16->26, fork, unknown, restart, empty, and cleanup passed.
+NO full-view capture. Linux 131/131 plus 80 focused checks, installed
+new-header/API consumer exit 0, 20 MSVC fixture runs, no new C++ warnings,
+expected D9025. F03/H04/J04 open: practical policy for large or
+inaccessible views, authorized validation, and Monitor/Sampler admission
+integration pending. 57/75=76.0% closed, 18/75=24.0% open, no partial
+credit. Mirror 94 confirmed: comment 90140272312863; TXT authoritative.
+
+Checkpoint 93: [Public shared observed backend](LINUX_NETWORK_SHARED_PUBLIC.md)
+activated for standalone, Monitor, Sampler, and owner. Native 17 with
+N+14 initial FDs and AB->B->AB passed retained provenance, excluded
+gaps, FD counts 16->15->24, rates/UID/epoch, move, fork, concurrent worker,
+opt-out without rearm, and cleanup. Native strict and declared modes
+passed, without API, layout, coverage, or consent changes. Final 93:
+Linux 130/130 without skips plus 60 focused checks, installed consumer
+exit 0; MSVC 3/3 plus 60 focused passed. No new C++ warnings; expected
+D9025. The assistant's initial concurrent builds in one directory
+collided at ranlib; logs retained, rebuild serialized. F03/H04/J04 open
+for general admission and later integrations, no global capture.
+57/75=76.0% closed, 18/75=24.0% open, no closure or partial credit.
+Mirror 93 confirmed: comment 90140272305719; remote history unchanged.
+
+Checkpoint 92: [Authenticated internal shared update](LINUX_NETWORK_SHARED_UPDATES.md)
+complete; public backend NOT activated. Retained actors do not restart;
+additions and readmissions start fresh without counting gaps. New epoch
+and reset of all rates. Bounded live batches, no recycled slots, no
+constant three probes after churn, no atomic cut across batches. Native
+16->15->16; Linux 130/130 plus 40 focused checks, installed consumer
+exit 0, MSVC 40 focused. Public integration, Monitor/Sampler/owner,
+and admission pending. F03/H04/J04 open; 57/75=76.0% closed,
+18/75=24.0% open, no closure or partial credit.
+Mirror 92 confirmed: comment 90140272299452; remote history unchanged.
+
+Checkpoint 91: Safe shared RAW removal complete, NOT a public update.
+Native 17->16->1 retained provenance and eight FDs, excluded removed
+actors even while sending, and cleaned up. Fixtures cover suspended
+events, 64->63, regressions, failures, and fork. Linux 130/130 without
+skips; MSVC 2/2 repeated 20 times. Additions, readmission, authenticated
+transition, and public integration still pending.
+[Contract and limits](LINUX_NETWORK_SHARED_RETENTION.md).
+F03/H04/J04 open; 57/75=76.0% closed, 18/75=24.0% open. Linux 40 focused
+checks and installed consumer exit 0. Mirror 91 confirmed:
+comment 90140272294875; remote history unchanged.
+
+Internal reference tracker: SEGUIMIENTO.txt (not distributed here),
+revision 95. 57/75 subtasks closed (76.0%), 11 in progress, five pending,
+and two blocked; 18 open (24.0%). ClickUp is only a mirror. Summary:
+[Progress](PROGRESS.md). This is not a percentage of effort.
+The earlier estimated 70% and historical 60.4% are no longer current
+indicators. Update after every unit with evidence.
+User-requested revision 63 priority: [finish Linux before Windows](LINUX_FIRST_PLAN.md).
+Next F03, then H04/J04, one subtask at a time. Windows implementation
+deferred at checkpoint 62. No scope removed or states/count changed.
+This revision only reorders work: no new code, capture, UAC, suites,
+or closures. Windows regression only when shared compatibility requires it.
+Mirror 63 confirmed: comment 90140271872526; historical title and
+statuses not reconciled.
+Mirror 75 confirmed: list comment 90140272037855.
+
+Mirror 76 confirmed: list comment 90140272039515.
+
+Mirror 77 confirmed: list comment 90140272040593.
+
+Mirror 78 confirmed: list comment 90140272041626.
+
+Mirror 79 confirmed: list comment 90140272042530.
+Mirror 80 confirmed: list comment 90140272044050.
+
+Latest unit at this point, revision 90: F03 E->E. Completed authenticated
+SHARED windows for FIXED selection. LinuxSharedSelectedNetworkSampler:
+1–64 PID/start/pidfd selections with cookie 0, owned duplicates, complete
+rollback, unique kernel identities, boot/observer checks, and joins before
+and after start. EVERY window joins ALL actors before AND after scanning.
+Each native join uses TWO fresh kernel queries with permissions, liveness,
+and procfs checks. ONE gated query session serves the entire set.
+Local/kernel domains stay separate; permissions are not cached.
+Shared-producer consistency, bracket <=1 s, epoch, empty metadata, new
+bucket without a rate, four-lane reducer, and partial UID totals. Failure
+of the last AFTER join rejects ALL and resets rates. Discard resets the
+baseline without removing raw regression checks.
+
+Fixtures cover 64 actors, 1,024 buckets, two UIDs, four lanes at 20 B/s,
+512 known values per UID/lane, and 10,240 B/s per UID/lane; validated
+projection, old join layout, errors/exceptions at each startup step,
+duplicates, context/clock/identity/fork, quality, last AFTER failure,
+and reset/recovery. The private WSL 17-actor test PASSED: owner released,
+31 FDs (17 pidfds + 8 capture + 6 query), three shared traffic links and
+one gated identity link. Four rates and integer UID oracle for TCP/UDP
+over IPv4/IPv6. Empty metadata, first bucket without rates, main-worker-main,
+parent excluded, and fork leaves parent intact. An exited actor rejected
+ALL twice. Stop/start with 16 actors verified a fresh epoch, empty state,
+NEW counters, 30 FDs, and discard/recovery. All children exited normally
+and final FDs were clean. Start 420 ms, measured 517 ms, stop 2,262 ms
+include joins, IPC, and restart; not a benchmark. Only ONE real netns.
+64 × 16 is fixture coverage; no claim for 64 real actors.
+
+Linux 130/130 without skips, three tests repeated 20 times, installed
+consumer exit 0. MSVC focused 3/3, new test repeated 20 times. Initial
+MSVC fixture segfault came from a range-for over a destroyed temporary;
+fixed by retaining the sample. Failing final-targeted-msvc log retained;
+final2-targeted-msvc and repeat-msvc passed. No new C++ warnings; expected
+D9025. This does NOT fix the checkpoint 75 consumer issue, resolve N03,
+or establish full compatibility. No new public API/layout, GUI,
+persistence, dependencies, CLI, or configuration.
+docs/LINUX_NETWORK_SHARED_WINDOWS.md; work/network-shared-window-*.
+Pending: shared updates that retain existing capture and provenance
+without unsafe gaps or slots, then public backend activation,
+Monitor/Sampler, and automatic admission. Verified projection does NOT
+mean the public backend is active. F03/H04/J04 open; C57/E11/P5/B2,
+75 active/3 X, 76.0% closed/24.0% open, 18 open. No new closure, ID,
+or partial credit. Mirror 90 confirmed, comment 90140272288882; list read,
+historical titles and statuses not reconciled; TXT authoritative.
+
+Previous unit, revision 89: F03 E->E. Completed the INTERNAL
+SHARED producer for fixed selection. LinuxSharedNetworkSession accepts
+1–64 declared kernel tokens, not PID attestation. HASH maps TGID to slot+1;
+ARRAY holds global data, initial UID, and 105 values per actor. Three traffic
+programs/links cover the whole set. Unselected actors return before context
+or counter processing; collection stays disabled until all attachments
+are in place. No eviction or 17th cookie; identity, read, and overflow
+failures do not become zero. Sticky quality rejects the entire result.
+Global and per-actor writer/sequence checks, table and metadata validation,
+sequence-sum checks, eight retries, and a bracket of at most 1 s. The prior
+reference is retained to detect regressions.
+
+Fixtures cover 64 × 16 = 1,024 buckets, isolation, four lanes, IPv4/IPv6,
+TCP/UDP, table checks, a full last actor, overflow, rollback on failures or
+exceptions at each startup step, clock, writers, fork, and regression
+recovery. Only three loads and links for 64 actors in the fixture.
+The private WSL 17-actor test PASSED: pidfd/procfs tokens matched before
+capture and exactly eight FDs remained (two maps, three programs, three
+links) after releasing the owner and query. UDP: 64–80 bytes, twice for
+IPv4 and once for IPv6. TCP: IPv4/IPv6, four times 64–80 per direction.
+Four lanes, cookies, and per-actor/global sequences checked. Empty baseline,
+parent excluded, fork leaves parent intact, fresh restart, clean FDs, and
+normal exit for all children. Start 532 ms, measured 548 ms, stop after
+restart 1,765 ms. These include joins, IPC, and workload; not a benchmark.
+Only ONE real netns; 64 × 16 is fixture coverage.
+
+The earlier PUBLIC 17-actor regression also PASSED four rates/UID and
+cleanup; it did NOT use the new backend. Linux 129/129 without skips, three
+tests repeated 20 times, installed consumer exit 0. MSVC focused 3/3,
+no new C++ warnings, expected D9025. Checkpoint 75 consumer failure remains
+under N03; no full compatibility claim. No new public API/layout, GUI,
+persistence, dependencies, CLI, or configuration.
+docs/LINUX_NETWORK_SHARED_PRODUCER.md; work/network-shared-*.
+Pending: connect producer to CONTINUOUS pidfd joins, windows, rates, and
+updates that retain provenance, then public integration, Monitor/Sampler,
+and automatic admission. No general network coverage or app/user totals.
+Authorized private tests only. F03/H04/J04 open. C57/E11/P5/B2,
+75 active/3 X, 76.0% closed/24.0% open, 18 open. No new closure, ID,
+or partial credit. Mirror 89 confirmed, comment 90140272276062; list read,
+historical titles and statuses not reconciled; TXT authoritative.
+
+Previous unit, revision 88: F03 E->E: gated session pidfd query
+completed. Loaded resources are reused; slot 5 matches the exact
+caller_pid_tgid, with 0 disarmed. No cached identity or permission.
+New caller/thread clears results, with TWO queries per join and joins
+before and after. Permission, liveness, and procfs checks unchanged.
+Failure to disarm removes link/program and rejects. Fork closes its copy
+WITHOUT writing the parent's maps. Prior injected sources and standalone
+route retained. Fixtures cover 40 transactions, three loads, one attach,
+thread change without reload, gate 0 or different caller not reading
+context, stale data, no trigger, failures/exceptions, fork, and
+disarm/recovery. Per-query-link prototype FAILED the native 17-actor
+test; network-query-reuse-native17-linux log retained, not counted as
+passing.
+Final gated design PASSED the full native 17-actor test: start 1,593 ms,
+empty 1,620 ms, first 1,647 ms, measured 1,676 ms, stop 2,986 ms. Phases
+of 27–29 ms include IPC and workload; not a benchmark or universal latency.
+Four rates, partial UID, bytes for 17 actors, parent excluded, owner clear,
+clean FDs, and normal exit for every child. Watchdogs 55/60 unchanged.
+WSL worker passed with two actors, main/worker/updater, AB->B->AB, history,
+epochs, gap, and update failure. Strict TCP/UDP, rates/UID, fork leaving
+parent intact, restart, and standalone mask checks also passed.
+Linux 128/128 without skips, six focused tests repeated 20 times,
+installed consumer exit 0. MSVC focused 6/6, no new C++ warnings and
+expected D9025. Checkpoint 75 consumer failure remains in N03, no full
+validation. No new public API/layout, GUI, persistence, dependencies,
+CLI, or permanent configuration. docs/LINUX_NETWORK_QUERY_SESSION.md,
+work/network-query-gated-* and prototype work/network-query-reuse-*.
+Only ONE real netns, 17 real actors; 64/1,024 are fixtures. Next: shared
+multi-actor producer and explicit coverage/capacity before automatic
+admission; authorized private actors only, no general capture.
+F03/H04/J04 open. C57/E11/P5/B2, 75 active/3 X, 76.0% closed/24.0% open,
+18 open. No new closure, ID, or partial credit. Mirror 88 confirmed:
+comment 90140272264999. The list was read; historical titles and statuses
+were not reconciled. The TXT tracker is authoritative.
+
+Previous unit, revision 87: F03 E->E. STRUCTURAL capacity 64,
+per-session BTF, and measured cost. Strict supports 64 processes,
+declared mode 64 rows, and observed mode 64 × 16 = 1,024 buckets.
+Owner/bridge max 64; 65 is rejected without truncation or rotation.
+A 17th cookie per actor is still rejected. Fixtures cover 64/1,024,
+last-actor failure resetting ALL, retention, reorder, re-addition,
+and quality. BTF is reused per session; identities are NOT cached
+and checks are not omitted. Permission, liveness, pidfd, procfs, and
+both endpoints are checked afresh.
+The native 17-actor test FAILED TWICE; it did not pass. After adjustment:
+start 11.2 s, empty 35.1 s, and first sample 53.6 s from start. The first
+17 UDP counters were correct, but the second sample found an exited pidfd
+at the children's 55 s lifetime. No verified 17-actor rates or UID totals,
+nor normal final cleanup; RAII closed capture and reaped the children.
+No third attempt or longer watchdog. Native strict regression passed:
+four rates/UID, identity, parent excluded, fork/restart, clean FDs.
+Linux 128/128 without skips, six focused tests repeated 20 times,
+installed consumer exit 0. MSVC focused 6/6, no new C++ warnings and
+expected D9025. Checkpoint 75 consumer failure remains in N03; no full
+compatibility claim. Public constant changed: rebuild ALL. No existing
+public layout changes or new GUI, persistence, dependencies, or CLI.
+docs/LINUX_NETWORK_CAPACITY64.md and work/network-capacity64-*.
+The 64 limit is NOT a performance guarantee or a shared producer.
+F03/H04/J04 remain open. Next: reduce repeated BPF identity loads/attaches
+while preserving ALL checks, before shared producer and automatic admission.
+C57/E11/P5/B2, 75 active/3 X, 76.0% closed/24.0% open, 18 open; no closure
+or partial credit. Mirror 87 confirmed: list comment 90140272256311;
+remote statuses were not reconciled.
+
+Previous unit, revision 86:
+F03 remains E for automatic admission and capture that scales past 16 actors. H04/J04 remain open.
+C57/E11/P5/B2, 76.0% closed/24.0% open, 18 open; no partial credit.
+Logs: work/network-inventory-*. Mirror 86 confirmed: list comment 90140272246025.
+
+Previous unit, revision 85:
+F03 remains E for inventory with coverage, automatic admission, and scaling past 16 actors. H04/J04 remain open.
+C57/E11/P5/B2, 76.0% closed/24.0% open, 18 open; no partial credit.
+Logs: work/network-selection-*. Mirror 85 confirmed: list comment 90140272050845.
+
+Previous unit, revision 84:
+F03 remains E for general selection and coverage policy. H04/J04 remain open.
+C57/E11/P5/B2, 76.0% closed/24.0% open, 18 open; no partial credit.
+Logs: work/network-observed-monitor-*. Mirror 84 confirmed: list comment 90140272049411.
+
+Previous unit, revision 83:
+F03 remains E for observed Monitor/Sampler integration and general policy. H04/J04 remain open.
+C57/E11/P5/B2, 76.0% closed/24.0% open, 18 open; no partial credit.
+Logs: work/network-public-observed-*. Mirror 83 confirmed: list comment 90140272047500.
+
+Previous unit, revision 82:
+F03 remains E for a public observed provider, Monitor/Sampler integration, and general policy. H04/J04 remain open.
+C57/E11/P5/B2, 76.0% closed/24.0% open, 18 open; no partial credit.
+Logs: work/network-observed-multi-*. Mirror 82 confirmed: list comment 90140272046531.
+
+Previous unit, revision 81:
+F03 remains E for multiple actors, a common bracket, observed API/Monitor/Sampler, and general policy. H04/J04 remain open.
+C57/E11/P5/B2, 76.0% closed/24.0% open, 18 open; no partial credit.
+Logs: work/network-discovered-window-*. Mirror 81 confirmed: list comment 90140272044981.
+
+Previous unit, revision 80: F03 E->E. [Private observed-cookie engine](LINUX_NETWORK_DISCOVERY.md).
+No input cookie; uses the actor's kernel token, 16 slots, and CMPXCHG64.
+No eviction. Sticky global quality, whole reads with eight retries,
+validation, and empty/detach/stop/restart behavior. Fixtures cover
+16 cookies, four lanes, same/different peer, capacity, quality, and
+rollback. One WSL child with no producer-supplied cookie: OS oracle,
+TCP 12288/12288, UDP 768/768, peek 24, two threads, and other traffic
+excluded. Detach and restart begin empty, then TCP 8192/8192, UDP 512/512,
+peek 16, and clean FDs. Only one real netns. The 16-cookie, different-peer
+race, and capacity cases are fixtures; the oracle initializes the cookie.
+Declared-mode Monitor regression passed. Linux 126/126 without skips,
+two tests repeated 20 times, installed consumer exit 0, clean build.
+MSVC focused 2/2 with no new C++ warnings and expected assertion D9025.
+Checkpoint 75 consumer issue remains under N03; no full validation.
+Fixture assert macro fixed and log retained. No new public API or layout,
+GUI, persistence, dependencies, CLI, setns/unshare, or global capture.
+F03 remains E for joins, context, windows and rates, multiple actors,
+provider, and general policy; H04/J04 remain open. Logs: work/network-discovery-*.
+C57/E11/P5/B2, 76.0% closed/24.0% open, 18 open; no partial credit.
+
+Previous unit, revision 79: F03 E->E. [Buckets in Monitor/Sampler](LINUX_PROCESS_NETWORK_BUCKET_MONITOR.md).
+Three-argument setup takes mode and consent; two-argument setup is always
+strict after stop. Flag or restart does not reauthorize; setup cannot
+change mode during active capture. Sampler setup requires a stopped worker
+and the flag; update preserves mode. Fixtures and WSL Monitor/worker
+tests passed four bucket/UID oracles, removal/re-addition, gaps, history,
+concurrent updates, baselines, strict defaults, and cleanup. Only one
+real netns; second cookie NOT observed. No concurrent two-netns test or
+discovery. Linux 126/126 without skips, three tests repeated 20 times,
+installed consumer exit 0, clean build. MSVC focused 3/3 without new C++
+warnings; expected assertion D9025. Revision 75 consumer failure remains
+under N03; no full validation. Additive API, no new layouts, options, GUI,
+persistence, dependency, CLI, or global capture. F03 remains E for policy,
+discovery, dynamic buckets, and general coverage; H04/J04 open.
+Logs: work/network-bucket-monitor-*. C57/E11/P5/B2, 76.0% closed/
+24.0% open, 18 open; no partial credit.
+
+Previous unit, revision 78: F03 E->E. [Declared buckets](LINUX_PROCESS_NETWORK_BUCKETS.md)
+in the individual provider. Opt-in constructor, up to 16 PID/start/cookie
+rows, with multiple disjoint cookies per process. Filtering precedes the
+map; strict default unchanged. Sticky quality, coherent deduplication,
+context and UID, new coverage, and partial sums without duplicates.
+Update changes epoch and resets ALL baselines; retention, removal, and
+re-addition do not count gap traffic. Fixtures cover two cookies, four
+lanes, and negatives. One WSL child declared two cookies, but only ONE
+real netns and no observation of the other cookie. Four oracles, other
+bucket zero, no duplicate sum, gap, fork, and clean FDs. No simultaneous
+two-real-netns test; strict two-child regression passed. Linux 126/126
+without skips, five tests repeated 20 times, installed consumer exit 0,
+clean build. MSVC focused 5/5 without new C++ warnings; expected
+assertion D9025. Revision 75 consumer failure remains under N03, no full
+validation. Fixture overflow protocol error corrected, log retained.
+Additive API and enum extension; no new layouts, GUI, persistence,
+dependency, CLI, setns/unshare, or global capture. F03 remains E for
+Monitor/Sampler bucket mode, policy, discovery, dynamic buckets, and
+general coverage; H04/J04 open. Logs: work/network-buckets-*.
+C57/E11/P5/B2, 76.0% closed/24.0% open, 18 open.
+
+Previous unit, revision 77: F03 E->E. [Updating an active Sampler](LINUX_PROCESS_NETWORK_WORKER.md).
+Serializes collection, commit, update, and stop, with priority and protected
+wakeup for pending updates. History retains epochs; latest does not indicate
+current capture state. Requires existing capture and fresh consent. Update
+does not rearm; failure closes capture, not the worker. Concurrent CTest:
+40 updates, start/stop, and reads; three tests repeated 20 times. Two
+private WSL children AB->B->AB with worker and updater on separate threads:
+four actor/UID oracles, gap, provenance, baseline, failure/restart without
+rearming, and clean FDs. First native removal failed; a possible starvation
+issue was removed. Repeat and final passed, log retained. Linux 126/126
+without skips, installed consumer exit 0, clean build. MSVC focused 3/3
+without new C++ warnings. N03 retains the revision 75 consumer failure;
+no full compatibility claim. Additive API, no new layouts, persistence,
+GUI, dependency, or global capture. F03 remains E for policy, discovery,
+buckets, and general coverage; H04/J04 open. Logs: work/network-worker-*.
+C57/E11/P5/B2, 76.0% closed/24.0% open, 18 open; no partial credit.
+
+Previous unit, revision 76: F03 E->E. [Updatable selection](LINUX_PROCESS_NETWORK_UPDATE.md)
+in the public provider and Monitor. AB->B->AB and reordering retain captures
+by PID/start/cookie. Removed captures close before additions; fresh consent
+and epoch required, ALL baselines reset. Retained counters keep provenance;
+new ones do not count gap traffic. Runtime failure closes ALL; Monitor
+also closes capture on any failure in an authorized update. Fixtures and
+two private WSL children passed four oracles, gap, fork, exit/recovery,
+and no FD leaks. Linux 126/126 without skips, two tests repeated 20 times,
+installed consumer exit 0, clean build. Initial fixture order assertion
+corrected, log retained. Additive API, no new layouts. F03 remains E for
+worker update, policy, discovery, buckets, and general coverage; H04/J04
+open. Revision 75 MSVC consumer failure remains under N03; no full
+compatibility validation. MSVC 76 focused 2/2 passed, expected D9025
+with assertions active and no new C++ warnings. Logs: work/network-update-*.
+C57/E11/P5/B2, 76.0% closed/24.0% open, 18 open; no partial credit.
+
+Previous unit, revision 75: F03 E->E. [Selected Monitor/Sampler](LINUX_PROCESS_NETWORK_MONITOR.md)
+integrated on Linux. Flag defaults false, with separate explicit setup.
+Opt-out or worker stop closes capture; restart or flag does not reauthorize.
+Two private WSL children: four oracles, worker lifecycle, move, fork,
+rearm, and cleanup passed. Linux 126/126 without skips, 18 network tests
+repeated 20 times, final installed Linux consumer exit 0, verified clean
+build. New 0.x SystemSnapshot/SampleOptions layout: rebuild ALL. Metric
+header extracted without semantic change. MSVC focused 2/2 passed;
+general consumer returned 0xC0000409 after new checks. Cause NOT proven;
+N03 risk pending, NO full compatibility validation. Logs: work/network-monitor-*.
+No new Windows capture, GUI, persistence, or dependency. F03 remains E
+for dynamic selection, buckets, and general coverage; H04/J04 open.
+C57/E11/P5/B2, 76.0% closed/24.0% open, 18 open; no partial credit.
+
+Previous unit, revision 74: F03 E->E. [Selected public provider](LINUX_PROCESS_NETWORK.md)
+completed. New LinuxProcessNetworkSampler with movable Pimpl, opt-in start,
+sample/stop, typed coverage and estimated support, local/kernel IDs by key,
+counters, rates, quality, partial initial UID, brackets, and context.
+Pure projection, 34 negative cases, zero baseline, UID 0, overflow, and
+different ordering. PUBLIC WSL API with two children and four actor/UID
+oracles, caller FDs closed, move while active, idle zero, parent excluded,
+fork/exit, and cleanup. Linux 125/125 without skips, 17 network tests
+repeated 20 times, installed header and external consumer built and run
+with exit 0, clean final build. Fixture error fixed, log retained.
+ADDITIVE API; existing layouts, ABI, and legacy totals unchanged.
+No automatic Monitor integration, new Windows work, GUI, history, or
+dependency. Logs: work/network-public-*. F03 remains E for opt-in
+Monitor integration and selection/coverage/bucket policy; H04/J04 open.
+Next: selected report in the general flow without false totals, private
+tests, no global capture. C57/E11/P5/B2, 76.0% closed/24.0% open, 18 open.
+Mirror 74 confirmed: comment 90140271926244; remote titles and statuses are historical.
+
+Previous unit, revision 73: F03 E->E. [Common nominal window and UID totals](LINUX_NETWORK_COMMON.md)
+completed. All joins before/after, scan <=1 s, then commit. Selection 1–16,
+dedup by TGID/start, common nominal end, estimated rates, partial UID
+with availability and overflow checks, brackets, and associations by key.
+Failure, exception, change, or mode change resets all baselines. Fixtures:
+same/two UIDs, 12 failures, 1 s/>60 s, overflow, modes, and fork. Two
+private WSL children passed four actor/UID oracles, caller FDs closed,
+idle zero, parent excluded, fork, exit, and cleanup. Native selected and
+independent regressions exit 0. Linux 124/124 without skips, 16 network
+tests repeated 20 times, installed consumer exit 0, clean build. Existing
+CTests extended. Logs: work/network-common-*. No new Windows work, Monitor
+integration, API, ABI, history, or dependency. No atomic/global snapshot
+or dynamic cookies. F03 remains E for coverage contract, buckets, and
+public provider; H04/J04 open. Next: coverage and selected opt-in provider,
+private tests only, no global capture. C57/E11/P5/B2, 76.0% closed/24.0%
+open, 18 open; no partial credit. Mirror 73 confirmed: comment
+90140271923048; remote titles and statuses are historical.
+
+Previous unit, revision 72: F03 E->E. [Selected multi-actor collection](LINUX_NETWORK_MULTI.md)
+completed. Fixed list of 1–16, local/kernel deduplication, shared observer
+and boot context, per-actor capture and pidfd duplication, and rollback
+of ALL baselines on failure, exception, or change. Independent intervals,
+not a simultaneous snapshot or shared UID sum. Fixtures: two actors,
+2 s/3 s intervals, same UID/cookie, five startup failures, four second-row
+failures, reset, and fork. Two authorized private WSL children:
+A 4096/4096/256/256 B, B 8192/8192/512/512 B, four oracles per actor,
+cross-traffic and parent excluded, idle zero, input FDs closed,
+duplicate/fork, exit, and cleanup without FD leaks. Linux 124/124 without
+skips, 16 network tests repeated 20 times, installed consumer exit 0,
+clean final build. Initial indentation warning fixed, log retained.
+Logs: work/network-multi-*. No new Windows work, API, ABI, Monitor
+integration, history, or dependency. F03 remains E for common window,
+UID aggregation, coverage, buckets, and integration; H04/J04 open.
+Next: bounded common window and UID aggregation, private tests, no global
+capture. C57/E11/P5/B2, 76.0% closed/24.0% open, 18 open.
+Mirror 72 confirmed: comment 90140271920104; remote titles and statuses are historical.
+
+Previous unit, revision 71: F03 E->E. [Revalidated selected windows](LINUX_NETWORK_SELECTED_WINDOW.md)
+completed. Owned duplicate pidfd, fresh endpoint joins, kernel/boot/
+observer/context checks, reducer commit only on success, and baseline
+discard on failure, exception, or change. One-actor/cookie coverage is
+separate from SELF/global, with a separate actor producer, shared epoch,
+four estimated rates, and partial UID. Fixtures cover FD 0, eight startup
+failures, 15 sample failures, reset, and fork. Authorized private WSL
+child PID 402/kernel 913, UID 0: four rates/UID oracle, caller FD closed,
+idle zero, fork/restart/exit, no FD leaks. Linux 123/123 without skips,
+15 network tests repeated 20 times, installed consumer exit 0. Initial
+make relink warnings about DrvFS timestamps; rebuild clean and suite
+repeated without changing the clock. Logs retained: work/network-selected-window-*.
+No new Windows work, API, ABI, Monitor integration, history, or dependency.
+F03 remains E for multiple actors, buckets, coverage, and public integration.
+Cookie still declared. No atomicity, ABA protection, future-lifetime
+guarantee, or hard deadline. H04/J04 open. Next: coverage, buckets, and
+multiple actors, private tests, no global capture. C57/E11/P5/B2,
+76.0% closed/24.0% open, 18 open. Mirror 71 confirmed: comment
+90140271917419; remote titles and statuses are historical.
+
+Previous unit, revision 70: F03 E->E. [Selected pidfd/procfs join](LINUX_NETWORK_PIDFD_JOIN.md)
+completed. Duplicates and polls the pidfd, checks stable boot and
+observer/target context at both endpoints, requires two matching kernel
+tokens, and revalidates caller-thread fdinfo, PID, start, status, and
+namespace. Domains remain separate; procfs UID is observer-relative.
+No tick-to-ns conversion. Authorized private WSL child PID 2513/kernel
+6353, UID 0: parent read of start, repeated join, negative cases, four
+capture lanes, and cleanup without FD leaks. An unprivileged worker
+with an FD table distinct from the leader's correctly distinguished a
+pipe and pidfd with the same number. Linux 122/122 without skips,
+14 network tests repeated 20 times each, installed consumer exit 0,
+clean build. Logs: work/network-join-*. No atomicity, ABA protection,
+future-lifetime guarantee, automatic external cookie, or global
+coverage. No new Windows work, API, ABI, Monitor, history, or dependency.
+F03 remains E for revalidated windows, multiple actors, buckets, coverage,
+and integration; H04/J04 open. Next: revalidated selected windows and
+rates with private tests. C57/E11/P5/B2, 76.0% closed/24.0% open, 18 open,
+no partial credit. Mirror 70 confirmed: comment 90140271913864; remote
+titles and statuses are historical.
+
+Previous unit, revision 69: F03 E->E. [Token from pidfd](LINUX_NETWORK_PIDFD.md)
+completed. Duplication and liveness checks, FD -1/EBADF query with a
+permission FEXIT probe scoped to the caller thread, mode 0x12, return 0;
+BTF and one result required. No ptrace attach, signals, stopping the
+target, or global traversal. The caller's temporary mask is restored
+but can delay handlers. Authorized WSL child without a reported kernel
+token: PID 554/kernel 1640, UID 0. Two queries, negative cases, TCP
+4096/4096, UDP 256/256, eight peeks, parent excluded, detach, sticky
+wrong start/UID rejection, removal, mask, and no FD leaks. Linux
+120/120 without skips, 12 network tests repeated 20 times, installed
+consumer exit 0, clean final build. Logs: work/network-pidfd-*.
+Missing __pidfd_fget candidate dropped, pair warning fixed, new target
+reconfigured. No new Windows work, Monitor, API, ABI, public history,
+or dependency. F03 remains E for procfs join/revalidation, context,
+multiple actors, buckets, coverage, and integration; H04/J04 open.
+Next: selected pidfd/procfs join, private tests. C57/E11/P5/B2,
+76.0% closed/24.0% open, 18 open; no new IDs, closures, or credit.
+Mirror 69 confirmed: comment 90140271911142; remote titles/statuses
+not reconciled.
+
+Previous unit, revision 68: F03 E->E. [Selected actor capture](LINUX_NETWORK_SELECTED.md)
+completed with declared kernel token and cookie, not authenticated
+external identity. Explicit type separate from SELF; eight failure/
+exception points, rollback, FD 0, and restart. Authorized cooperative
+WSL child PID 2075/kernel 2600, UID 0: TCP 4096/4096 B, UDP 256/256 B,
+eight peeks, parent excluded, detach, sticky rejection of wrong
+start/UID, pidfd exit, and cleanup without leaks. Native joined SELF
+also passed. Linux 119/119 without skips, 11 network tests repeated
+20 times, installed consumer exit 0, clean build. Logs:
+work/network-selected-*. No new Windows work, Monitor, API, ABI, public
+history, or dependency. F03 remains E for reliable external identity,
+multiple actors, buckets, coverage, and integration; H04/J04 open.
+Next: reliable actor discovery/revalidation, private tests and bounded
+permission. GUI/CMake preference in LINUX_FIRST_PLAN.en.md.
+C57/E11/P5/B2, 76.0% closed/24.0% open, 18 open; no new IDs, closures,
+or partial credit. Mirror 68 confirmed: comment 90140271905836;
+remote titles/statuses not reconciled.
+
+Previous unit, revision 67: F03 E->E. [SELF kernel/procfs association](LINUX_NETWORK_SELF_JOIN.md)
+through a direct caller. Local PID/start_ticks/UID/procfs/namespace
+token, bounded pinned caller/leader reader, two fresh BPF identity
+checks, and stable boot. No tick-to-ns conversion or assumed equality
+across ID domains. Rejection, changes, permission, context, or a raw/
+joined transition invalidates the baseline. Linux 119/119 without skips,
+11 network tests repeated 20 times, installed consumer exit 0. Native
+procfs UID 1000/PID 950 stable over 20 checks. Authorized WSL PID 390/
+kernel TGID 4965, UID 0/0, TCP 4096/4096 B, UDP 256/256 B, eight peeks,
+four-rate/UID oracle over 793949 ns, idle zero, fork/restart, and no
+FD leaks. Logs: work/network-self-join-*. Indentation warning fixed,
+WSL timestamp logs retained, clean final build. No new Windows work,
+API, ABI, public history, Monitor, or dependency. SELF with endpoint
+checks only, not an atomic snapshot or attribution of external actors
+or apps. F03 remains E for multiple actors, buckets, external identity,
+coverage, and integration; H04/J04 open. Next: external actors with
+private tests and bounded permissions. C57/E11/P5/B2, 76.0% closed/
+24.0% open, 18 open; no new IDs, closures, or partial credit.
+Mirror 67 confirmed: comment 90140271891145; remote titles/statuses
+not reconciled.
+
+Previous unit, revision 66: F03 E->E. [SELF capture windows and rates](LINUX_NETWORK_WINDOW.md)
+connected. Sampler owns capture, scope, epoch, and reducer. Typed initial
+kernel domains, one row/cookie, procfs boot UUID, and monotonic bracket
+<=1 s. Estimated rates between read endpoints, maximum 60 s, partial
+UID. Absence discards baseline, restart changes epoch, and fork rejects
+the copy. Linux Release 117/117, nine network tests repeated 20 times,
+installed consumer rebuilt and exit 0. Authorized WSL: TCP 4096/4096 B,
+UDP 256/256 B, eight peeks, four-rate/UID oracle, 646362 ns, idle zero,
+fork/restart, and no FD leaks. Logs: work/network-window-*. Initial build
+clock skew 0.27 s; verified without warnings. No new Windows work,
+Monitor, API, ABI, public history, or dependency. F03 remains E for
+multiple actors, buckets, procfs/app/UID joins, coverage, and public
+integration; H04/J04 open. Next: procfs identity for the producer.
+C57/E11/P5/B2, 76.0% closed/24.0% open, 18 open; no new IDs, closures,
+or partial credit. Mirror 66 confirmed: comment 90140271884970;
+remote titles/statuses not reconciled.
+
+Previous unit, revision 65: F03 E->E. [Socket namespace](LINUX_NETWORK_NAMESPACE.md)
+checks completed. Optional BTF skc_net.net->net.net_cookie and declared
+SELF restriction. Mismatches, nulls, and failed reads invalidate
+persistently; positive peek cases also verified. Linux Release 116/116,
+eight network tests repeated 20 times, installed consumer rebuilt and
+exit 0. Authorized WSL cookie 1 corroborated by SO_NETNS_COOKIE,
+TCP 6144/6144 B, UDP 384/384 B, 12 peeks, child excluded, threads,
+detach/restart, and no FD leaks. Different cookie rejected persistently;
+prior mode also passed. Logs: work/network-netns-*. No setns, unshare,
+new config or dependency, or new Windows work, API, ABI, public history,
+or Monitor. No real multi-namespace test. F03 remains E for buckets,
+multiple actors, joins, coverage, windows, and integration; H04/J04
+open. Continue F03 next. C57/E11/P5/B2, 76.0% closed/24.0% open, 18 open;
+no new IDs, closures, or partial credit. Mirror 65 confirmed: comment
+90140271880147; remote titles/statuses not reconciled.
+
+Previous unit, revision 64: F03 E->E. [Private Linux SELF session](LINUX_NETWORK_SESSION.md)
+lifecycle completed. Opt-in, exact identity, map 9, load before attach,
+rollback at 14 failure/exception points, FD 0, bounded coherent read,
+detach/destructor/restart. Linux Release 116/116, fixture repeated
+20 times, installed consumer rebuilt and exit 0. Authorized native WSL
+PASS: TCP 6144/6144 B, UDP 384/384 B, 12 excluded peeks, child excluded,
+threads, detach/restart, no FD leaks; no-flag exit 77 confirmed.
+Initial clock skew 0.0062 s, later clean. Wrapper 77 fixed through
+quoting. Logs: work/network-session-*. No Windows progress or new API,
+ABI, public history, or Monitor work. F03 stays E for netns, joins,
+multiple actors, coverage, windows, and integration; H04/J04 open.
+Continue F03. C57/E11/P5/B2, 76.0% closed/24.0% open, 18 open; no new
+IDs or partial credit. Mirror 64 confirmed: comment 90140271876915;
+remote titles/statuses not reconciled.
+
+Previous unit, revision 62: M02 E->E. [IRP correlation](WINDOWS_DISK_CORRELATION.md)
+completed. TDH version 3 initiation/completion decoder with 32- and 64-bit
+IRPs preserves the issuing identity from initiation after PID/TID exit
+or reuse. Tests cover collisions, duplicates, orphan completions, epochs,
+ordering, coverage, TTL, limits, 10,000 pairs, and a simulated pipeline.
+Release: Windows 136/136 on both toolchains and Linux 115/115. Decoder
+and correlator repeated 20 times per environment; three installed
+consumers rebuilt and exited 0. Logs: work/disk-correlation-*.
+Initial build failure from the SDK far macro was fixed in the fixture;
+MSVC D9025 expected. No ETW, UAC, new native test, Monitor integration,
+public API/ABI, persistence, or dependency. Native lifecycle/I/O
+initiation producer, reconciliation, draining, loss handling, and general
+disk/network attribution remain pending. Coverage is a precondition,
+a caller precondition, not certified. C57/E11/P5/B2, 76.0% closed/24.0% open, 18 open.
+Mirror 62 confirmed: comment 90140271870463; remote titles and statuses
+not reconciled.
+
+Previous unit, revision 61: M02 E->E. [Temporal PID/TID index](WINDOWS_TRACE_IDENTITY.md)
+completed. Tracks epochs, generations, and lifetimes on the QPC clock.
+Looks up actual initiation or an interval, not completion time or current
+IDs as substitutes. Complete coverage is a caller precondition, not
+certified. Validated replacement leaves no stale results. Tests cover
+limits, overlap, duplicates, containment, 100,000 records, and a 20,000-query
+oracle. Release: Windows 135/135 on both toolchains and Linux 114/114,
+20 repetitions per environment, three installed consumers rebuilt and
+exited 0. Logs: work/trace-identity-*. No ETW, UAC, retry of canceled
+MSVC elevation, or new public API/ABI, persistence, or dependencies.
+M02 still needs the native lifecycle/I/O initiation producer, IRP
+correlation, draining, loss handling, and general disk/network attribution.
+C57/E11/P5/B2, 76.0% closed/24.0% open, 18 open; no guarantee of complete
+capture. Mirror 61 confirmed: comment 90140271604191; remote titles and
+statuses not reconciled.
+
+Previous unit, revision 60: M02 E->E. [ETW decoder and private
+test](WINDOWS_DISK_EVENTS.md) completed. TDH reads four-byte version 3
+properties by name, not by header PID or offsets. uint64 totals for the
+probe's own live thread within a QPC window, with valid zero, overflow
+checks, and a 10,000-event oracle. Native MinGW PASS: 1048576 B read and
+1142784 B written, 16 reads and 38 writes, zero reported errors and losses.
+File and session removed; no ETL. The first schemaError 13 was retained;
+exact cause undiagnosed. Native MSVC test did not run after elevation
+was canceled; no retry and no positive result counted. Release: Windows
+134/134 on both toolchains and Linux 113/113. Decoder/lifecycle repeated
+20 times per Windows toolchain; three installed consumers rebuilt and
+exited 0. Logs: work/etw-disk-events-*. Native Windows tdh exported by the package; no new public
+API/ABI or persistence. General M02 disk/network attribution, temporal
+identity, draining, and loss handling remain open. No complete capture
+guarantee. C57/E11/P5/B2, 76.0% closed/24.0% open, 18 open.
+Mirror 60 confirmed: comment 90140271603279; remote titles and statuses
+not reconciled.
+
+Previous unit, revision 59: M02 E->E. [ETW lifecycle](WINDOWS_DISK_TRACE_LIFECYCLE.md)
+completed. The user's “prosigue” after the revision 58 request was
+treated as authorization. Owned session, no ETL, all events discarded,
+no Monitor integration or default capture. Tests cover collisions,
+errors, buffers, flags, idempotence, and concurrent shutdown. Elevated
+MinGW/MSVC normal and watchdog shutdown passed: STOP 0, QUERY 4201,
+removal confirmed, 64 KiB buffers with four reserved and max 64.
+Release: Windows 133/133 on both toolchains and Linux 112/112.
+Fixtures repeated 20 times per Windows toolchain; three installed
+consumers rebuilt and exited 0. Logs: work/etw-lifecycle-*.
+ANSI/wide, hybrid flag error 13, and UPDATE error 87 fixed with logs
+retained and removal confirmed for every session created. No new API/ABI or persistence.
+Event arrival, attribution, and per-PID disk/network not yet validated.
+M02 remains open. C57/E11/P5/B2, 76.0% closed/24.0% open.
+Mirror 59 confirmed: comment 90140271601441; remote titles and statuses
+not reconciled.
+
+Previous checkpoint, revision 58: M02 E->E. [Disk ETW decision](WINDOWS_PROCESS_DISK_DECISION.md).
+Temporary authorization pending: 15 s, 64 MiB, no ETL. May receive
+system events and require elevation, retaining only events from the
+private test process. No ETW implementation or execution, new tests,
+or closures; revision 57 results stand. Mirror 58 confirmed: comment
+90140271600221; remote titles and statuses not reconciled.
+
+Previous implementation, revision 57 (2026-10-21): M02 E->E. General
+Windows I/O completed. [Contract and evidence](WINDOWS_PROCESS_IO.md):
+six native uint64 counters and estimated rates by identity and dedicated
+window in ProcessInfo.windows_io. They are not disk- or network-specific
+and do not fill those fields. Tested errors, reuse, reset, limits, zero,
+and 64-bit values. Release: Windows 132/132 on MinGW/MSVC and Linux
+112/112, 20 repetitions per Windows compiler. Positive private pipe test with 1024 B read and 1024 B written and Monitor baseline/rates/off-on checks. Three installed
+consumers rebuilt and exited 0. Public ProcessInfo 0.x layout changed:
+rebuild the library and ALL consumers. No new vtable or persistence.
+Logs: work/process-io-verified-* and install/consumer logs. C4312 in
+the volume fixture fixed; MSVC test D9025 expected. M02 remains open
+for specific disk/network attribution and coverage. M04 global
+memory/hardware pending; M05 deferred. C57/E11/P5/B2, 76.0% closed/
+24.0% open, 18 open. Mirror 57 confirmed: comment 90140271599726;
+remote titles and statuses not reconciled.
+
+Previous unit, revision 56 (2026-10-21): M04 E->E. Explicit experimental
+AMD query completed. User decision on October 21; [contract and evidence](WINDOWS_AMD_RUNTIME_MEMORY.md).
+Separate call and types, two estimated runtime quantities and OpenCL
+driver version. Not global memory; no Monitor/Sampler, default call,
+or history. Primary evidence clarifies size_t[2], KiB, and the format,
+so the unknown format is no longer a blocker. Runtime scope, heaps, caches, budgets, and reservations remain limited.
+Unique observed and revalidated interop match is not physical LUID
+identity. Validation covers 64-bit values, zero, and overflow; extracting
+the helper preserved the earlier OpenCL version provider. Positive
+RX 7900 XT on MinGW/MSVC: 21435580416 B and largest block 21413273600 B
+in the first sample; global AMD memory remains unknown in Monitor.
+Release: Windows 131/131 on both toolchains and Linux 111/111. AMD
+and interop each repeated 20 times per Windows toolchain; three installed
+consumers rebuilt, relinked, and exited 0. Logs: work/amd-runtime-*.
+Initial test expected four closes even on early rejection; corrected
+to compare opens and closes. Logs retained; MSVC test D9025 expected and no final C warnings.
+Additive API 0.2 without changes to existing layouts, vtables, or
+formats. M04 still needs global AMD/Intel memory, physical NVIDIA,
+and broader coverage; M05 deferred. C57/E11/P5/B2, 76.0% closed/
+24.0% open, 18 open. Mirror 56 confirmed: comment 90140271597603;
+remote titles and statuses not reconciled.
+
+Previous unit, revision 55 (2026-10-21): M04 E->E. NVML System32/legacy
+loader completed. [Contract and evidence](WINDOWS_NVML_LOADER.md).
+Fixed NVSMI location through ProgramFilesX64 Known Folder; fallback
+only for absence, not access denial or bad images. No environment,
+PATH, or installation. Validated absolute path and restricted flags
+do not certify signatures, ACLs, reparse points, or previously loaded
+modules. CUDA/KMT, 13 symbols, identity, and memory behavior unchanged.
+Win32 loader diagnostics are included in the note without a fabricated
+status 0. Release: Windows 130/130 on both toolchains and Linux 111/111;
+loader and memory each repeated 20 times per Windows toolchain. Three
+installed consumers rebuilt, relinked, and exited 0. Logs:
+work/nvml-legacy-*. Initial MinGW type/narrowing error fixed; MSVC test
+D9025 expected. Native AMD host found no DLL in either location (126), not a
+positive physical NVIDIA result. AMD/Intel free memory and coverage
+remain pending in M04; M05 deferred. No new API/ABI, vtables, or formats;
+Linux unchanged. C57/E11/P5/B2, 76.0% closed/24.0% open, 18 open.
+Mirror 55 confirmed: comment 90140271596413; remote titles and statuses
+not reconciled.
+
+Previous unit, revision 54 (2026-10-21): M04 E->E. Windows NVML free
+memory completed. [Contract and evidence](WINDOWS_NVML_MEMORY.md):
+the existing field holds unallocated framebuffer bytes reported by NVML
+v1, not an allocation guarantee, budget, or DXGI-minus-PDH estimate.
+Exact CUDA LUID/UUIDv2 to NVML root UUID and KMT count 1, with rereads,
+uniqueness, and physical count checks before and after. Bounds, errors, missing or partial output, MIG, and linked adapters can yield unknown; valid zeros and 64-bit values are preserved. Integrated after PDH; usage, capacity, shared memory, engines, and other providers unchanged. Optional System32 drivers without SDK, CLI, download, or
+library-created contexts, buffers, kernels, or workers. cuInit can leave internal
+driver state or threads; NVML init/shutdown paired and KMT/DLL resources
+use RAII. Native 64-bit caller and 13 symbols; no legacy NVSMI fallback at this point.
+Release: Windows 129/129 on both toolchains and Linux 111/111; NVML
+repeated 20 times per Windows toolchain. Three installed consumers
+rebuilt, relinked, and exited 0. Logs: work/nvml-free-*, final-* and
+release-repeat-*. MSVC D9025 expected; no new C warnings. AMD host confirms absence and missing-DLL probe,
+NOT positive physical NVIDIA/WDDM/TCC/multi-GPU/MIG/linked/hotplug.
+Injected tests do not certify hardware. No new API/ABI, vtables, or
+formats; Linux unchanged. AMD/Intel free memory and coverage remain in
+M04; M05 deferred. C57/E11/P5/B2, 76.0% closed/24.0% open, 18 open.
+Mirror 54 confirmed: comment 90140271595547; remote titles and statuses
+not reconciled.
+
+Previous unit, revision 53 (2026-10-21): M04 E->E. Vulkan MSVC support
+and uniqueness completed. Windows CMake detection accepts a private
+PCINSIGHT_VULKAN_INCLUDE_DIR pointing to existing headers and the VULKAN_SDK environment setting for private library/test use, without download, installation, export to consumers, or loader linkage. MSVC previously used
+the stub; native RX 7900 XT Vulkan 1.4.349 by LUID now matches MinGW.
+Explicit OFF honored and tested 1/1 with headers present; clear a
+negative cached check with -U or use a fresh build. Duplicate or empty destination IDs
+remain unknown, without affecting another unique row.
+[Evidence](WINDOWS_GPU_VULKAN.md). Release: Windows 128/128 on both
+toolchains and Linux 111/111, 20 Vulkan repetitions per Windows
+toolchain. Three installed consumers rebuilt, relinked, and exited 0.
+Logs: work/vulkan-portable-*. No new API/ABI, vtables, or formats. MSVC test D9025 intentional.
+AMD free memory research was bounded; no guessed format or DXGI-minus-PDH
+calculation. M04 still needs global memory and coverage; M05 deferred.
+C57/E11/P5/B2, 76.0% closed/24.0% open, 18 open.
+Mirror 53 confirmed: comment 90140271591287; remote titles and statuses
+not reconciled.
+
+Previous unit, revision 52 (2026-10-21): M04 E->E. Opt-in WGL/OpenGL
+completed. Existing option, false by default. Reads GL_VERSION from the
+thread's current desktop context only with a stable Win32 EXT LUID and
+one unique DXGI row. Not maximum capability, physical-node information,
+or proof of acceleration. No name fallback. System32 loading with RAII,
+per-context functions, limits, contracts, and checks for versions,
+duplicates, changes, and sentinels. The library creates no context/window, draws
+nothing, and does not call glGetError. Private AMD node-query diagnostic
+returned 1280; the node-based prototype was dropped. Final documented
+contract is ADAPTER scope by LUID, without querying or inferring nodes.
+[Contract and evidence](WINDOWS_CURRENT_OPENGL.md): native RX 7900 XT
+4.6.0 on MinGW/MSVC, directly and through Monitor; prior error untouched
+and no new error in final checks, context/DC preserved or restored, and
+private window/class removed. Release: Windows 128/128 on both toolchains
+and Linux 111/111. Twenty final WGL repetitions per Windows toolchain;
+three installed consumers rebuilt, relinked, and exited 0. No new
+layouts, API, vtables, or formats. Opt-in Windows behavior in 0.2;
+Windows previously ignored this option; it is now opt-in. Linux EGL/GLX unchanged. Sampler does not inherit the GUI context.
+Final logs: work/wgl-release-*. Known zero LUID, no write, partial write,
+and negative HighPart tested. Initial GCC warning fixed; expected MSVC
+D9025 from test /UNDEBUG retained. M04 not closed: remaining criterion,
+global memory, and adapter coverage pending; M01 open, M05 deferred,
+N01/A05/N03 unchanged. C57/E11/P5/B2, 76.0% closed/24.0% open.
+Mirror 52: comment 90140271590512.
+
+Previous unit, revision 51 (2026-10-21): M01 E->E. MSVC x64 compatibility
+completed. VS 18/MSVC 19.51/SDK 26100. Actual SDK rename failure fixed
+using a documented internal ABI with checked offsets and static_assert, retaining the same symbol without the WDK or switching to
+path-based operations; same handle/identity/no-overwrite contract.
+/utf-8 only for C++ plus a literal test. Type, ASCII, and variable
+warnings fixed. Negative-time test portable by native tick, still
+rejecting and preserving the store. [MSVC evidence](MSVC_VALIDATION.md):
+Release MSVC 127/127, MinGW 127/127, Linux 111/111. 80 MSVC and 100 Linux
+repetitions, three separate installed consumers rebuilt, relinked, and
+exited 0. Positive native private Startup test and host CPU/firmware
+reads; no real Startup/SCM changes or certified multi-group hardware.
+Manual SCM probe only compiled. Final MSVC had no C warnings and kept
+intentional D9025 from test /UNDEBUG; MinGW/Linux warning-free. Interrupted
+and failing logs retained in work/msvc-*, with final MSVC verified/native
+suite, post-clock regression, and consumer logs (work/msvc-verified-* and msvc-native-suite). No new API, layout, vtables, or formats;
+version 0.2. M01 still needs stable compression and multi-group hardware.
+CI N01/A05/N03 not closed. M05 deferred by explicit user confirmation on
+October 21. C57/E11/P5/B2, 76.0% closed/24.0% open, 18 open.
+Mirror 51 confirmed: comment 90140271587468; no fractional credit or new IDs.
+
+Previous unit, revision 50: J05 P->C under the previously defined
+alternative of documenting unavailable capability, not because an actual
+disconnect was performed. New query_linux_disconnect_capability by utmp/login1 adapter, without I/O:
+false/available with a reason on Linux, unknown for an unknown enum or
+non-Linux. Inventory propagates the result only with recognized, known
+metadata. Missing metadata now yields unknown, not generic false. IDs,
+Remote, Active, State, and logout tokens are not capability evidence.
+No signals, locking, logout, or elevation. Native contracts explain why
+utmp/login1 do not offer transport detach, not why every remote server
+would lack it. [Scope and evidence](LINUX_DISCONNECT.md). J03 is not
+counted twice; WTS M06 and logout J02 remain separate. Release Linux
+110/110 and Windows 126/126, 60 repetitions per platform, both consumers
+rebuilt, relinked, and run with exit 0. Private POSIX child and utmp fixture left intact; read-only real login1 yielded one session with State and Active. The first
+new NUL case failed because of an expectation; corrected to require
+the existing invalid_argument without changing validation. Logs
+retained: work/disconnect-capability-*. New header, enum, and function;
+no new layouts, vtable, history, or dependencies. C57/E11/P5/B2, 76.0%
+closed/24.0% open. M05 deferred; “prosigue” did not enable experimental
+opt-in. Mirror 50: comment 90140270925508.
+
+Previous unit, revision 49: M05 E->E. Documentation research, no new
+code or tests. StartupTask for the current package is not general
+control, and RequestEnableAsync does not override a user's disabling
+an entry. No general contract was found in the official sources
+reviewed, without claiming universal absence. Reviewed revision 48
+Run error 6801 evidence without new probes, configuration changes, or
+an attributed cause. Asked whether to defer M05 or accept a version-limited
+experimental provider based on internals; that would not authorize real
+changes, UAC, or ACL changes in tests. See the [technical
+decision](WINDOWS_STARTUP_APPROVAL_DECISION.md). Criterion unchanged,
+no closure or partial credit. C56/E11/P6/B2, 74.7% closed/25.3% open.
+Revision 48 suites (126/110) were NOT rerun. Mirror 49 confirmed:
+comment 90140270919388.
+
+Previous unit, revision 48: M05 E->E. HKLM32/64 reads and listings
+complete; transactional control implemented and fully modeled, but
+successful native mutation remains PENDING because of 6801. Separate
+API per view; IDs select hive/view, while older listing and Monitor
+remain HKCU. Software pinned, flags explicit, backup in the same
+hive/view, no fallback, permissions and architecture constraints
+preserved. Run auditing copies the request before calling the sink.
+Real HKLM: one row in 32-bit and four in 64-bit, successful individual
+reads without writes. Redirected private native test returned 6801
+without writes. No real HKLM mutation, elevated ACL, legacy
+virtualization, or MSIX coverage certified.
+WINDOWS_MACHINE_RUN_CONTROL.md and work/machine-run-pinned-*.
+Release Linux 110/110 and Windows 126/126, 60 Windows and 20 Linux
+repetitions, both consumers rebuilt, relinked, and run with exit 0;
+clean final builds. Additive API and enum, no new virtual method,
+layouts, or formats. HKLM all-user behavior change in 0.x requires
+host consent; no UAC or configuration/ACL changes. M05 still needs
+successful native Run mutation, StartupApproved/approval, and generic
+Windows action; A05/L05/N03 remain. Real Startup and HKLM were not modified. C56/E11/P6/B2, 74.7% closed/25.3%
+open. Mirror 48 confirmed: comment 90140270915863.
+
+Previous unit, revision 47: M05 E->E. Common Startup file control completed, scoped by ID/Known Folder, with a separate common listing. The user and Monitor scopes remain per-user. The 0.x behavior now affects all users within existing permissions; the host must warn and obtain consent. No elevation, ACL changes, or fallback. Checked operations, auditing, and rename semantics preserved. A private two-root native fixture passed; conflicts, scopes, root validation, and isolation verified, with an injected enumeration permission error. Real Common Startup was read-only; no ProgramData writes, UAC, ACL changes, or native ACL denials tested. WINDOWS_COMMON_STARTUP_FILE_CONTROL.md; logs in work/startup-common-*. Linux 110/110 and Windows 125/125 Release; 60 Windows repetitions. Both consumers rebuilt, relinked, and ran with exit 0; no warnings. Additive free API, no new virtual methods, layouts, or formats. Real Startup untouched; no fixtures left. M05 still needs HKLM, approval/StartupApproved, and a generic Windows action; Run 6801 unresolved, A05/L05/N03 open. C56/E11/P6/B2, 74.7% closed/25.3% open. Mirror 47 confirmed: comment 90140270909066.
+
+Previous unit, revision 46: M05 E->E. Explicit Startup file action integrated with SystemActions/AuditedActions as a distinct operation; enum ordinals preserved. Request copied before the callback; checked backend without fallback. Sensitive ID kept bounded in the log, without contents or identities. Requested/completed/best-effort and exception policies unchanged. Private native auditing passed for removal, restoration, and sink failures; portable tests cover forwarding, errors, limits, and a mutating callback. New 0.x virtual method requires rebuilding ALL consumers and backends. No changes to Snapshot/Options/AuditEvent layouts or formats. WINDOWS_STARTUP_FILE_AUDIT.md; work/startup-file-audit-*.log. Linux 110/110, Windows 125/125 Release, 40 Windows and 20 Linux repetitions; both consumers rebuilt, relinked, and ran with exit 0. Final builds warning-free; initial WSL clock skew recorded. Run 6801 confirmed without writes; prior suites included the test despite notes saying “not repeated” (no dedicated probe). Real Startup untouched and no fixtures left. M05 still needs HKLM/common Startup/approval/generic Windows action; A05/N03 remain. C56/E11/P6/B2, 74.7% closed/25.3% open. Mirror 46 confirmed: comment 90140270903626.
+
+Previous unit, revision 45: M05 E->E. Opt-in backup reporting for Monitor/Sampler completed, separate from Startup/Run. Off does not call the provider; on preserves empty/error/permission/note states without stale data. Reports have their own snapshots exposed through latest/history/timed_history, with no new persistence or actions and no change to the 60-second window. Private native fixture populated the report; real Monitor/Sampler read-only, with injected gate/error/copy cases. The 0.x Snapshot/Options layouts DO change: rebuild the library and ALL consumers. Provider types moved unchanged; no new virtual ABI or persistent formats. WINDOWS_STARTUP_FILE_MONITOR.md; work/startup-backup-monitor-*.log. Linux 109/109, Windows 124/124 Release, 40 Windows and 20 Linux repetitions; both consumers exit 0. WSL clock skew in compiler_depend.make recorded, followed by a settled pass ending with exit 0 and no warnings, rebuilds, or relinks. Windows warning-free. No clock or configuration changes and no cause attributed. M05 still needs HKLM/common Startup/approval/audit/generic actions; Run 6801 unresolved and not repeated; A05/N03 open. C56/E11/P6/B2, 74.7% closed/25.3% open. Mirror 45 confirmed: comment 90140270896765.
+
+Previous unit, revision 44: M05 E->E. Explicit backup listing completed, with UTF-8 names and registration data for restore without previously saved IDs. Handle-based enumeration with two passes and identity/context/conflict checks; bounded, estimated, and non-atomic. No backup creation or writes; errors and permission failures return no partial list. Private native fixture passed with multiple files, Unicode, zero size, ordering, exclusions, and conflicts. Injected failures/records/limits/permissions and rejected changes verified. WINDOWS_STARTUP_FILE_CONTROL.md; work/startup-backup-listing-*.log. Linux 108/108, Windows 123/123 Release, 20 Windows repetitions; both consumers rebuilt, relinked, and ran with exit 0; final builds warning-free. Additive API and type only; no changes to existing layouts, virtual ABI, or history. No CLI, elevation, KTM, or real Startup changes. M05 still needs HKLM/common Startup/approval/integration; Run 6801 unresolved and not repeated. Not fully closed. C56/E11/P6/B2, 74.7% closed/25.3% open. Mirror 44 confirmed: comment 90140270891958.
+
+Previous unit, revision 43: M05 E->E. New explicit current-user Startup file removal/restoration action passed a native test in a private fixture outside real Startup. Directory/file identity verified and no-replace rename by handles via NtCreateFile/NtSetInformationFile; PCInsight.Disabled.v1 backup preserves the same file, bytes, and attributes. Reading creates nothing; caller keeps the ID for restoration; complete backup listing not yet integrated. Local drives only; no UNC, common Startup, HKLM, StartupApproved, or automatic SystemActions/Monitor/audit integration. No CLI, KTM, elevation, fallback, or changes to existing layouts, virtual ABI, or history. WINDOWS_STARTUP_FILE_CONTROL.md; work/startup-file-control-*.log. Linux 108/108, Windows 123/123 Release, 20 Windows repetitions; both consumers rebuilt, relinked, and ran with exit 0; final builds warning-free. Read-only attribute preserved; conflicts, stale identity, sharing, changes, and limits tested. Two fixtures aborted due to an incorrect read-only expectation were cleaned by exact name; final fixtures clean. M05 remains open; Run TxR 6801 unresolved and not repeated. C56/E11/P6/B2, 74.7% closed/25.3% open. Mirror 43 confirmed: comment 90140270888697.
+
+Previous unit, revision 42: M05 E->E. Fixed acceptance of a Startup root with a stream colon by is_absolute (regression failed before and passed after). Normal/extended drive and UNC paths, rejection before enumeration, and cleanup checked. GLOBALROOT, pipes, and incomplete UNC were already rejected by the current runtime; no prior failure attributed to them. WINDOWS_STARTUP_FOLDERS.md; work/startup-root-*.log. Linux 108/108, Windows 122/122 Release; 20 Windows repetitions. Both installed consumers relinked and ran with exit 0; builds warning-free. Run TxR still returned 6801 without writes. No changes to KTM or real Startup. Actions/approval pending; M05 not closed. C56/E11/P6/B2, 74.7% closed/25.3% open. Mirror 42 confirmed: comment 90140270883882.
+
+Previous unit, revision 41: L03 B->C. Limited advanced option accepted after a specific proposal warning about PID/TID reuse, without checked semantics, EcoQoS, coverage for new threads, or guaranteed restoration. Generic Linux SystemActions on/off now returns unsupported without touching the target, with availability false/available; checked remains unsupported, without fallback. Advanced apply/restore require explicit ack=true and retain the receipt on failure. This 0.x BEHAVIOR change is documented in LINUX_EFFICIENCY.md and LINUX_EFFICIENCY_DECISION.en.md. No new signatures, layouts, virtual ABI, or history; Windows EcoQoS unchanged. Native private child tests covered rejection without changes, opt-in for two threads, complete restore, and mixed denied restore with pending flags. Caller untouched and children reaped. Linux 108/108, Windows 122/122, 20 Linux repetitions; both installed consumers rebuilt, relinked, and ran with exit 0; final builds warning-free. No race resolution, helper, elevation, ptrace, or new cgroup behavior. L05/N02/N03 unchanged. C56/E11/P6/B2, 56/75=74.7%, 19/75=25.3%. Mirror 41 confirmed: comment 90140270880053; no new IDs or fractions.
+
+Previous unit, revision 40: E06 E->C. The user replied “prosigue” to the specific E06 proposal, accepting reported identity or unknown without inferring SSD from NVMe. No universal exact media detection implemented, and no L03 acceptance. RPM preserves permission_required when ATA/B1 is denied and there is no valid report; independent data survives. Tests cover layers, unrelated VPD, absence/permissions, stale SSD classification, no zero RPM, and alias value/support/note. LINUX_DISK_IDENTITY.en.md. WSL: four contexts and zero known media types (correctly unknown); positive technology cases are fixtures, not physical hardware. N02/N03 unchanged. Linux 108/108, Windows 122/122 Release, ten focused Linux repetitions; both consumers rebuilt, relinked, and ran with exit 0, warning-free. No new layouts, API, virtual ABI, history, dependencies, /dev access, CLI, elevation, or disk changes. C55/E11/P6/B3, 55/75=73.3%, 20/75=26.7%. Mirror 40 confirmed: comment 90140270876164; no new IDs or fractions.
+
+Previous unit, revision 39: C03 E->C. The user accepted the estimated limit by replying “prosigue” to the specific C03 proposal. The installed-minus-usable difference is labeled estimated; unknown without valid data. It is not an exclusive hardware/BIOS reservation. This does not accept E06/L03. Usable-total permission status propagates to the difference and alias; fixtures cover absence, denial, contradictory values, unsupported, and zero ALWAYS estimated, with no stale data. LINUX_MEMORY_COMPOSITION.en.md. Linux 108/108, Windows 122/122 Release, ten focused Linux repetitions; both installed consumers rebuilt, relinked, and ran with exit 0; builds warning-free. Native composition positive; zero zram devices observed, Zswap/firmware absent, not global zero values. Positive compression/firmware cases are fixtures; N02/N03 unchanged. No changes to existing layouts, virtual ABI, history, dependencies, elevation, zram/swap, or memory pressure. C54/E12/P6/B3, 54/75=72.0%, 21/75=28.0%. Mirror 39 confirmed: comment 90140270873160.
+
+Previous unit, revision 38: M03 E->C. WMI passed on 5/5 disks (two HDDs and three SATA/NVMe SSDs), without UAC or changes to permissions or WMI code. Earlier failure remains historical; no underlying cause was fixed. Filesystem 5/5; one system disk and one pagefile disk; read/write/latency 5/5. Active time valid on 1/5 in detailed sample and 5/5 in a later diagnostic (variable availability, no clamping or substitution with zero). Network: 55 known send/receive rates without generating traffic. query_windows_network_identity correlates a unique, revalidated LUID/GUID/PnP match; manufacturer/description Metric: nine manufacturers, eight Ethernet entries, positive Realtek PCIe 2.5GbE. WINDOWS_NETWORK_IDENTITY.md; 20 identity and 20 network repetitions. Windows 122/122, Linux 108/108 Release; both consumers rebuilt, relinked, and ran with exit 0. Additive API without changes to existing layouts, virtual ABI, or history. Closure covers supported providers, topologies, and explicit absence; no authenticated physical branding, universal RAID/MPIO/physical hotplug, or arbitrary attribution across layers. M02/M06/F03/N01/N03 unchanged. C53/E13/P6/B3, 53/75=70.7%, 22/75=29.3%. Mirror 38 confirmed: comment 90140270634154; no new IDs or fractions.
+
+Previous unit, revision 37: M07 E->C. Read-only open_windows_service for GUIs, with typed errors and Metric metadata distinguishing known empty from inaccessible, without CLI/UAC. Status, PID, UTF-16, buffers, and handles verified; raw SCM load-order group/description. WINDOWS_SERVICE_VIEW.md; positive for eight services, eight descriptions, and eight groups. Own launch with argv confirmed; stale token rejected; checked EcoQoS on/off read back; checked end used the same handle and exited 1. Private child cleaned up. Twenty repetitions per new test (40 executions). Positive SCM validation from revision 36 retained and cleaned up, not repeated. Windows 121/121, Linux 108/108 Release; both consumers rebuilt, relinked, and ran with exit 0. Additive API without changes to existing layouts, virtual ABI, or history. No combined mode, savings, automatic restore, localized text, or svchost group promised. L05/M02/M06/N01/N03 open. C52/E14/P6/B3, 52/75=69.3%, 23/75=30.7%. Mirror 37 confirmed: comment 90140270623147; no new IDs or fractions and no change in criteria.
+
+Previous unit, revision 36: M07 E->E. Authorized real SCM control with UAC, using a dedicated manual LocalService test service without dependencies. Public start/stop/restart/idempotency and status/PID/description/group inventory passed. Copy in ACL-protected ProgramData; no profile permission changes or LocalSystem. 60-second watchdog; registry entry, copy, and directory removed, and absence rechecked. RESULT PASS. Manual harness tests/windows_service_native.cpp, NOT CTest; WINDOWS_SERVICES.en.md. Initial Win32=5 from the profile cleaned up and evidence preserved. Guards without opt-in or privileges verified. Windows 119/119, Linux 108/108 Release. No new production code, API, ABI, layouts, or history; no consumer migration needed. M07 still needs opening service details and metadata availability; production UAC in L05. C51/E15/P6/B3, 51/75=68.0%, 24/75=32.0%; no overall closure or new IDs. Mirror 36 confirmed: comment 90140270598882; remote title/statuses unchanged.
+
+Previous unit, revision 35: E07 P->C. Read-only ext2/3/4 query by region or disk ID without mounting. Covers sysfs partitions and whole devices; checks expected major:minor and revalidates identity, layout, and diskseq. Reports totals only if ALL regions are known and non-overlapping, without partial results, aliases, or stacked layers. Declared capacity includes metadata; it is NOT usable/free statvfs capacity or a universal physical total. LINUX_FILESYSTEM_CAPACITY.en.md. Native tests passed with real 32 MiB images, a 32 MiB filesystem in a 48 MiB source, WSL 8:48/sdd at 1 TiB, checksum validation, and disk-level query. No real disks or mounts changed; no new SDK CLI or dependencies (formatter only in the harness). Linux 108/108, Windows 119/119; both installed consumers rebuilt, relinked, and ran with exit 0; builds warning-free. Additive API; no changes to existing layouts, virtual ABI, or history. Other formats, raw MBR/GPT, and physical attribution across RAID/LVM/loop remain unknown. N02/N03 open, F03 deferred. C51/E15/P6/B3, 51/75=68.0%, 24/75=32.0%. Mirror 35 confirmed: comment 90140270531513.
+
+Previous unit, revision 34: H05 P->C. Opt-in LinuxNotificationObserver, consent, privacy/attribution/period policy, and a positive native test. Correlates Notify and replies using owner/sender/serial; counts accepted calls and replacements, not notifications seen or read. Rejected, unacknowledged, pending, and expired calls tracked separately. Declared app hint is estimated; unknown without a hint, with no PID/exe/CPU join. No content retention, CLI, downloads, autolaunch, elevation, or persistence. LINUX_NOTIFICATIONS.en.md. Private native test: three accepted, one replacement, one rejected, one unknown app, one unacknowledged, plus actual denial and owner loss. Ten out of ten repetitions and direct execution exit 0, no skip. Linux 106/106, Windows 118/118; both installed consumers rebuilt, relinked, and ran with exit 0; builds warning-free. Additive API without new existing-type layouts, virtual ABI, SystemSnapshot layout, or history. No universal GTK/portal/vendor protocol or retroactive coverage. H04/M08/F03/N03 open. C50/E15/P7/B3, 50/75=66.7%, 25/75=33.3%. Mirror 34 confirmed: comment 90140270530011.
+
+Previous unit, revision 33: I05 E->C. AppStream provider, source policy, and handling of unavailable data; closure criteria unchanged. Declared publisher is estimated from an explicit, unique desktop-ID match; not the executable's signer or owner. Public query and opt-in Monitor; optional system libxml2, no install, helper, or download. Errors, absence, or ambiguity clear stale labels and leave the value unknown. LINUX_STARTUP_PUBLISHER.en.md. Native XML/Monitor with private files exited 0 without skipping; DTD/XXE rejection, permissions, duplicates, languages, limits, and incomplete reads tested. Linux 104/104, Windows 117/117; both installed consumers rebuilt, relinked, and ran with exit 0; no final warnings. New SampleOptions 0.2 flag: rebuild ALL consumers; no change to StartupEntry, virtual ABI, or history. No universal source/vendor/Flatpak/Snap inventory, and no closure of I07/K03/F03/N03. C49/E15/P8/B3, 49/75=65.3%, 26/75=34.7%. Mirror 33 confirmed: comment 90140270529005.
+
+Previous unit, revision 32: E05 E->C. Authorized test of a REAL active private 64 MiB swap file on WSL/ext4. /proc/swaps (65,532 KiB, zero used) -> sdd -> native reader/report -> Monitor.contains_page_file=true, estimated. swapoff/unlink/rmdir completed; existing swap untouched, no changes to fstab or permanent configuration and no tools installed. LINUX_SWAP_DISKS.en.md. Manual linux_swap_active_native.cpp test (NOT CTest), mandatory flag/guard exit 77. Linux 102/102, Windows 116/116; both consumers exit 0; no warnings. No new API, layouts, or history. Scope: partitions and ext2/3/4 with conservative topology handling; no universal kernel-inode mapping or XFS/Btrfs/F2FS/RAID/LVM coverage. C48/E16/P8/B3, 48/75=64.0%, 27/75=36.0%. Mirror 32 confirmed: comment 90140270527425. Remote statuses/title unchanged. F03 deferred, N03 open.
+
+Previous unit, revision 31: J06 P->C. Explicit Manage user accounts integration through the host GUI. AccountManagementIntegration query/open rechecks capability and returns a host_invoked receipt even on errors or exceptions; without a provider it runs nothing. No bundled native manager, universal panel, CRUD, elevation, or guessed commands. Host supplies the UI/manager; callbacks are not sandboxed. ACCOUNT_MANAGEMENT.en.md. Public API passed with a private child, not the real accounts UI. Linux 102/102, Windows 116/116; both installed consumers rebuilt, relinked, and ran with exit 0; no warnings. Additive API without new virtual ABI or changes to existing layouts/history. C47/E17/P8/B3, 47/75=62.7%, 28/75=37.3%; only J06 P->C, no new IDs or fractions. F03/J04/N03 open. Mirror 31 confirmed: comment 90140270525751.
+
+Previous unit, revision 30: F03 E->E. Private identity and quality: TGID/start_boot/UID plus active/sequence/sticky-overflow guards. Authorized native test passed: threads with the same leader, negative UID/start/overflow cases, child and detach checks, TCP 6144/6144, UDP 384/384, and 12 peeks. LINUX_NETWORK_QUALITY.en.md. Linux 101/101, Windows 115/115; both consumers exit 0; no warnings. Overlap rejected in fixtures but not observed live (10 consistent reads, zero busy). No integrated producer, netns, join, public API, ABI, or history changes. F03 E, J04/H04 open, N03 unchanged. 46/75=61.3%, 29/75=38.7%, unchanged. At the user's request not to prolong this, defer F03 integration and move to another open ID. Mirror 30 confirmed: comment 90140270524925.
+
+Previous unit, revision 29: F03 E->E. Private four-lane TCP/UDP IPv4/IPv6 classification by socket/BTF, with read-failure handling; positive results flagged PEEK/TRUNC/ERRQUEUE are excluded. LINUX_NETWORK_CLASSIFIED.en.md. Authorized native send/sendto+sendmsg test: TCP 4096/4096, UDP 256/256, zero failures, eight peeks excluded; child and removal of three links verified, exit 0. Legacy 1088/1088 still passes. Linux 101/101, Windows 115/115; both installed consumers exit 0, builds warning-free. Temporary root, no pinning, permanent configuration, or installed utilities; native test is manual, never run with probes under CTest. No public API, ABI, history, or complete producer for UID/start_boot/netns, durable identity, saturation, consistency, or integration. F03 E, J04/H04 open, legacy network metric absent, N03 unchanged. 46/75=61.3%, 29/75=38.7% open, no new IDs or fractions. Continue F03 identity/quality. Mirror 29 confirmed: comment 90140270524004; remote statuses/title unchanged.
+
+Previous unit, revision 28: F03 E->E. Authorized private eBPF test passed for __sys_sendto/sock_recvmsg with correct BTF signatures and slots. Kernel TGID obtained via unattached TEST_RUN; filter precedes context/map access. TCP 1024 + UDP 64 = 1088/1088; phases, excluded child, and detach verified. Temporary root, RAII, no pinning or permanent configuration. LINUX_NETWORK_PROBE.en.md. Linux 100/100, Windows 114/114; both installed consumers exit 0. Initial failures recorded: helper 14 in SOCKET_FILTER, sock_sendmsg 0/1088, and __sock_sendmsg absent from BTF. No new public API, ABI, or history. NO real four-lane producer/UID/start_boot/netns/loss/coverage or reducer/Monitor/legacy networking integration. F03 E, J04/H04 open, N03 unchanged. 46/75=61.3%, 29/75=38.7% open, no new IDs or fractions. Continue F03 producer/coverage/identities. Mirror 28 confirmed: comment 90140270523263; remote statuses/title unchanged.
+
+Previous unit, revision 27: F03 E->E. Internal TCP/UDP/UID reducer for rates, windows, losses, identity, coverage, and overflow, without treating absent data as zero. LINUX_NETWORK_ACCOUNTING.en.md. Fixtures and an oracle for 10,000 cases, no real capture. Final Linux 99/99 and Windows 113/113; both installed consumers exit 0. Initial Windows sandbox 98/113 (15 environment/access failures); 113/113 outside the sandbox without weakening tests. Logs preserved. No new public API, ABI, history, producer, loader, or probes. F03 E while real provider, coverage, integration, and positive tests are pending; J04/H04 open and legacy network metric absent. On 2026-10-18 the user explicitly authorized a temporary WSL test limited to private processes with necessary privileges and final cleanup, without permanent configuration or tool installation. No loading in this unit. N03 remains open. C46/E17/P9/B3, 46/75=61.3%, 29/75=38.7% open, no new IDs or fractions. Continue F03 producer/loader/integration. Mirror 27 confirmed: comment 90140270522304; remote title/statuses unchanged.
+
+Previous unit, revision 26: F03 E->E. Read-only internal BTF preparation with compatible signatures, types, and offsets, without external utilities or kernel constants. LINUX_NETWORK_BTF.en.md. Linux 98/98 (native BTF passed), Windows 112/112; both installed consumers relinked and ran with exit 0. Initial fixture corrected without relaxing the parser; failure and final logs preserved. No new public API, ABI, or history. NO loader, probes, maps, events, or TCP/UDP accounting implemented here. Future private-probe test pending explicit authorization; no load, attach, or elevation. F03 E, J04/H04 open, legacy network metric absent, N03 unresolved. 46/75=61.3%, 29/75=38.7% open, C46/E17/P9/B3, no new IDs or fractions. Continue F03 with loader, accounting, and authorized tests. Mirror 26 confirmed: comment 90140270363748; remote statuses/title unchanged.
+
+Previous unit, revision 25: F03 E->E. TCP holder query by PID/token/FD, using pidfd_getfd for external processes and F_DUPFD_CLOEXEC for self. Checks procfs and the projected Pid from fdinfo, PID/start_ticks/pidfd liveness, and slot cookie/dev/inode before and after. No proc-fd/inode fallback, elevation, or changes to data or flags; duplication briefly extends socket lifetime. A holder is not the exclusive or causal source; shared cookies are not independent traffic. LINUX_TCP_HOLDERS.en.md. Linux 96/96, Windows 111/111; both installed consumers rebuilt and relinked, exit 0. Native: 8192 B acknowledged and received, with positive private-child pidfd_getfd and the same cookie as the parent. FD replacement, token, UDP, listener, flags, and data verified. F03 still E pending causal/exclusive attribution, UDP/other coverage, and integration. J04/H04 open, legacy network metric absent. No new existing-type layouts, virtual ABI, history, IDs, or fractions. 46/75=61.3%, count unchanged. Continue F03. Mirror 25 confirmed: comment 90140270363050. N03 risks unchanged.
+
+Previous unit, revision 24: F03 P->E. Opt-in LinuxTcpSampler with SOCK_DIAG/TCP_INFO, no CLI/eBPF/elevation. Counters and rates by cookie/family/inode/socket_uid and thread namespaces; estimated partial sum by SOCKET UID, not real UID, PID, app, or total network use. TCP ESTABLISHED/CLOSE_WAIT only; UDP/other coverage, PID/app/shared-socket attribution, and accounting/integration pending. LINUX_TCP.en.md. Linux 94/94, Windows 110/110 with no native TCP skip; both installed consumers rebuilt and relinked, exit 0. Own loopback: 8192 B acknowledged and 8192 B received, two sockets/one UID. No benchmark, capture of other traffic, or changes to existing layouts, virtual ABI, or history. J04/H04 remain open, legacy network metric absent. 46/75=61.3%, no new IDs or fractions. Continue F03. Mirror 24 confirmed: comment 90140270361819.
+
+Previous unit, revision 23: J04 P->E. Visible disk I/O by numeric UID, with LinuxUserIoDetails and coverage; usernames are not I/O keys. Observed real UID must match around reads and at both ends of the D02 interval; absent, changed, or denied UID discards interval attribution even if the process rate is still known. Explicit estimated coverage and partial sums; repeated UID shares its total, utmp without UID gets no I/O. F03 networking pending: J04 NOT closed. LINUX_USER_IO.en.md. Linux 92/92, Windows 109/109; installed consumers rebuilt and relinked, exit 0. Native UID 1000: 8,779,070 B/s, four known and two absent after using a private temporary file; not a benchmark. One public report with hidden processes. New ProcessInfo/UserSession/SystemSnapshot 0.x layout: rebuild ALL consumers. 46/75=61.3%, no new ID or fraction. Next dependency F03 started in revision 24. Mirror 23 confirmed: comment 90140270360992; previous limitations and risks unchanged.
+
+Last closed unit at this point, revision 22: K04. Inventory, detail view, and control of the effective user's systemd manager through separate LinuxServiceTarget/Inventory/View APIs with system/current_user scope, UID, and observed owner. Fixed local bus without environment redirection; peer and owner UIDs verified, destination and sender pinned, and owner revalidated. No GUI, shell, elevation, or fallback. Confirmed jobs for Start/Stop/Restart, with errors and unknown outcomes. LINUX_USER_SERVICES.en.md. Linux 91/91, Windows 108/108; installed consumers rebuilt and relinked, exit 0. WSL read-only: 199 system services and 19 user services, with details opened in both scopes. New control tests passed with a simulated loader; no real services changed. No changes to existing layouts or virtual ABI and no persistent token. K04 P->C: 46/75=61.3%. J04 proposal started in revision 23. Mirror 22 confirmed: comment 90140270360264. K03/L05/N01/N02 and prior risks remain separate.
+
+Previous closed unit, revision 21: G06. DRM/sysfs/NVML audit and fixes. Bounded reads per field, FD, and binding; PCI subsystem and actual module version rather than a name passed off as a version. LinuxGpuSysfsDetails reports VRAM/GTT and labeled sensors; headroom is estimated, not exact free memory, inferred Windows-style shared memory, or a process budget. NVML exposes the complete, consistent tuple by PCI when available and the dedicated_used alias. linux_gpu_inventory_source distinguishes opt-out, empty, absent, and partial inventory. LINUX_GPU_TELEMETRY.en.md. Linux 89/89, Windows 107/107; installed consumers rebuilt, relinked, and ran with exit 0. WSL: zero DRM rows, with estimated coverage, and NVML absent; reader/field positives come from fixtures. G07/N02 physical validation and M04 remain separate. New GpuInfo/SystemSnapshot 0.x layout: rebuild ALL consumers. 45/75=60.0%, without a new ID or denominator. L03 B and other limits/N03 risks were not implicitly resolved. K04 proposal made in revision 22. Mirror 21 confirmed: comment 90140270359672.
+
+Closed unit, revision 20: G08. Linux GPU driver-date source policy and reasoned absence, NOT a source for an actual date. Original criteria allow reasoned absence: no verified release/install date source in DRM/sysfs/NVML; driver_date is absent/unsupported, with the reason by source or merge. No inference from BIOS, mtime, builds, packages, kernel, or API, and no DRM0 placeholder. LINUX_GPU_DRIVER_DATE.en.md. Linux 88/88, Windows 106/106; installed consumers rebuilt, relinked, and ran with exit 0. WSL: zero GPU rows; policy/merge positives come from fixtures. No API, ABI, layout, or format changes; no new GPU queries or dependencies. G08 P->C: 44/75=58.7%, 31 open. G06/G07/N02/M04 and L03 B still pending; G06 audit proposal not started. Mirror 20 confirmed: comment 90140270359048.
+
+Closed unit, revision 19: G05. EGL/GLX context by PCI and declared GLX profile capabilities, kept distinct from GL_VERSION in LinuxOpenGlDetails/Metric. Direct GLX/Mesa with interop ABI 1; IDs, acceleration, sysfs, context, display, and screen verified. Changes, ambiguity, and duplicates rejected. LINUX_CURRENT_GLX.en.md. Linux 87/87, Windows 105/105; installed consumers rebuilt and ran with exit 0; four EGL/GLX tests repeated ten times each. Dynamic GLX and private sysfs fixture; native WSL had no GLX context and zero attributions, not a positive hardware or headless test. G07/N02 and M04 remain separate. New GpuInfo 0.x layout: rebuild ALL consumers. 43/75=57.3%, no new IDs or denominator. L03 remains B without acceptance of the limit; G08 proposal not started. Mirror revision 19 confirmed: comment 90140270358672.
+
+Revision 18: L03 E->B. Decision pending on whether to accept the current limited provider or choose an additional cooperative/invasive design. LINUX_EFFICIENCY_DECISION.en.md. No helper, tracing, or target-app integration without a decision. Numeric syscalls and sampled lists do not provide checked semantics or universal coverage. Diagnostics/documentation only; no new code or tests, with revision 17 evidence preserved. Count unchanged at 56.0%. Mirror 18 confirmed: comment 90140270357868.
+
+Unit, revision 17: L03 partial. Opt-in unchecked Linux API for captured threads, with a receipt containing original nice/ioprio values and flags for outstanding writes. Exact restore by field, observed conflicts, full receipt validation, and retries. No automatic rollback, elevation, or false restoration to defaults 0/BE4. Linux 85/85, Windows 105/105; installed consumers rebuilt and ran with exit 0; 20/20 Linux repetitions. Native private two-thread children: I/O restored and explicit CPU denial 13 with partial receipt. LINUX_EFFICIENCY.en.md. L03 remained E at revision 17 (B at revision 18) because checked identity and full coverage, including new threads, were missing. A stat check cannot eliminate reuse between syscalls. No existing layout or virtual method changed. Count unchanged: 42/75=56.0%. Mirror revision 17 confirmed: comment 90140270357119.
+
+Task K01 closed in revision 16. systemd metadata/status through Metric, with group=Slice or empty, and separate provider/group_kind fields; not a Windows or Unix group. Known MainPID 0 and empty strings distinguished from absence or denial. Unit.Id and owner verified, manager source distinguished from partial fallback, and effective metadata not invented from files. LINUX_SERVICE_METADATA.en.md. Linux 85/85, Windows 105/105; installed consumers rebuilt and relinked, exit 0. WSL: 199 services, 117 known MainPID and 117 known Slice values (15 empty Slice values); no real services created or controlled. New ServiceInfo/SystemSnapshot 0.x layout: rebuild ALL consumers. K03/K04/L05/N01/N02 still pending. L03 proposal started in revision 17; checked semantics and full scope still pending.
+
+Unit, revision 15: J01. LinuxSessionDetails reports State/Active/Remote/UID and per-field sources; verified metadata and identity with explicit inventory coverage for login1/utmp/empty/absent. No WTS equivalence or global resource total; sums still reflect visible resources by username. LINUX_SESSION_STATE.en.md. Linux 85/85, Windows 105/105; installed consumers rebuilt, exit 0. WSL: one session, one known State, and one known foreground flag; private utmp tests covered three records, empty, and absent. No real sessions controlled. New UserSession/SystemSnapshot 0.x layout: rebuild ALL consumers. J04/J05/J06 and N02 were not closed. K01 subsequently closed in revision 16.
+
+Unit, revision 12: A01. Metric contract and common AppHistorySample view with availability and origin, explicit legacy alias, and import without promoting zeros or positive values to measurements. See METRIC_AVAILABILITY.en.md. Does not remove compatible raw types or close backend coverage, per-field audit, or API 1.0. A01 validation: Linux 83/83, Windows 103/103; installed consumers rebuilt, exit 0. Additive API without changes to existing layouts or v1/v2 formats. C03/E05 open. N03 P->E: CPU diagnostics completed by reason, including regression state/values, with shared evaluation. Integration test prints the note before the original assertion; formula and guards unchanged. Fixtures and 100 native repetitions passed; historical failure not reproduced and cause not demonstrated. N03 remains open; LINUX_CPU_USAGE.en.md. Suites 83/83 and 103/103 and relinked installed consumers with exit 0 repeated in revision 13.
+
+Revision 14: E06 P->E. Reported SAT/SCSI/NVMe identity validated with separate protocol, transport, medium, and RPM. LINUX_DISK_IDENTITY.en.md. E06 open pending exact media detection for remaining cases or explicit acceptance of the unknown limit (no answer assumed). Final Linux 84/84, Windows 104/104; installed consumers rebuilt, exit 0. New DiskInfo/SystemSnapshot 0.x layout: rebuild ALL consumers. WSL: four contexts and zero known media; physical positives from fixtures only. First suite 83/84 due to missing history with disks disabled; logs preserved, followed by 3/3 and 84/84. Test note added, logic/assertions unchanged. Cause pending under N03 and not attributed to CPU.
+
+## Implemented on Linux
+
+| Area | Status | Source without subprocesses |
 |---|---|---|
-| CPU estático y dinámico | Implementado con límites; porcentaje validado, cachés/topología online deduplicadas; frecuencias actual/base separadas sin promedios parciales | procfs, cpufreq, sysfs, SMBIOS; ver LINUX_CPU_USAGE.md, LINUX_CPU_CACHE.md, LINUX_CPU_TOPOLOGY.md, LINUX_CPU_FREQUENCY.md y LINUX_COUNTS.md |
-| Virtualización Linux | Firmware desconocido explícito; consulta de API KVM separada, sin deducir habilitación BIOS de un archivo | sysfs misc + lstat/open/fstat + KVM_GET_API_VERSION; ver LINUX_VIRTUALIZATION.md |
-| Memoria del kernel | Lectura validada; total con disponibilidad, faltantes no0, derivados estimated y sumas comprobadas | `/proc/meminfo`; ver LINUX_MEMORY.md |
-| Composicion/compresion/reserva | C03 cerrada con limite aceptado: particion Linux estimada, categorias no aditivas, zram/zswap separados y diferencia instalada-utilizable estimated/unknown; NO reserva exclusiva hardware | meminfo/sysfs/SMBIOS; LINUX_MEMORY_COMPOSITION.md; no equivalencia pools/composicion Windows; validacion fisica N02 separada |
-| RAM física | Implementado si firmware accesible | parser SMBIOS propio |
-| Procesos CPU/RAM/E/S/usuario/ELF | D01..D04 cerrados con limites: RSS, E/S, detalles y CPU por proceso estimated; red por app pendiente | procfs, NSS y XDG; ver LINUX_PROCESS_CPU.md, LINUX_PROCESS_DETAILS.md, LINUX_PROCESS_DESCRIPTION.md, LINUX_PROCESS_MEMORY.md y LINUX_PROCESS_IO.md |
-| Dispositivos de bloques, mounts y tasas | Rendimiento estimated con baselines propias; capacidad visible validada y pista rotational explícita; capacidad montada deduplicada estimated, ausencia no0 | sysfs stat/dev/diskseq/size/rotational, mountinfo, fstatvfs; ver LINUX_DISK_RATES.md / LINUX_DISK_PROPERTIES.md / LINUX_FORMATTED_CAPACITY.md |
-| Capacidad ext fuera de mounts | E07 cerrada: consultas explicitas de region/ID de disco, ext2/3/4 declarada incluyendo metadata; sysfs/particiones/identidad esperada y total solo con todas regiones conocidas/no solapadas. Sin total fisico universal ni sustitucion de statvfs | LINUX_FILESYSTEM_CAPACITY.md; opt-in raw readonly, SDK sin CLI; otros formatos/capas no inferidos |
-| Identificacion de disco | E06 cerrada con alcance reportado/unknown aceptado: protocolo/dispositivo/transporte/medio separados, fuente/soporte por campo; sin SSD por nombre/rotational/NVMe | SAT89 ATA IDENTIFY, SCSI B1/VPD83,NVMe transport sysfs; LINUX_DISK_IDENTITY.md; no medio exacto universal, N02 fisico separado |
-| Red por adaptador | Implementado; tasas estimated con continuidad por nombre/ifindex, reinicios/pausas sin picos falsos | getifaddrs y sysfs; ver LINUX_NETWORK_RATES.md |
-| Identidad de red | F02 cerrada: PCI/USB/modelo/vendor con fuentes opcionales, driver/bus/IDs separados y tipo por evidencia; no nombre retail universal ni Ethernet por defecto | sysfs/pci.ids local opcional; LINUX_NETWORK_IDENTITY.md; fisico adicional N02 |
-| GPU general | Parcial según driver | DRM, PCI, hwmon |
-| Nombres GPU PCI | IDs numéricos DRM y etiquetas locales estimated implementados; no modelo comercial garantizado | pci.ids opcional existente, sin utilidades/descargas; ver LINUX_GPU_NAMES.md |
-| Vulkan/OpenCL por GPU | Versiones por PCI único probadas con API/loaders sintéticos; físico Linux pendiente | LINUX_GPU_VULKAN.md / LINUX_GPU_OPENCL.md; no fallback loader/plataforma |
-| Sesiones y consumo por usuario | J01 cerrada con limites: estado/foreground/origen/UID por Metric, fuente seleccionada conocida/vacia/ausente; utmp no prueba actividad. Recursos visibles CPU/RAM por username, no por sesion; otros recursos J04 | utmpx/login1 con identidad y owner comprobados; LINUX_SESSION_STATE.md / LINUX_USERS.md / LINUX_LOGOUT.md |
-| Startup de escritorio | Flags, precedencia, OnlyShowIn/NotShowIn/TryExec y condiciones por archivos/GSettings/GNOME3-session verificados; editor AppStream opt-in con match explicito/no ambiguo y politica de fuentes/ausencias. Otros mecanismos no se presentan como apps XDG; impacto automatico I07 pendiente | XDG + stat + GIO/sd-bus/libxml2 opcionales; ver XDG_PRECEDENCE.md, XDG_ELIGIBILITY.md, XDG_FILE_CONDITION.md, XDG_GSETTINGS.md, XDG_SESSION_CONDITION.md y LINUX_STARTUP_PUBLISHER.md |
-| Servicios | K01/K02/K04 systemd verificados: metadata por Metric/Slice, inventario de sistema/usuario efectivo separados, abrir detalles y control explicito por scope; otros init K03 y helper L05 pendientes | D-Bus sd-bus; LINUX_SERVICE_METADATA.md, LINUX_SYSTEMD.md, LINUX_SERVICE_ACTIONS.md y LINUX_USER_SERVICES.md |
-| Servicios/acciones Windows | M07 verificado: SCM inventario/control, open_windows_service para detalles con disponibilidad, launch/end checked/EcoQoS; positivos nativos privados. Descripción raw/grupo de carga, no svchost ni modo combinado; helper UAC L05 pendiente | WINDOWS_SERVICES.md, WINDOWS_SERVICE_VIEW.md, WINDOWS_LAUNCH.md, WINDOWS_TERMINATE.md, WINDOWS_EFFICIENCY.md |
-| Historial CPU por app | H01 cerrada: informe linux_app_history observed estimated, continuidad exe/PID y conversion con resto, opt-out/reset; sin persistencia nueva/red/notificaciones dentro de ese informe | procfs, CLK_TCK; ver LINUX_APP_HISTORY.md; H04 abierto, H05 fuente independiente LINUX_NOTIFICATIONS.md, A01 cerrada despues |
-| Notificaciones Linux observadas | H05 cerrada: observador explicito con consentimiento, Notify aceptadas/reemplazos/rechazos/sin-acuse y periodos, hint de app declarado/no autenticado, no contador de avisos mostrados ni join CPU | D-Bus/libsystemd opcional, permiso BecomeMonitor; sin contenido retenido ni persistencia, fuente parcial FDO, LINUX_NOTIFICATIONS.md |
-| Ventana dinámica 60 s | A03 cerrada: filtro steady por inicio, timestamps inicio/fin y expiracion al leer incluso detenido; capacidad automatica por intervalo, explicita puede recortar | `pcinsight::Sampler`; ver SAMPLER_WINDOW.md; no cadencia exacta ni snapshot atomico |
-| Run new task | Validación y errores chdir/exec verificados; PID estructurado, caller recolecta hijos | fork/execve + pipe CLOEXEC; ver LINUX_LAUNCH.md |
-| End task | PID+start_ticks, señal por pidfd y confirmación de salida verificadas; límites del token documentados | procfs + pidfd, kernel 5.3+; ver LINUX_TERMINATE.md |
-| Efficiency preset Linux | L03 cerrada con alcance avanzado limitado aceptado: apply/restore por threads capturados con ack/recibo; generico y checked no soportados, sin fallback. NO identidad estable, threads futuros, ahorro ni restore garantizados | nice/ioprio nativos; LINUX_EFFICIENCY.md y LINUX_EFFICIENCY_DECISION.md; cambio de comportamiento0.x |
-| Enable/disable/reset startup | Edición directa, override personal y reset recuperable verificados; condiciones vendor/impact pendientes | XDG por grupo + publicación/archivo personal; ver XDG_OVERRIDE.md, XDG_RESET.md y LINUX_STARTUP.md |
-| Startup Properties | Consulta read-only de archivo efectivo, tamaño/campos/grupos y condiciones verificada; no properties del binario Exec | XDG + lectura nativa; ver XDG_PROPERTIES.md |
-| Disconnect user Linux | Capacidad indisponible justificada por adaptador utmp/login1; API estatica+motivo e inventario. NO detach real implementado ni imposibilidad universal | ver LINUX_DISCONNECT.md; J05 cerrada por alternativa del criterio, no SIGHUP/logout implicito; Windows en M06 |
-| Cerrar sesión explícito | Proveedor login1 verificado con sesión PAM privada real: identidad, cierre, auditoría y limpieza | ver LINUX_LOGOUT.md; Terminate no reemplaza Disconnect |
+| Static and dynamic CPU | Implemented with limits; validated utilization, deduplicated online caches/topology, and separate current/base frequencies without partial averages | procfs, cpufreq, sysfs, SMBIOS; see LINUX_CPU_USAGE.md, LINUX_CPU_CACHE.md, LINUX_CPU_TOPOLOGY.md, LINUX_CPU_FREQUENCY.md, and LINUX_COUNTS.md |
+| Linux virtualization | Explicit unknown firmware status; separate KVM API query without inferring BIOS enablement from a file | sysfs misc + lstat/open/fstat + KVM_GET_API_VERSION; LINUX_VIRTUALIZATION.md |
+| Kernel memory | Validated reads; total with availability, missing values not replaced by zero, estimated derived fields, and checked sums | `/proc/meminfo`; LINUX_MEMORY.md |
+| Composition/compression/reservation | C03 closed with accepted limits: estimated Linux breakdown, non-additive categories, separate zram/zswap, and installed-minus-usable estimated/unknown; NOT an exclusive hardware reservation | meminfo/sysfs/SMBIOS; LINUX_MEMORY_COMPOSITION.md; no equivalence to Windows pools/composition; physical validation separate under N02 |
+| Physical RAM | Implemented if firmware is accessible | Built-in SMBIOS parser |
+| Process CPU/RAM/I/O/user/ELF | D01..D04 closed with limits: RSS, I/O, details, and estimated per-process CPU; per-app networking pending | procfs, NSS, XDG; LINUX_PROCESS_CPU.md, LINUX_PROCESS_DETAILS.md, LINUX_PROCESS_DESCRIPTION.md, LINUX_PROCESS_MEMORY.md, and LINUX_PROCESS_IO.md |
+| Block devices, mounts, and rates | Estimated performance from independent baselines; validated visible capacity and explicit rotational hint; deduplicated mounted capacity estimated, with no zero substitution | sysfs stat/dev/diskseq/size/rotational, mountinfo, fstatvfs; LINUX_DISK_RATES.md / LINUX_DISK_PROPERTIES.md / LINUX_FORMATTED_CAPACITY.md |
+| ext capacity outside mounts | E07 closed: explicit region/disk-ID queries, declared ext2/3/4 capacity including metadata, sysfs/partitions/expected identity, and total only if all regions are known and non-overlapping. No universal physical total or statvfs replacement | LINUX_FILESYSTEM_CAPACITY.md; opt-in read-only raw access, no SDK CLI; other formats/layers not inferred |
+| Disk identity | E06 closed with accepted reported/unknown scope: protocol, device, transport, and medium separated, with per-field source/support. No SSD inference from name, rotational flag, or NVMe | SAT89 ATA IDENTIFY, SCSI B1/VPD83, NVMe transport in sysfs; LINUX_DISK_IDENTITY.md; no universal exact media detection, physical validation separate under N02 |
+| Per-adapter network | Implemented; estimated rates with name/ifindex continuity, handling resets and pauses without false spikes | getifaddrs and sysfs; LINUX_NETWORK_RATES.md |
+| Network identity | F02 closed: PCI/USB/model/vendor from optional sources, separate driver/bus/IDs, and evidence-based type; no universal retail name or default to Ethernet | sysfs/optional local pci.ids; LINUX_NETWORK_IDENTITY.md; additional physical validation under N02 |
+| General GPU | Partial, depending on driver | DRM, PCI, hwmon |
+| PCI GPU names | Numeric DRM IDs and estimated local labels implemented; commercial model name not guaranteed | Optional existing pci.ids, no utilities/downloads; LINUX_GPU_NAMES.md |
+| Per-GPU Vulkan/OpenCL | Versions matched by unique PCI identity tested with synthetic APIs/loaders; physical Linux validation pending | LINUX_GPU_VULKAN.md / LINUX_GPU_OPENCL.md; no loader/platform fallback |
+| Sessions and per-user usage | J01 closed with limits: status/foreground/source/UID through Metric, with selected source known/empty/absent; utmp does not prove activity. Visible CPU/RAM grouped by username, not session; other resources under J04 | utmpx/login1 with identity and owner verified; LINUX_SESSION_STATE.md / LINUX_USERS.md / LINUX_LOGOUT.md |
+| Desktop startup | Verified flags, precedence, OnlyShowIn/NotShowIn/TryExec, and file/GSettings/GNOME3-session conditions; opt-in AppStream publisher with explicit, unambiguous match and source/absence policy. Other mechanisms are not presented as XDG apps; automatic impact pending under I07 | XDG + stat + optional GIO/sd-bus/libxml2; XDG_PRECEDENCE.md, XDG_ELIGIBILITY.md, XDG_FILE_CONDITION.md, XDG_GSETTINGS.md, XDG_SESSION_CONDITION.md, and LINUX_STARTUP_PUBLISHER.md |
+| Services | K01/K02/K04 systemd verified: Metric/Slice metadata, separate system and effective-user inventory, details and explicit control by scope; other init systems under K03 and helper under L05 pending | D-Bus sd-bus; LINUX_SERVICE_METADATA.md, LINUX_SYSTEMD.md, LINUX_SERVICE_ACTIONS.md, and LINUX_USER_SERVICES.md |
+| Windows services/actions | M07 verified: SCM inventory/control, open_windows_service details with availability, launch/checked end/EcoQoS; private native positives. Raw description/load-order group, not svchost grouping or combined mode; L05 UAC helper pending | WINDOWS_SERVICES.md, WINDOWS_SERVICE_VIEW.md, WINDOWS_LAUNCH.md, WINDOWS_TERMINATE.md, WINDOWS_EFFICIENCY.md |
+| Per-app CPU history | H01 closed: estimated observed linux_app_history, exe/PID continuity and conversion with remainder, opt-out/reset; no new persistence, networking, or notifications in that report | procfs, CLK_TCK; LINUX_APP_HISTORY.md; H04 open, independent H05 source in LINUX_NOTIFICATIONS.md, A01 closed later |
+| Observed Linux notifications | H05 closed: explicit observer with consent, accepted/replaced/rejected/unacknowledged Notify calls and periods, declared and unauthenticated app hint; no displayed-notification count or CPU join | D-Bus/optional libsystemd, BecomeMonitor permission; no retained content or persistence, partial FDO source; LINUX_NOTIFICATIONS.md |
+| Dynamic 60 s window | A03 closed: steady-clock filter by start, start/end timestamps, and expiry on read even when stopped; automatic capacity by interval, explicit capacity may truncate | `pcinsight::Sampler`; SAMPLER_WINDOW.md; no exact cadence or atomic snapshot |
+| Run new task | Validation and chdir/exec errors verified; structured PID, caller reaps children | fork/execve + CLOEXEC pipe; LINUX_LAUNCH.md |
+| End task | PID+start_ticks, pidfd signaling, and exit confirmation verified; token limits documented | procfs + pidfd, kernel 5.3+; LINUX_TERMINATE.md |
+| Linux efficiency preset | L03 closed with accepted limited advanced scope: apply/restore on captured threads with acknowledgement/receipt; generic and checked actions unsupported with no fallback. NO guaranteed stable identity, coverage of future threads, savings, or restore | Native nice/ioprio; LINUX_EFFICIENCY.md and LINUX_EFFICIENCY_DECISION.md; 0.x behavior change |
+| Enable/disable/reset startup | Direct editing, personal override, and recoverable reset verified; vendor conditions/impact pending | XDG by group + personal publication/archiving; XDG_OVERRIDE.md, XDG_RESET.md, and LINUX_STARTUP.md |
+| Startup Properties | Verified read-only query for effective file, size/fields/groups, and conditions; not properties of the Exec binary | XDG + native reads; XDG_PROPERTIES.md |
+| Disconnect user on Linux | Availability limitation justified for utmp/login1 adapter; static API with reason and inventory. No actual detach implemented, nor a claim of universal impossibility | LINUX_DISCONNECT.md; J05 closed under alternative criterion, without implicit SIGHUP/logout; Windows under M06 |
+| Explicit logout | login1 provider verified with a real private PAM session: identity, termination, audit, and cleanup | LINUX_LOGOUT.md; Terminate does not replace Disconnect |
 
-## Capacidad D3D12 Windows verificada
+## Verified Windows D3D12 capability
 
-`GpuInfo.direct3d12_feature_level`: consulta del adaptador DXGI explícito sin
-crear dispositivo, candidatos 11_0..12_2; no versión de DirectX instalada.
-Runtime que no reconoce candidatos superiores produce límite inferior estimated.
-Ver WINDOWS_GPU_D3D12.md. Windows50/50 y Linux35/35; paquetes/consumidores
-instalados verificados. Otros runtimes Windows y temperatura siguen pendientes.
+`GpuInfo.direct3d12_feature_level`: queries an explicit DXGI adapter without
+creating a device, candidates 11_0..12_2; not the installed DirectX version.
+A runtime that does not recognize higher candidates yields an estimated lower bound.
+See WINDOWS_GPU_D3D12.en.md. Windows 50/50 and Linux 35/35; packages and installed
+consumers verified. Other Windows runtimes and temperature remain pending.
 
-## Parcial o pendiente
+## Partial or pending
 
-A01 cerrada por reemplazo documentado: AppHistorySample/app_history_view y
-metric_is_known con cero medido distinto de ausencia, import_legacy_history
-con todos los contadores unknown, LegacyAppHistoryEntry alias raw explicito.
-Formatos v1/v2/simbolos/layout existentes no cambian; almacenamiento moderno
-comun/Linux no anadido. METRIC_AVAILABILITY.md. Linux83/83,Windows103/103 y
-consumidores instalados exit0. No cierra A05/N03 ni captura H04/H05/M08.
+A01 closed through the documented replacement: AppHistorySample/app_history_view
+and metric_is_known distinguish measured zero from absence; import_legacy_history
+sets all counters to unknown, and LegacyAppHistoryEntry is the explicit raw alias.
+Existing v1/v2 formats, symbols, and layouts remain unchanged. No modern shared
+or Linux-specific storage added. METRIC_AVAILABILITY.en.md. Linux 83/83, Windows
+103/103, and installed consumers exit 0. This does not close A05/N03 or capture
+work H04/H05/M08.
 
-E05 E->E (LINUX_SWAP_DISKS.md): tamano KiB/bytes y metadatos fd/ruta antes/despues
-de resolver, cambios detectados dejan unknown. Nuevo test linux-swap-path fuerza
-carreras; pipeline nativo de archivo regular8:48->sdd con inventario SINTETICO,
-NO archivo swap activo. WSL real solo /dev/sdc partition. Falta prueba activa
-de archivo/topologias admitidas; no se modifica swap para forzar cierre.
-Linux82/82,Windows102/102, consumidores relinkados exit0; sin layout publico
-nuevo. Conteo de esa unidad39/75=52,0% sin cambios; A01 cerrada despues en revision12.
+E05 E->E (LINUX_SWAP_DISKS.md): checks sizes in KiB/bytes and FD/path metadata
+before and after resolution; detected changes leave the result unknown. The new
+linux-swap-path test forces races. Native regular-file pipeline 8:48->sdd uses
+SYNTHETIC inventory, NOT an active swap file. Real WSL had only the /dev/sdc
+partition. An active-file test for supported topologies was still needed; swap
+was not modified to force closure. Linux 82/82, Windows 102/102, relinked consumers
+exit 0; no new public layout. That unit stayed at 39/75=52.0%; A01 closed later
+in revision 12.
 
-F02 cerrada (LINUX_NETWORK_IDENTITY.md): LinuxNetworkDetails por adaptador,
-ifindex/type/directorios comprobados, fuente PCI/USB con etiquetas y campos
-ausentes explicitos. Model/connection_type legacy valor o vacio. No medio fisico,
-retail exacto universal o clases virtuales inventadas. Linux final81/81,
-Windows101/101, consumidores recompilados exit0. Nativo WSL loopback/vmbus;
-PCI/USB/Wi-Fi positivos fixtures. Layout NetworkAdapter0.x nuevo. Fallo CPU
-aislado reincidio en primera suite; logs conservados, luego integracion3/3 y
-81/81 pasaron sin cambiar aserciones. N03 sigue abierto. Siguiente propuesta E05.
+F02 closed (LINUX_NETWORK_IDENTITY.md): per-adapter LinuxNetworkDetails with
+verified ifindex/type/directories and PCI/USB sources with labels and explicit
+missing fields. Legacy model/connection_type carry a value or are empty. No
+assumption about physical medium, no universal exact retail name, and no invented
+virtual classes. Final Linux 81/81, Windows 101/101, rebuilt consumers exit 0.
+Native WSL loopback/vmbus; positive PCI/USB/Wi-Fi cases are fixtures. New
+NetworkAdapter 0.x layout. The isolated CPU failure recurred in the first suite;
+logs were preserved, then integration 3/3 and suite 81/81 passed without changing
+assertions. N03 remains open. Next proposal: E05.
 
-C03 E->E: nuevo MemoryInfo.linux_details, particion MemTotal/MemAvailable/MemFree,
-Zswap/Zswapped y zram por dispositivo con ausencias/limites/identidad explicitos.
-Reserva legacy proxy ahora tambien bajo installed_minus_usable_bytes. No se
-declara reserva exclusiva hardware implementada. Falta proveedor exclusivo o
-aceptacion explicita del usuario del limite. Ver LINUX_MEMORY_COMPOSITION.md.
-Linux80/80,Windows100/100 y consumidores instalados recompilados exit0. Layout
-MemoryInfo/SystemSnapshot0.x nuevo; recompilar TODOS. Nativo WSL sin zram/Zswap/
-firmware-diferencia, positivos de esos proveedores solo fixtures, no hardware.
-Conteo permanece38/75=50,7%. No es cierre de N02/CI ni del riesgo previo N03.
+C03 E->E: new MemoryInfo.linux_details with MemTotal/MemAvailable/MemFree breakdown,
+Zswap/Zswapped, and per-device zram, with explicit absence, limits, and identity.
+The legacy reservation proxy is now also exposed as installed_minus_usable_bytes.
+This is not an implementation of exclusive hardware reservation. An exclusive
+provider or explicit user acceptance of the limit was still needed. See
+LINUX_MEMORY_COMPOSITION.en.md. Linux 80/80, Windows 100/100, rebuilt installed
+consumers exit 0. New MemoryInfo/SystemSnapshot 0.x layout: rebuild ALL consumers.
+Native WSL had no zram, Zswap, or firmware difference; positives for those
+providers come from fixtures, not hardware. Count still 38/75=50.7%. This does
+not close N02, CI, or the earlier N03 risk.
 
-A03 cerrada (SAMPLER_WINDOW.md): intervalo inclusivo [steady_now-60s,steady_now]
-por inicio de coleccion, consultas con expiracion, latest antiguo separado.
-SamplerSample/latest_timed/timed_history y capacidad0 auto61a1s/601a100ms.
-Nueva corrida limpia grafica, conserva Monitor; explicita limita puntos y puede
-recortar ventana. Pruebas sinteticas de60s, nativas y ciclo de vida; Linux79/79,
-Windows99/99 y consumidores instalados exit0. API0.x cambia defaults/comportamiento,
-sin nuevo layout SystemSnapshot en A03. C03 iniciada despues en revision9.
+A03 closed (SAMPLER_WINDOW.md): inclusive [steady_now-60s,steady_now] interval
+by collection start, with expiration on queries and a separate older latest
+sample. SamplerSample/latest_timed/timed_history, and automatic capacity when set
+to 0: 61 at 1 s or 601 at 100 ms. A new run clears the graph and retains Monitor;
+explicit capacity caps points and may shorten the window. Synthetic 60-second,
+native, and lifecycle tests. Linux 79/79, Windows 99/99, and installed consumers
+exit 0. 0.x API defaults and behavior change; no new SystemSnapshot layout in A03.
+C03 started later in revision 9.
 
-H01 cerrada (LINUX_APP_HISTORY.md): duracion CPU observada, no total historico ni
-porcentaje. Exe/ruta/PID/start/stamp, utime/stime, reloj propio, contexto/boot y
-unidades comprobados; conversion exacta con resto, huecos y overflow sin commit
-parcial. Legacy app_history vacio, nuevo linux_app_history con Metric por campo.
-HistoryStore NO lo serializa; no convertir desconocidos a0. Nuevo layout publico
-SystemSnapshot0.x, recompilar TODOS los consumidores. Linux78/78,Windows98/98 y
-consumidores instalados exit0. H04/H05/A05 siguen abiertos; A01 cerrada despues. Sigue pendiente
-la causa del fallo CPU global aislado anterior en N03. A03 cerrada despues en revision8.
+H01 closed (LINUX_APP_HISTORY.md): observed CPU duration, not a historical total
+or percentage. Validates exe/path/PID/start/stamp, utime/stime, an independent clock,
+context/boot, and units; exact conversion with remainder, with gaps and overflow
+handled without partial commit. Legacy app_history is empty; new linux_app_history
+uses Metric per field. HistoryStore does NOT serialize it; unknowns are not
+converted to 0. New public SystemSnapshot 0.x layout: rebuild ALL consumers.
+Linux 78/78, Windows 98/98, and installed consumers exit 0. H04/H05/A05 still open
+at this checkpoint; A01 closed later. The cause of the earlier isolated global
+CPU failure remains pending under N03. A03 closed later in revision 8.
 
-D04 cerrada (LINUX_PROCESS_CPU.md): reloj propio tras stat, utime/stime separados
-y CLK_TCK positivo; valida PID/start/contexto global/contador/rango0..100 sin
-clamp. Normalizacion por capacidad visible host, no cuota/afinidad ni utilidad
-ponderada por frecuencia. Guest no se duplica; cutime/cstime de hijos no se incluyen. No se promete
-igualdad de ventanas/sumas con CPU global. Permiso/ausencia/opt-out reinician
-referencias. Linux77/77,Windows97/97 y consumidores reinstalados/relinkados exit0.
-Sin nuevo layout publico en D04. H01 cerro despues en revision7 y A01 en revision12.
+D04 closed (LINUX_PROCESS_CPU.md): independent clock after stat, separate
+utime/stime, and positive CLK_TCK. Validates PID/start/global context/counters and
+the 0..100 range without clamping. Normalized by visible host capacity, not
+quota/affinity or frequency-weighted utilization. Guest time is not double
+counted; child cutime/cstime is excluded. No promise that windows or sums match
+global CPU. Permission issues, absence, and opt-out reset baselines. Linux 77/77,
+Windows 97/97, reinstalled/relinked consumers exit 0. No new public layout in D04.
+H01 closed later in revision 7 and A01 in revision 12.
 
-D03 cerrada: stat/status acotados, PID/start antes/despues,4UID estrictos/NSS,
-exe regular fijado y ELF validado; ProcessInfo.linux_details expone Metric por
-campo y descripcion/source XDG Comment estimated. Asociacion por stamp de archivo,
-no nombre; no metadata admitida o ambigua queda desconocida. Subset conservador
-de Exec y sin localizacion, no identidad comercial certificada ni todas las apps.
-No snapshot atomico ni generacion exec universal. LINUX_PROCESS_DETAILS.md y
-LINUX_PROCESS_DESCRIPTION.md detallan fuentes/limites/pruebas. Linux76/76,
-Windows96/96, consumidores reinstalados y recompilados exit0. Nuevo layout API0.x,
-recompilar libreria y consumidores. No cierra A01 ni CPU/historial de procesos.
-La ausencia CPU aislada de una pasada previa sigue registrada en N03, no se
-declara arreglada por este cambio. Conteo oficial35/75=46,7%.
+D03 closed: bounded stat/status, PID/start before and after, four strictly
+validated UIDs and NSS, pinned regular executable and validated ELF.
+ProcessInfo.linux_details exposes per-field Metric and an estimated XDG Comment
+description/source. Matching uses the file stamp, not the name; missing eligible
+metadata or ambiguity remains unknown. Conservative Exec subset without
+localization; no certified commercial identity or coverage of all apps. No atomic
+snapshot or universal exec generation. LINUX_PROCESS_DETAILS.md and
+LINUX_PROCESS_DESCRIPTION.md detail sources, limits, and tests. Linux 76/76,
+Windows 96/96, reinstalled/rebuilt consumers exit 0. New 0.x API layout: rebuild
+library and consumers. This does not close A01, process CPU, or history. The
+isolated CPU absence from an earlier run remains recorded in N03 and is not
+claimed fixed by this change. Official count 35/75=46.7%.
 
-E/S por proceso Linux corregida (LINUX_PROCESS_IO.md): read_bytes/write_bytes
-separados, validación de cada reinicio, identidad stat/io/stat por directorio
-fijado, lecturas acotadas y reloj propio. Ausencia no0; primera muestra y pausas
-reinician referencia. Bytes/s estimated, no throughput físico del dispositivo.
-Linux74/74 y Windows94/94 Release, positivo nativo propio delta write131072B;
-sin nuevo layout público.
-Instalación/consumidores no repetidos en esta unidad. CPU/historial/UID/State/ELF
-y coherencia completa de fila siguen pendientes. ClickUp bloqueado por cuota.
+Linux per-process I/O fixed (LINUX_PROCESS_IO.md): separate read_bytes and
+write_bytes, validation on each reset, stat/io/stat identity through a pinned
+directory, bounded reads, and an independent clock. Absence is not zero; the
+first sample and pauses reset the baseline. Estimated bytes/s, not physical
+device throughput. Linux 74/74 and Windows 94/94 Release; native self-test observed
+a 131072 B write delta. No new public layout. Installation/consumer checks were
+not repeated in this unit. CPU/history/UID/State/ELF and whole-row consistency
+remained pending. ClickUp blocked by quota.
 
-RSS por proceso Linux corregido (LINUX_PROCESS_MEMORY.md): VmRSS uint64/kB exacto,
-producto1024 validado, ausencia no0, duplicados/PID/texto/bounds rechazados y
-Support::estimated por contabilidad asíncrona. RSS incluye páginas compartidas,
-no es memoria privada/PSS ni idéntico a Windows. Directorio O_PATH fijado,
-stat/status/stat acotados por openat; mismo PID/start_ticks y Pid status requerido.
-Datos de identidad ausentes/cambiantes no reciben memoria. Linux73/73,
-Windows93/93, instalación/consumidores exit0. Nativo propioPID1539/start5173,
-RSS4538368B y Monitor5976064B estimated en pasada registrada; token incorrecto
-rechazado sin forzar reutilización real de PID. No cambios de API/layout/Windows,
-procesos ajenos, permisos o presión de RAM. No cierra PSS/smaps, lectura de UID/
-State, CPU/E/S/historial ni coherencia atómica de la fila completa; token limitado
-al boot/namespace y resolución de ticks. Permisos reales no se alteraron para pruebas.
+Linux per-process RSS fixed (LINUX_PROCESS_MEMORY.md): exact uint64/kB VmRSS
+with checked multiplication by 1024; absence is not zero. Rejects duplicates,
+PID/text/bounds errors. Support::estimated because accounting is asynchronous.
+RSS includes shared pages: not private memory/PSS and not identical to Windows.
+Pinned O_PATH directory, bounded stat/status/stat via openat, with matching
+PID/start_ticks and required Pid in status. Missing or changed identity is not
+assigned memory. Linux 73/73, Windows 93/93, installation/consumers exit 0. Recorded
+native self-test PID 1539/start 5173: RSS 4538368 B and Monitor 5976064 B estimated;
+incorrect token rejected without forcing actual PID reuse. No changes to API,
+layouts, Windows, other processes, permissions, or memory pressure. This does not
+close PSS/smaps, UID/State reads, CPU/I/O/history, or atomic consistency for the
+whole row. Token limited to boot/namespace and tick resolution. Actual permissions
+were not changed for testing.
 
-Identidad CPU corregida (LINUX_CPU_IDENTITY.md): procfs acotado, registros processor
-únicos y resumen textual común/completo por campo, no primera fila arbitraria.
-Claves model name/cpu model/cpu y vendor_id; no nombres de placa ni lookup supuesto
-de implementer/part. SMBIOS Type4 Manufacturer/Version por string-set e índices,
-solo central poblado y común; alternativa estimated cuando no hay nombre proc,
-sin ocultar mezcla/incompletitud observada. UTF-8/control/text bounds y reset
-probados. Nuevos CpuInfo.reported_vendor/reported_model Metric<string>; legacy
-vacío significa desconocido y refleja los Metric. Windows refleja registro CPU0
-estimated/representativo, no resumen de todos los paquetes. Linux72/72,
-Windows92/92 y consumidores recompilados exit0. WSL32registros AuthenticAMD /
-AMD Ryzen 9 7950X 16-Core Processor. ARM/MIPS/PowerPC y SMBIOS positivo probados
-con fixtures; hardware nativo no-x86 y firmware positivo real aún pendientes.
-No catálogo comercial universal ni atomicidad con CPU online; firmware cacheado
-al construir Monitor. API0.x: nuevo layout CpuInfo/SystemSnapshot, recompilar
-biblioteca y todos los consumidores. No cierra todo CPU ni el proyecto.
+CPU identity fixed (LINUX_CPU_IDENTITY.md): bounded procfs, unique processor
+records, and a common, complete text summary per field, not an arbitrary first
+row. Uses model name/cpu model/cpu keys and vendor_id; no board names or assumed
+implementer/part lookup. SMBIOS Type 4 Manufacturer/Version uses string sets and
+indices, only for populated central processors with common values. Estimated
+fallback when proc lacks a name, without hiding observed mixtures or incomplete
+data. UTF-8, control characters, text bounds, and reset tested. New
+CpuInfo.reported_vendor/reported_model Metric<string> fields. Empty legacy fields
+mean unknown and reflect the Metric values. Windows reports the CPU0 registry
+entry as estimated/representative, not a summary of all packages. Linux 72/72,
+Windows 92/92, rebuilt consumers exit 0. WSL: 32 records with AuthenticAMD /
+AMD Ryzen 9 7950X 16-Core Processor. ARM/MIPS/PowerPC and positive SMBIOS covered
+by fixtures; native non-x86 hardware and positive real firmware pending. No
+universal commercial catalog or atomicity with online CPU state. Firmware cached
+at Monitor construction. 0.x API: new CpuInfo/SystemSnapshot layout; rebuild the
+library and all consumers. This does not close all CPU work or the project.
 
-Virtualización Linux corregida (LINUX_VIRTUALIZATION.md): retirado exists(dev/kvm)
-=>firmware true. virtualization_enabled queda desconocido; nuevo Metric<unsigned>
-CpuInfo.linux_kvm_api_version separado confirma únicamente consulta API12 en fd
-de caracteres concordante con registro KVM sysfs antes/después. lstat previo,
-open solo lectura/no symlink, fstat del mismo fd; rechazo antes del ioctl de
-archivo/directorio/FIFO/dispositivo incorrecto. Errores de permisos explícitos,
-sin false/0 inventados ni estado anterior retenido. Linux71/71 y Windows91/91,
-instalación y consumidores recompilados exit0. WSL sin registro KVM (ENOENT),
-ausencia nativa comprobada; positivo API12 solo clasificación fixture, no
-validación positiva en hardware. Sin VM creada, MSR, BIOS, módulos o cambios
-de estado. Lectura directa de firmware y otras evidencias/arquitecturas siguen
-pendientes; no cierra toda virtualización. API0.x: nuevo layout CpuInfo/SystemSnapshot,
-recompilar todos los consumidores; Windows firmware sin cambio y nuevo campo ausente.
+Linux virtualization fixed (LINUX_VIRTUALIZATION.md): removed the assumption
+that exists(dev/kvm) means firmware virtualization is enabled.
+virtualization_enabled remains unknown. Separate Metric<unsigned>
+CpuInfo.linux_kvm_api_version confirms only an API 12 query on a character-device
+FD matching the sysfs KVM entry before and after. Prior lstat, read-only open with
+no symlink following, and fstat on the same FD. Wrong files, directories, FIFOs,
+and devices are rejected before ioctl. Explicit permission errors, without
+invented false/0 or retained previous state. Linux 71/71 and Windows 91/91,
+installation and rebuilt consumers exit 0. WSL missing KVM registration (ENOENT),
+with native absence verified; positive API 12 is a classification fixture only,
+not a hardware validation. No VM created, MSR or BIOS access, module changes, or
+state changes. Direct firmware reads and other evidence/architectures remain
+pending; this does not close all virtualization work. 0.x API: new
+CpuInfo/SystemSnapshot layout; rebuild all consumers. Windows firmware behavior
+unchanged and the new field is absent there.
 
-Uptime Linux corregido (LINUX_UPTIME.md): lectura procfs acotada256B, exactamente
-dos campos con dos decimales y conversión entera comprobada a chrono::seconds.
-Sin stod/prefijos/NaN/Inf, redondeos o conversiones fuera de rango; cero válido,
-idle acumulado puede superar uptime y nunca se usa como tiempo de arranque.
-Faltantes/errores limpian valores anteriores, no generan0. Linux70/70,
-Windows90/90 y consumidores instalados con uptime presente/no negativo exit0.
-WSL muestra52s dentro de CLOCK_BOOTTIME52..52 en pasada registrada; es boottime
-de ese entorno, no encendido físico del host. Sin suspensión/reinicio/cambios
-de reloj/namespace forzados, fallback sin procfs no implementado. Sin layout
-público ni cambio de backend Windows. Virtualización todavía requiere revisión
-propia; esta unidad no cierra toda la sección CPU ni el proyecto.
+Linux uptime fixed (LINUX_UPTIME.md): procfs read bounded to 256 B, exactly two
+fields with two decimal digits, and checked integer conversion to chrono::seconds.
+No stod, prefixes, NaN/Inf, rounding, or out-of-range conversions. Zero is valid;
+cumulative idle can exceed uptime and is never used as boot time. Missing data
+and errors clear old values and do not produce zero. Linux 70/70, Windows 90/90,
+installed consumers exit 0 with uptime present and nonnegative. WSL returned 52 s
+within CLOCK_BOOTTIME 52..52 in a recorded run: the environment's boot time, not
+the host's physical power-on time. No forced suspension, reboot, clock changes,
+or namespace changes; no fallback without procfs. No public layout or Windows
+backend changes. Virtualization still needed separate review; this unit does
+not close the whole CPU section or the project.
 
-Frecuencias CPU Linux corregidas (LINUX_CPU_FREQUENCY.md): lector cpufreq acotado,
-kHz uint64 positivos, sin stod permisivo ni NaN/Inf/overflow. CPU online completo,
-media por procesador lógico de cpuinfo_cur_freq o scaling_cur_freq sin mezclar
-fuentes ni ignorar faltantes; nota distingue hardware de valor del controlador.
-Base exige valor común para todos y concordante entre dos lecturas; sin CPU0
-obligatorio, medias de bases heterogéneas ni SMBIOS Current Speed/max como base.
-Linux69/69, Windows89/89 y consumidores instalados exit0. WSL32online no expone
-las fuentes: ausencia end-to-end comprobada, sin fabricar frecuencias. Fixtures
-verifican valores presentes/policy compartida; positivo físico Linux pendiente.
-Estimated, lectura secuencial no atómica, sin garantía de identidad persistente
-de policy/driver; ACPI CPPC y frecuencias efectivas por ciclos no implementadas
-en esta unidad. Sin layout público ni escrituras a CPU. Uptime y virtualización
-todavía requieren revisión propia; no se cierra todo CPU.
+Linux CPU frequencies fixed (LINUX_CPU_FREQUENCY.md): bounded cpufreq reader,
+positive uint64 kHz, no permissive stod, NaN/Inf, or overflow. Covers all online
+CPUs, averaging per logical processor from cpuinfo_cur_freq or scaling_cur_freq
+without mixing sources or ignoring missing values. A note distinguishes hardware
+readings from driver values. Base frequency requires a common value across all
+CPUs and matching results from two reads. No mandatory CPU0, no averaging of
+heterogeneous base frequencies, and no SMBIOS Current Speed/max used as base.
+Linux 69/69, Windows 89/89, installed consumers exit 0. WSL with 32 online CPUs
+does not expose the sources; absence was verified end-to-end without inventing
+frequencies. Fixtures cover present values and shared policy; positive physical
+Linux validation pending. Estimated, sequential, non-atomic reads with no
+guarantee of persistent policy/driver identity. ACPI CPPC and cycle-based
+effective frequencies not implemented in this unit. No public layout change or
+CPU writes. Uptime and virtualization still need separate review; not a closure
+of all CPU work.
 
-Topología CPU Linux corregida (LINUX_CPU_TOPOLOGY.md): sockets/cores/logical desde
-sysfs online y grupos package/core. Retirados fallback1socket y cores=logical,
-conteo por líneas cpuinfo y dependencia del orden physical/core ID. Grupos
-completos/coherentes, package IDs no negativos, particiones sin solapamientos
-incluso offline y núcleos contenidos en paquetes. Alias ABI antiguos solo si
-camino moderno ausente; errores no ocultan faltantes. Lecturas dobles/bounds,
-valores anteriores limpiados y ausencia parcial por métrica. Linux68/68,
-Windows88/88 y consumidores instalados exit0. WSL32logical/16core groups/1package,
-estimated y limitado a lo reportado por el kernel; sin auditoría física,
-hotplug, cambios de afinidad, BIOS, cuotas cgroup ni sockets solo offline.
-Sin cambio de layout público. Frecuencias/uptime/virtualización quedan fuera
-de esta unidad y requieren su propia revisión, no se cierra todo CPU.
+Linux CPU topology fixed (LINUX_CPU_TOPOLOGY.md): sockets/cores/logical CPUs
+from sysfs online and package/core groups. Removed the one-socket and
+cores=logical fallbacks, cpuinfo line counting, and reliance on physical/core ID
+order. Complete, consistent groups with nonnegative package IDs, non-overlapping
+partitions even offline, and cores contained within packages. Old ABI aliases
+used only when the modern path is absent; errors do not hide missing data. Double
+reads and bounds, previous values cleared, and partial absence tracked per
+metric. Linux 68/68, Windows 88/88, installed consumers exit 0. WSL: 32 logical
+CPUs, 16 core groups, one package, estimated and limited to kernel reports. No
+physical audit, hotplug, affinity changes, BIOS, cgroup quotas, or offline-only
+sockets. No public layout change. Frequencies, uptime, and virtualization are
+outside this unit and need separate review; not a closure of all CPU work.
 
-Cachés CPU Linux corregidas (LINUX_CPU_CACHE.md): todos los CPU online, no solo
-cpu0; identidad por nivel/tipo/shared_cpu_list, tamaños coherentes y cobertura
-completa por nivel. L1 Data/Instruction sumadas, instancias SMT/socket compartidas
-deduplicadas. Lecturas dobles coincidentes, límites de texto/filas/IDs y suma
-sin overflow; ausencias/incoherencias no producen totales parciales ni cero.
-Estimated con alcance sysfs online, no hardware oculto/offline ni afinidad/cgroup.
-Linux67/67, Windows87/87 y consumidores instalados exit0. WSL32CPUs/128filas,
-L1=1MiB/L2=16MiB/L3=32MiB expuestos, no auditoría física independiente. Sin cambio
-de layout público ni hotplug. No cierra topologías heterogéneas/no representables,
-BIOS, datos ocultos por VM o el resto del inventario CPU.
+Linux CPU caches fixed (LINUX_CPU_CACHE.md): covers all online CPUs, not just
+cpu0, with identity by level/type/shared_cpu_list, consistent sizes, and full
+coverage per level. L1 Data/Instruction added together; instances shared across
+SMT threads or sockets are deduplicated. Matching double reads, bounds on
+text/rows/IDs, and overflow-safe sums. Missing or inconsistent data does not
+produce partial totals or zero. Estimated within online sysfs scope, not hidden
+or offline hardware, affinity, or cgroups. Linux 67/67, Windows 87/87, installed
+consumers exit 0. WSL: 32 CPUs, 128 rows, exposed L1=1 MiB/L2=16 MiB/L3=32 MiB;
+not an independent physical audit. No public layout change or hotplug testing.
+This does not close heterogeneous or unrepresentable topologies, BIOS, data
+hidden by a VM, or the rest of CPU inventory.
 
-Memoria dinámica Linux robustecida (LINUX_MEMORY.md): meminfo acotado con unidades/
-números/duplicados validados, ausencia no0, relaciones antes de restar y caché
-sin overflow. MemAvailable/uso/porcentaje/caché son estimaciones etiquetadas;
-compressed es proxy limitado a Zswap, pools Windows ausentes. Nuevo Metric público
-MemoryInfo.reported_total_bytes en Linux/Windows; legacy0 no establece total.
-Reservado hardware no se calcula con total ausente. API0.x: recompilar. Linux66/66,
-Windows86/86 y consumidores instalados exit0; WSL total16557035520B y uso4,35461%
-en pasada registrada. No cierra compresión/composición universales ni cgroups.
+Linux dynamic memory hardened (LINUX_MEMORY.md): bounded meminfo with
+validated units, numbers, and duplicates; absence is not zero, relationships
+checked before subtraction, and no cache overflow. MemAvailable, usage,
+percentage, and cache are labeled estimates. Compressed is a proxy limited to
+Zswap; Windows-style pools are absent. New public Metric
+MemoryInfo.reported_total_bytes on Linux/Windows; legacy zero does not establish
+a total. Hardware reservation is not computed if total is absent. 0.x API:
+rebuild. Linux 66/66, Windows 86/86, installed consumers exit 0; recorded WSL
+run showed 16557035520 B total and 4.35461% usage. This does not close universal
+compression or composition or cgroup coverage.
 
-Utilización CPU Linux robustecida (LINUX_CPU_USAGE.md): lectura /proc/stat acotada,
-estados/esquema/CPU IDs/btime validados, deltas no decrecientes y suma comprobada;
-guest sin doble suma, iowait en idle y steal en resto como convención explícita.
-Fuente inválida borra baseline; no avance no0 ficticio. Denominador de procesos
-usa el mismo intervalo, sin porcentaje ante CPU global inválida. Linux65/65,
-Windows85/85 y consumidores instalados exit0; nativo32CPUs, CPU global/propio
-test3,52113% en pasada registrada. No cierra cuotas cgroup, hotplug físico ni
-identidad/acumulación/conversión completa del historial Linux legacy.
+Linux CPU utilization hardened (LINUX_CPU_USAGE.md): bounded /proc/stat
+reads with validated states, schema, CPU IDs, and btime, nondecreasing counters,
+and checked sum. Guest is not double-counted; iowait goes into idle and steal
+into the remainder as an explicit convention. Invalid source clears the
+baseline; no advance does not yield a fictitious zero. Process denominator
+uses the same interval, with no percentage if global CPU is invalid. Linux
+65/65, Windows 85/85, installed consumers exit 0. Native 32 CPUs, with global/own
+test CPU at 3.52113% in the recorded run. This does not close cgroup quotas,
+physical hotplug, or complete identity/accumulation/conversion for legacy Linux
+history.
 
-Swap activo Linux corregido (LINUX_SWAP_DISKS.md): incluye camino de archivos
-ext2/3/4 y dispositivos, parseo /proc/swaps con escapes/límites, dos configuraciones
-coincidentes (Used puede variar), O_PATH/fstat y asociación directa a bloques.
-Positivos conocidos estimated; entradas inaccesibles/capas impiden false global.
-Linux64/64, Windows84/84 y consumidores instalados exit0; nativo swap existente
-1true/27false, referencia regular probada solo por metadatos. Sin swapon/swapoff,
-lecturas de contenido ni nuevos swaps. Archivo swap activo nativo end-to-end,
-otros filesystems/topologías y token inode de swap del kernel no quedan cerrados.
+Linux active swap fixed (LINUX_SWAP_DISKS.md): includes paths for ext2/3/4
+files and devices, /proc/swaps parsing with escapes and limits, two matching
+configurations (Used may vary), O_PATH/fstat, and direct mapping to block
+devices. Known positives are estimated; inaccessible entries or layers
+prevent a blanket false result. Linux 64/64, Windows 84/84, installed consumers
+exit 0. Native existing swap: one true and 27 false; regular file reference
+tested only through metadata. No swapon/swapoff, content reads, or new swap.
+Native end-to-end active swap files, other filesystems/topologies, and the
+kernel swap inode token were not closed by this change.
 
-System disk Linux corregido (LINUX_SYSTEM_DISK.md): fd O_PATH de / + st_dev,
-contraste mountinfo y asociación directa a /sys/block. true/false estimated
-solo con root identificable y una fila de inventario coincidente; desconocido,
-mismatch o ambigüedad no se convierte en false para todos. Sin layouts nuevos.
-Linux63/63, Windows83/83 y consumidores instalados exit0; WSL root sdd,1true/27false.
-No indica EFI/bootloader, host fuera del namespace ni todos los soportes RAID;
-topologías fuera de política pendientes. Swap tiene proveedor posterior separado
-en LINUX_SWAP_DISKS.md, con límites propios y sin atribución física universal.
+Linux system disk fixed (LINUX_SYSTEM_DISK.md): O_PATH FD for / plus
+st_dev, cross-check with mountinfo and direct mapping to /sys/block. Estimated
+true/false only when root is identifiable and one inventory row matches.
+Unknown, mismatch, or ambiguity does not become false for all disks. No new
+layouts. Linux 63/63, Windows 83/83, installed consumers exit 0. WSL root sdd:
+one true, 27 false. Does not identify EFI/bootloader, the host outside the
+namespace, or every RAID backing device; topologies outside the policy remain
+pending. Swap has a separate later provider in LINUX_SWAP_DISKS.md, with
+its own limits and no universal physical mapping.
 
-Capacidad montada Linux corregida (LINUX_FORMATTED_CAPACITY.md): no0 ficticio
-si no hay asociación, parseo/escape mountinfo acotado, aliases deduplicados con
-reintento, conflictos/errores sin suma parcial y producto/suma sin overflow.
-Lectura por referencia O_PATH validada con st_dev y fstatvfs del mismo fd; suma
-estimated de filesystems montados visibles, NO capacidad formateada total universal.
-Lista conservadora de tipos, otros requieren proveedor/topología. Linux62/62,
-Windows82/82 y consumidores instalados exit0; nativo1disco medido/27ausentes.
-Sin API pública nueva. Formatos desmontados, topologías/cobertura adicional y
-semántica system_disk/page file no se cierran por este cambio; proveedores
-posteriores separados: LINUX_SYSTEM_DISK.md / LINUX_SWAP_DISKS.md.
+Linux mounted capacity fixed (LINUX_FORMATTED_CAPACITY.md): no fictitious
+zero when association is missing; bounded mountinfo parsing and unescaping,
+aliases deduplicated with retry, no partial sums on conflict or error, and
+overflow-safe product and sum. Reads through an O_PATH reference validated
+with st_dev and fstatvfs from the same FD. Estimated sum of visible mounted
+filesystems, NOT universal total formatted capacity. Conservative type list;
+others require a provider or topology support. Linux 62/62, Windows 82/82,
+installed consumers exit 0. Native: one disk measured, 27 absent. No new
+public API. This does not close unmounted formats, additional topology/coverage,
+or system_disk/page-file semantics. Separate later providers:
+LINUX_SYSTEM_DISK.md / LINUX_SWAP_DISKS.en.md.
 
-Capacidad visible/pista de medio Linux corregidas (LINUX_DISK_PROPERTIES.md):
-size decimal completo y conversión512B con rango comprobado; lectura inválida
-no produce bytes inventados ni aborta por stoull. DiskInfo.rotational Metric
-publica pista del kernel; media_type rotational/non-rotational/unknown en vez de
-HDD/SSD inferidos. Posteriormente E06 anade reported_media_type de identificacion
-reportada, NO derivada de esa pista (LINUX_DISK_IDENTITY.md); bus no se deduce
-por nombre nvme*. API0.x ampliada: recompilar. Linux61/61, Windows81/81, comparación
-nativa28filas y consumidores instalados exit0. Clasificación física exacta y
-volúmenes/formatted/system disk/page file no se cierran con esta unidad.
+Linux visible capacity and media hint fixed (LINUX_DISK_PROPERTIES.md):
+complete decimal size parsing and checked 512 B conversion. Invalid reads
+neither invent byte counts nor abort via stoull. The public DiskInfo.rotational
+Metric exposes the kernel hint; media_type is rotational/non-rotational/unknown
+instead of inferred HDD/SSD. E06 later adds reported_media_type from reported
+identity, NOT derived from that hint (LINUX_DISK_IDENTITY.md). Bus is not
+inferred from nvme* names. Expanded 0.x API: rebuild. Linux 61/61, Windows 81/81,
+28 rows compared natively, and installed consumers exit 0. Exact physical
+classification and volumes/formatted capacity/system disk/page file were not
+closed by this unit.
 
-Corrección de rendimiento de discos Linux terminada (LINUX_DISK_RATES.md):
-intervalo propio, opt-out borra baseline, continuidad por nombre/dev/diskseq
-opcional, resets sin restas uint64 inválidas y tasas/sumas sin wrap entero.
-Promedio de respuesta sin operaciones queda ausente, no0 artificial. Lecturas
-nativas28dispositivos y fixtures; Linux60/60, Windows80/80 y consumidores instalados
-exit0. No cierra hotplug físico, tipos exactos, capas/mounts ni E/S por proceso.
+Linux disk performance correction completed (LINUX_DISK_RATES.md): independent
+interval, opt-out clears baseline, continuity by name/dev/optional diskseq,
+resets without invalid uint64 subtraction, and rates and sums without integer
+wraparound. Average response time is absent when there are no operations, not a
+synthetic zero. Native reads on 28 devices and fixtures; Linux 60/60, Windows
+80/80, installed consumers exit 0. Does not close physical hotplug, exact types,
+layers/mounts, or per-process I/O.
 
-Corrección de tasas de red Linux terminada (LINUX_NETWORK_RATES.md): reloj propio
-por interfaz, opt-out limpia baseline, desaparición/reuso visible/reset de
-contadores no genera diferencias inválidas, overflow de tasa sin cast inseguro.
-Prueba nativa UDP loopback y fixtures; Linux59/59, Windows79/79, instalación y
-consumidores externos exit0. No añade red por proceso/app ni prueba hotplug físico.
+Linux network rate correction completed (LINUX_NETWORK_RATES.md): independent
+clock per interface; opt-out clears baseline; disappearance, visible reuse,
+and counter resets do not generate invalid deltas; rate overflow handled
+without unsafe casts. Native UDP loopback and fixtures; Linux 59/59, Windows
+79/79, installation and external consumers exit 0. Does not add per-process/app
+network data or validate physical hotplug.
 
-Historial observado de CPU por ejecutable Windows implementado:
-include_app_history e informe windows_app_history separado del legacy. Deltas
-GetProcessTimes por PID/creación/ruta, grupos de ruta visibles y sumas estimated;
-red/notificaciones sin valor. Persistencia separada WindowsHistoryStore terminada,
-preserva valor/soporte/notas y rechaza destino corrupto/legacy; merge acumulativo,
-retención/reset explícitos, sin I/O automático. WINDOWS_HISTORY_STORE.md:
-Windows78/78, Linux58/58 y consumidores instalados exit0. Control de
-huecos/reuso/overflow/límites/resets y CPU nativo del propio test verificados:
-WINDOWS_APP_HISTORY.md. Windows77/77, Linux57/57 y consumidores instalados exit0.
-No es historial completo del SO ni incluye actividad antes de activar captura.
+Observed Windows CPU history per executable implemented: include_app_history
+and windows_app_history separate from legacy. GetProcessTimes deltas by PID,
+creation time, and path; visible path groups and estimated sums. Network and
+notifications have no value. Separate WindowsHistoryStore persistence completed:
+preserves values/support/notes, rejects corrupted or legacy destinations, merges
+accumulatively, and requires explicit retention/reset without automatic I/O.
+WINDOWS_HISTORY_STORE.md: Windows 78/78, Linux 58/58, installed consumers
+exit 0. Gaps, reuse, overflow, bounds, resets, and native CPU for the test itself
+verified: WINDOWS_APP_HISTORY.en.md. Windows 77/77, Linux 57/57, installed
+consumers exit 0. Not complete OS history and no activity from before capture.
 
-Control propio reversible HKCU Run: proveedor y modelo de transacciones
-implementados (WINDOWS_RUN_CONTROL.md), sin tocar StartupApproved ni mapearlo al
-estado enabled del inventario. **Pendiente cierre nativo positivo**: host devuelve
-6801 ERROR_RM_NOT_ACTIVE; rechazo sin writes verificado. Retirada/restauración,
-conflictos/rollback comprobados con API inyectada, no como ejecución nativa exitosa.
-Acciones de carpetas/HKLM pendientes. Enumeración de respaldos
-ahora implementada aparte, sin modificar ese pendiente de validación nativa.
-Regresión global de esta unidad: Windows73/73 y Linux54/54, consumidores instalados
-exit0. No confundir pruebas inyectadas/rechazo seguro con enable/disable nativo
-validado ni con subtarea funcional cerrada.
-Actualización: lector de estados propios HKCU Run/respaldo nativo verificado sin
-KTM, con dos observaciones coincidentes y Support::estimated, no snapshot atómico.
-Consulta privada y entrada real exitosas sin escrituras. La acción sigue exigiendo
-TxR; no interpretar lectura disponible como habilitación de la acción. Cambio
-entre lecturas y proveedor sin callbacks KTM probados; ver WINDOWS_RUN_CONTROL.md.
-Listado nativo de Run/respaldo HKCU terminado (WINDOWS_RUN_LISTING.md): reconstruye
-IDs sin memoria previa del caller, incluye respaldo-only y conflictos sin case,
-doble enumeración estimated/no atómica. Fixture privada y lectura real16filas
-verificadas. Windows74/74, Linux54/54 y consumidores instalados exit0. No cierra
-retirada/restauración ni cambia status StartupApproved.
-Integración de ese listado Monitor/Sampler terminada (WINDOWS_RUN_MONITOR.md):
-include_windows_managed_run defaultfalse independiente de inventario genérico;
-Metric windows_run_registrations, opt-out sin caché retenida, snapshots propios y
-latest/history verificados. Windows75/75, Linux55/55, consumidores instalados
-exit0; Monitor nativo16filas y Linux unsupported. No construye GUI ni valida la
-acción transaccional pendiente. Coste de memoria de retener reportes documentado.
-Auditoría del control Run explícito terminada (WINDOWS_RUN_AUDIT.md): nuevo virtual
-SystemActions independiente del genérico y operación AuditedActions propia,
-solicitud/resultado sin comando/bytes/diagnósticos. Forwarding checked y políticas
-de fallo conservados; Windows76/76 y Linux56/56, consumidores instalados exit0.
-No equivale a validación positiva nativa de escritura (6801 reconfirmado), actor
-autenticado, consentimiento ni almacenamiento inviolable del log.
+Reversible PCInsight-managed HKCU Run control: provider and transaction model
+implemented (WINDOWS_RUN_CONTROL.md), without touching StartupApproved or
+mapping it to inventory enabled status. **Positive native validation pending**:
+the host returns 6801 ERROR_RM_NOT_ACTIVE; refusal without writes verified.
+Removal/restoration, conflicts, and rollback verified with an injected API,
+not through successful native execution. Folder/HKLM actions pending at this
+checkpoint. Backup enumeration was implemented separately without closing that
+native validation gap. Unit regression: Windows 73/73 and Linux 54/54, installed
+consumers exit 0. Do not mistake injected tests or safe refusal for validated
+native enable/disable or closure of the functional subtask.
+Update: native reader for PCInsight-managed HKCU Run/backup states verified
+without KTM, with two matching observations and Support::estimated, not an atomic
+snapshot. Private query and real entry succeeded without writes. The action
+still requires TxR; available reads do not establish availability of the action.
+Changes between reads and a provider without KTM callbacks were tested; see
+WINDOWS_RUN_CONTROL.en.md.
+Native HKCU Run/backup listing completed (WINDOWS_RUN_LISTING.md): rebuilds
+IDs without prior caller state, includes backup-only entries and case-insensitive
+conflicts, and uses estimated, non-atomic double enumeration. Private fixture
+and real read of 16 rows verified. Windows 74/74, Linux 54/54, installed consumers
+exit 0. Does not close removal/restoration or change StartupApproved status.
+Listing integration with Monitor/Sampler completed (WINDOWS_RUN_MONITOR.md):
+include_windows_managed_run defaults to false, independent of generic inventory;
+Metric windows_run_registrations, opt-out without retained cache, and independent
+snapshots plus latest/history verified. Windows 75/75, Linux 55/55, installed
+consumers exit 0; native Monitor returned 16 rows, Linux unsupported. No GUI and
+no validation of the pending transactional action. Retained-report memory cost
+documented.
+Explicit Run control audit completed (WINDOWS_RUN_AUDIT.md): new SystemActions
+virtual method separate from the generic one and distinct AuditedActions
+operation, logging request/outcome without command, bytes, or diagnostics.
+Checked forwarding and failure policies preserved. Windows 76/76, Linux 56/56,
+installed consumers exit 0. Does not establish successful native writes
+(6801 reconfirmed), actor authentication, consent, or tamper-proof log storage.
 
-Properties Windows Run implementado: get_startup_properties consulta el valor
-por ID/vista, devuelve comando crudo y campos de registro con doble observación,
-sin ejecución/expansión. Tamaño de archivo como Metric ausente para registro,
-available para .desktop Linux. Properties del archivo fuente Startup también
-implementado: tamaño/atributos/FILETIME, metadatos .lnk/.url del mismo handle y
-revalidación de archivo/inventario. Windows72/72, Linux54/54 y consumidores
-instalados. Ver WINDOWS_STARTUP_PROPERTIES.md y WINDOWS_STARTUP_FILE_PROPERTIES.md.
-No es Properties del ejecutable destino ni implementa enable/disable, aprobación
-o impacto.
+Windows Run Properties implemented: get_startup_properties queries the value
+by ID/view and returns raw command and registry fields with double observation,
+without execution or expansion. File size Metric is absent for registry entries
+and available for Linux .desktop files. Startup source-file Properties also
+implemented: size/attributes/FILETIME, .lnk/.url metadata from the same handle,
+and file/inventory revalidation. Windows 72/72, Linux 54/54, and installed
+consumers verified. See WINDOWS_STARTUP_PROPERTIES.md and
+WINDOWS_STARTUP_FILE_PROPERTIES.en.md. This is not the target executable's
+Properties and does not implement enable/disable, approval, or impact.
 
-Presupuestos DXGI del proceso llamador/nodo0 implementados en campos separados
-(WINDOWS_GPU_PROCESS_BUDGET.md), Windows55/55 y Linux39/39. Incluyen uso, reserva
-y margen presupuestario, NO memoria libre global; ese pendiente sigue abierto.
+DXGI budgets for the calling process/node 0 implemented in separate fields
+(WINDOWS_GPU_PROCESS_BUDGET.md), Windows 55/55 and Linux 39/39. Includes usage,
+reservation, and budget headroom, NOT global free memory, which remains pending.
 
-Temperatura GPU Windows KMT implementada (WINDOWS_GPU_TEMPERATURE.md), por LUID
-exacto y solo con count físico1. RX7900XT nativa43°C; Windows54/54 y Linux39/39.
-Otros drivers, linked adapters y callers32 bits pendientes; no hotspot/VRAM.
+Windows KMT GPU temperature implemented (WINDOWS_GPU_TEMPERATURE.md), by exact
+LUID and only with physical count 1. Native RX7900XT at 43°C; Windows 54/54 and
+Linux 39/39. Other drivers, linked adapters, and 32-bit callers pending; no
+hotspot or VRAM temperature.
 
-OpenCL Windows por LUID implementado y probado (WINDOWS_GPU_OPENCL.md).
-Windows53/53 y Linux39/39. El driver OpenCL local no anuncia cl_khr_device_uuid;
-WINDOWS_OPENCL_INTEROP.md añade fallback D3D11 uno-a-uno estimated y obtuvo
-OpenCL 2.0 AMD-APP (3679.0) en GPU real. No es prueba de identidad física LUID.
+Windows OpenCL by LUID implemented and tested (WINDOWS_GPU_OPENCL.md).
+Windows 53/53 and Linux 39/39. The local OpenCL driver does not advertise
+cl_khr_device_uuid. WINDOWS_OPENCL_INTEROP.md adds an estimated one-to-one
+D3D11 fallback and returned OpenCL 2.0 AMD-APP (3679.0) on a real GPU. This does
+not validate physical LUID identity.
 
-Vulkan Windows por LUID DXGI verificado (WINDOWS_GPU_VULKAN.md), sin copiar
-la versión del loader a cada GPU; Windows51/51, Linux35/35 y build sin headers
-opcionales comprobado. Corregida correlación Linux por PCI único en
-LINUX_GPU_VULKAN.md; Linux37/37, Windows51/51. Validación física Linux pendiente.
+Windows Vulkan by DXGI LUID verified (WINDOWS_GPU_VULKAN.md) without copying
+the loader version to each GPU. Windows 51/51, Linux 35/35, and build without
+optional headers verified. Linux correlation corrected to require unique PCI
+identity in LINUX_GPU_VULKAN.md; Linux 37/37, Windows 51/51. Physical Linux
+validation pending.
 
-| Campo | Razón |
+| Field | Reason |
 |---|---|
-| Red por proceso/usuario/app | No existe en procfs; requiere contabilidad eBPF/cgroup con privilegios y soporte del kernel. |
-| Motores GPU 3D/copy/compute | Pipeline opt-in Monitor/Sampler (LINUX_DRM_MONITOR.md), taxonomía exacta AMDGPU/i915/Xe (LINUX_DRM_CLASSES.md), pares busy/total por ciclos (LINUX_DRM_CYCLES.md) y alternativa ciclos/maxfreq (LINUX_DRM_MAXFREQ.md), con sumas separadas por base. Informe linux_drm separado, no carga global GPU. Linux49/49 y Windows62/62, consumidores instalados ejecutados. Otros drivers/clases, GPU de plataforma sin PCI, cobertura hardware y físico pendientes. |
-| GPU NVIDIA | Proveedor NVML implementado (modelo/PCI/utilización/memoria/temperatura/driver). Validación física NVIDIA pendiente: el equipo disponible es AMD. No incluye motores 3D/copy/MIG. Ver GPU_NVML.md. |
-| GPU Linux DRM/sysfs y memoria | G06 auditada/corregida: LinuxGpuSysfsDetails VRAM/GTT separados, margen estimated, sensores etiquetados, modulo real/version y diagnósticos de inventario (LINUX_GPU_TELEMETRY.md). No shared Windows fabricado, presupuesto como libre global ni tuple mezclado con NVML. G07/N02 físicos siguen pendientes. |
-| Driver date GPU | Linux: ausente/unsupported con motivo por DRM/sysfs, NVML o merge, politica G08 probada (LINUX_GPU_DRIVER_DATE.md). DRM date obsoleto/placeholder y versiones API no son fecha verificada de publicacion/instalacion. No fuente positiva Linux; no inferir BIOS/mtime/build. Windows conserva proveedor separado. |
-| OpenGL version | Linux: contexto desktop EGL/GLX opt-in por PCI y perfiles maximos GLX declarados separados de GL_VERSION por Metric (LINUX_CURRENT_GLX.md, LINUX_CURRENT_OPENGL.md). No crea contextos ni prueba maximo fisico/headless. Otros vendors sin identidad quedan unknown. G07/N02 fisicos y M04 Windows siguen abiertos. |
-| Notificaciones por app | Requiere observar el bus/portal desde que PCInsight empieza; el SO no conserva un contador universal. |
-| Historial entre reinicios | `HistoryStore` legacy y `WindowsHistoryStore` para informe Windows con disponibilidad por campo, en archivos separados; el consumidor debe cargar, combinar y guardar con coordinación propia. No hay registro automático en segundo plano. Ver WINDOWS_HISTORY_STORE.md. |
-| Startup impact | Núcleo/observador/candidatos + overlay explícito, deadline ante fallos, finales de hijos (STARTUP_CHILD_EXIT.md) y persistencia (STARTUP_STORE.md). Capturador de referencia end-to-end verificado (STARTUP_CAPTURE.md). Causa automática/captura temprana y procesos ajenos breves pendientes. Monitor sin overlay sigue not_measured. |
-| Publisher/description amigable | Startup Linux tiene editor declarado AppStream opt-in, estimated, nunca firmante/propietario del ejecutable. Sin coincidencia o con ambiguedad/error queda unknown; no se infiere de username/Exec. LINUX_STARTUP_PUBLISHER.md. XDG/procfs no garantizan metadata para cada app. |
-| Estado de servicios oneshot | Resuelto para systemd por ActiveState/SubState: active/exited no se reporta running. Otros init managers pendientes. |
-| Control OpenRC/runit/s6 | No comparten una API universal; faltan adaptadores específicos. |
-| Sesiones Windows | Inventario WTS opt-in: cuenta/dominio/estado y CPU/RAM visibles estimated por ID de sesión del token + cuenta exacta, incluso con procesos ocultos. Ver WINDOWS_USERS.md y WINDOWS_USER_RESOURCES.md. Disco/red por proceso y acciones pendientes; no se publican ceros inventados. |
-| Startup Windows | Inventario Run HKCU/HKLM con vistas WOW64 y archivos de carpetas Startup conocidas; WINDOWS_STARTUP_REGISTRY.md / WINDOWS_STARTUP_FOLDERS.md. Opt-in de metadatos .lnk/.url con presupuestos (WINDOWS_SHORTCUT.md / WINDOWS_INTERNET_SHORTCUT.md), sin resolución del shell/apertura de URL. CompanyName estimated separado de consulta Authenticode opt-in, política local/cache-only sin revocación (WINDOWS_STARTUP_PUBLISHER.md / WINDOWS_STARTUP_SIGNATURE.md). Windows70/70, Linux54/54 y consumidores instalados; explorer.exe nativo LONG0, Microsoft Windows. Registro/archivo no prueba habilitación: status unknown, impacto not_measured. Catálogos/firmas múltiples/revocación vigente, resolución efectiva/tareas/paquetes, aprobación y acciones pendientes. |
-| Backend Windows | CPU/RAM/SMBIOS, procesos/servicios/red/discos, sesiones WTS con sumas CPU/RAM visibles, GPU DXGI/PDH/KMT y CPU app history observado con persistencia separada (WINDOWS_APP_HISTORY.md / WINDOWS_HISTORY_STORE.md) implementados con límites documentados. Compresión estable, hardware multigrupo, otros campos GPU, startup/red y disco por proceso/control de sesiones, red/notificaciones del historial Windows pendientes. |
+| Per-process/user/app networking | Not available in procfs; requires eBPF/cgroup accounting with privileges and kernel support. |
+| GPU 3D/copy/compute engines | Opt-in Monitor/Sampler pipeline (LINUX_DRM_MONITOR.md), exact AMDGPU/i915/Xe taxonomy (LINUX_DRM_CLASSES.md), busy/total cycle pairs (LINUX_DRM_CYCLES.md), and cycles/maxfreq alternative (LINUX_DRM_MAXFREQ.md), with separate sums by basis. Separate linux_drm report, not global GPU load. Linux 49/49 and Windows 62/62, installed consumers run. Other drivers/classes, non-PCI platform GPUs, hardware coverage, and physical validation remain pending. |
+| NVIDIA GPU | NVML provider implemented (model/PCI/utilization/memory/temperature/driver). Physical NVIDIA validation pending: available machine is AMD. No 3D/copy/MIG engine coverage. See GPU_NVML.en.md. |
+| Linux DRM/sysfs GPU and memory | G06 audited and fixed: separate LinuxGpuSysfsDetails VRAM/GTT, estimated headroom, labeled sensors, real module/version, and inventory diagnostics (LINUX_GPU_TELEMETRY.md). No fabricated Windows-style shared memory, budget as global free memory, or mixing tuples with NVML. G07/N02 physical validation pending. |
+| GPU driver date | Linux: absent/unsupported with reason from DRM/sysfs, NVML, or merge; G08 policy tested (LINUX_GPU_DRIVER_DATE.md). Obsolete or placeholder DRM dates and API versions are not verified release/install dates. No positive Linux source; do not infer from BIOS/mtime/build. Windows retains a separate provider. |
+| OpenGL version | Linux: opt-in desktop EGL/GLX context by PCI, with declared maximum GLX profiles separate from GL_VERSION via Metric (LINUX_CURRENT_GLX.md, LINUX_CURRENT_OPENGL.md). Does not create contexts or validate physical/headless maximum. Other vendors without identity remain unknown. G07/N02 physical and M04 Windows remain open. |
+| Per-app notifications | Requires observing the bus/portal from the time PCInsight starts; the OS does not keep a universal counter. |
+| History across reboots | Legacy `HistoryStore` and `WindowsHistoryStore` for the Windows report with per-field availability use separate files. The consumer must coordinate loading, merging, and saving. No automatic background logging. See WINDOWS_HISTORY_STORE.en.md. |
+| Startup impact | Core/observer/candidates plus explicit overlay, deadline on failures, child exits (STARTUP_CHILD_EXIT.md), and persistence (STARTUP_STORE.md). Reference capture tool verified end-to-end (STARTUP_CAPTURE.md). Automatic cause/early capture and short-lived external processes remain pending. Monitor without overlay remains not_measured. |
+| Friendly publisher/description | Linux startup has a declared, opt-in, estimated AppStream publisher, never the executable signer/owner. No match, ambiguity, or error leaves it unknown; not inferred from username or Exec. LINUX_STARTUP_PUBLISHER.en.md. XDG/procfs do not guarantee metadata for each app. |
+| Oneshot service state | Resolved for systemd through ActiveState/SubState: active/exited is not reported as running. Other init managers pending. |
+| OpenRC/runit/s6 control | No universal API is shared; specific adapters are missing at this checkpoint. |
+| Windows sessions | Opt-in WTS inventory: account/domain/status plus estimated visible CPU/RAM by token session ID and exact account, even with hidden processes. See WINDOWS_USERS.md and WINDOWS_USER_RESOURCES.en.md. Per-process disk/network and actions pending; no invented zeros. |
+| Windows startup | HKCU/HKLM Run inventory with WOW64 views and known Startup-folder files; WINDOWS_STARTUP_REGISTRY.md / WINDOWS_STARTUP_FOLDERS.en.md. Opt-in .lnk/.url metadata with budgets (WINDOWS_SHORTCUT.md / WINDOWS_INTERNET_SHORTCUT.md), without shell resolution or opening URLs. Estimated CompanyName separate from opt-in Authenticode query, with local/cache-only policy and no revocation (WINDOWS_STARTUP_PUBLISHER.md / WINDOWS_STARTUP_SIGNATURE.md). Windows 70/70, Linux 54/54, installed consumers; native explorer.exe LONG 0, Microsoft Windows. Registry/file does not establish enabled state: status unknown, impact not_measured. Catalogs/multiple signatures/current revocation, effective resolution/tasks/packages, approval, and actions pending. |
+| Windows backend | CPU/RAM/SMBIOS, processes/services/network/disks, WTS sessions with visible CPU/RAM sums, DXGI/PDH/KMT GPU, and observed app CPU history with separate persistence (WINDOWS_APP_HISTORY.md / WINDOWS_HISTORY_STORE.md) implemented with documented limits. Stable compression, multi-group hardware, other GPU fields, startup, per-process network and disk, session control, and Windows history network/notifications remain pending. |
 
-Los elementos pendientes no pueden resolverse de forma correcta con una única lectura “universal”. Se implementarán mediante proveedores opcionales incluidos en PCInsight, seleccionados en runtime y sin exigir programas de línea de comandos.
+The pending items cannot be covered correctly by a single “universal” read.
+They will use optional providers included in PCInsight, selected at runtime
+without requiring command-line programs.

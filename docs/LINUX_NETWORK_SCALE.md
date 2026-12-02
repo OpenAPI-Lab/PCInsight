@@ -1,87 +1,99 @@
-# Selecciones Linux mayores de 64 procesos
+# Linux selections larger than 64 processes
 
-Revision97, 2026-10-24. El limite estructural publico pasa a 1024 procesos
-(`LinuxProcessNetworkSampler::max_processes`). El registro por proceso conserva
-16 namespaces observados, hasta 16384 buckets. No es soporte ilimitado ni una
-promesa de frecuencia de refresco. Recompilar biblioteca y consumidores porque
-cambia una constante publica constexpr; no cambia el layout de los informes.
+Revision 97, 2026-10-24. The public structural limit increases to 1,024
+processes (`LinuxProcessNetworkSampler::max_processes`). Each process's
+registry retains a limit of 16 observed namespaces, for up to 16,384 buckets.
+This is not unlimited support or a promised refresh rate. Rebuild the library
+and consumers because a public constexpr changes; report layouts do not.
 
-## Lotes y continuidad
+## Batches and continuity
 
-En modo observado, cada productor RAW sigue aceptando como maximo 64 actores.
-La seleccion completa se reparte en lotes disjuntos de hasta64. Con N procesos,
-el inicio usa ceil(N/64) lotes, tres programas/tres links/dos mapas por lote y
-una consulta de identidad compartida con compuerta. El backend publico conserva
-N pidfds propios: N+6+8*ceil(N/64) FDs persistentes inicialmente. La admision
-visible conserva ademas N pidfds del owner (2N+6+8*ceil(N/64)). No se modifica
-RLIMIT_NOFILE, memlock, capacidades ni configuracion para hacer que quepan.
+In observed mode, each RAW producer still accepts at most 64 actors. The
+complete selection is split into disjoint batches of up to 64. For N
+processes, startup uses ceil(N/64) batches, with three programs, three links,
+and two maps per batch, plus one shared gated identity query. The public
+backend owns N pidfds, for an initial count of N+6+8*ceil(N/64) persistent FDs.
+Visible admission also retains N pidfds in the selection owner, for a total
+of 2N+6+8*ceil(N/64). The library does not change RLIMIT_NOFILE, memlock,
+capabilities, or configuration to accommodate the selection.
 
-Una actualizacion retira rutas antiguas ANTES de agregar reemplazos; los actores
-retenidos conservan productores/contadores sin reinicio. Nuevos/readmitidos usan
-mapas nuevos, nunca slots retirados ni contadores del intervalo excluido. Las
-altas se dividen tambien en lotes de hasta64. Tras churn puede haber G lotes
-fragmentados:1<=G<=N, no siempre ceil(N/64). Coste persistente N+6+8G (o 2N+6+8G
-con admision); NO tres sondas constantes independientemente de las actualizaciones.
-La nueva seleccion renueva epoch y resetea todas las tasas, no los contadores
-retenidos. Un refresh de admision sin cambio de conjunto conserva epoch/tasas.
-Cada programa sigue ejecutando su filtro por lote al ocurrir una operacion de
-red; el coste crece con G. El historial en memoria de Sampler tambien crece con
-numero de buckets y muestras retenidas; dimensionarlo en el consumidor. No se
-promete que16384 buckets completos a1Hz sean apropiados para cualquier maquina.
+An update removes old routes BEFORE adding replacements. Retained actors
+keep their producers and counters without restarting. New and readmitted
+actors use new maps, never retired slots or counters from the excluded
+interval. Additions are also split into batches of up to 64. After selection
+changes, there can be G fragmented batches with 1 <= G <= N, not always
+ceil(N/64). The persistent cost is N+6+8G (or 2N+6+8G with admission), NOT a
+constant three probes regardless of updates. A changed selection creates a
+new epoch and resets all rates, not retained counters. An admission refresh
+with the same set preserves the epoch and rates. Each program still runs
+its batch filter on a network operation, so cost grows with G. Sampler's
+in-memory history also grows with the number of buckets and retained samples;
+size it in the caller. A full 16,384 buckets at 1 Hz is not promised to be
+suitable for every machine.
 
-Se conserva coherencia por lote, barrido nominal completo <=1s, NO snapshot
-atomico entre lotes. La admision visible mantiene presupuesto cooperativo de5s,
-no un plazo duro ni una ampliacion automatica para conjuntos grandes. Un fallo
-al admitir un lote posterior cierra TODOS los lotes y pidfds, no publica un prefijo.
-Una lectura incoherente/denegada/agotada no inventa ceros ni tasas. Los rechazos
-de forma/capacidad en seleccion manual preservan la captura previa; un refresh
-visible autorizado fallido cierra TODO conforme al contrato existente.
+Per-batch consistency and a complete nominal sweep of at most one second
+are retained, NOT an atomic snapshot across batches. Visible admission keeps
+its cooperative five-second budget, not a hard deadline or an automatic
+extension for larger sets. Failure to admit a later batch closes ALL batches
+and pidfds rather than publishing a prefix. Inconsistent, denied, or
+budget-exhausted reads do not invent zeros or rates. Invalid shape or excess
+capacity in manual selection leaves the prior capture intact. A failed
+authorized visible refresh closes EVERYTHING under the existing contract.
 
-Estricto/declarado conservan el productor por fila (mucho mayor coste de FDs/
-sondas), aunque el limite estructural compartido sea1024; no se les atribuye el
-coste ni la validacion nativa del modo observado. Declarado cuenta filas
-PID/start/cookie, no procesos unicos. Ningun modo utiliza CLI externas.
+Strict and declared modes retain per-row producers, with much higher FD and
+probe costs, even though the shared structural limit is 1,024. They do not
+inherit the observed mode's costs or native validation. Declared mode counts
+PID/start/cookie rows, not unique processes. No mode uses external CLIs.
 
-## Admision y consumidores
+## Admission and consumers
 
-El owner, puente estricto de inventario, planificador strict_all/verified_only,
-proyeccion publica y Monitor/Sampler usan la misma capacidad. Mas1024 elegibles
-rechaza TODO, no first1024/truncamiento/rotacion. El inventario puede seguir
-describiendo hasta100000 entradas; las exclusiones explicitas no consumen slots
-de captura, pero siguen visibles con PID/estado/motivo. No se inicia captura
-automaticamente por subir el limite, por construir objetos ni por activar flags.
+The selection owner, strict inventory bridge, strict_all/verified_only
+planner, public projection, and Monitor/Sampler use the same capacity.
+More than 1,024 eligible processes rejects the ENTIRE set, without taking
+the first 1,024, truncating, or rotating. The inventory can still describe
+up to 100,000 entries. Explicit exclusions do not consume capture slots,
+but remain visible with PID, state, and reason. Raising the limit, creating
+objects, or setting flags does not automatically start capture.
 
-## Verificacion
+## Verification
 
-Fixtures acotados:65/129/1024 actores en lotes de64, hasta16384 buckets, cuatro
-tasas por bucket/sumas UID, retiro/readmision/origen/gap/reset epoch y rechazo
-de1025 sin truncar. Fallo/excepcion al crear un lote posterior en inicio/update
-debe cerrar lo ya abierto. Owner/inventario/controlador/politica/proyeccion y
-Monitor/worker verifican el nuevo limite con checks activos en Release.
+Bounded fixtures cover 65/129/1,024 actors in batches of 64, up to 16,384
+buckets, four rates per bucket and UID sums, removal/readmission, retained
+counter origin, gaps, epoch reset, and rejection of 1,025 without truncation.
+Failure or an exception when creating a later batch during start/update must
+close earlier resources. Owner, inventory, controller, policy, projection,
+and Monitor/worker tests verify the new limit with Release checks active.
 
-El harness nativo admite el flag explicito --authorized-private-capacity65:
-solo hijos privados elegidos manualmente, nada de /proc global ni procesos
-ajenos; guardias60s/55s y limpieza de hijos/FDs. El flag no es autorizacion del
-usuario por si mismo. Incluye la admision nativa del mismo conjunto privado
-inyectando SOLO el enumerador: comprueba presupuesto vigente, censo owner+
-captura, metadata/red pareadas y refresh igual que no reinicia tasas/origen.
-Resultados finales y logs work/network-scale-* en el TXT.
-1024 procesos reales y namespaces heterogeneos no se certifican con fixtures.
+The native harness accepts the explicit flag `--authorized-private-capacity65`
+for manually selected private children only, with no global /proc enumeration
+or unrelated processes. It uses 60 s/55 s watchdogs and cleans up children
+and FDs. The flag does not itself constitute user authorization. The harness
+also tests native admission for the same private set by injecting ONLY the
+enumerator. It checks the existing budget, combined owner/capture FD count,
+paired metadata and network results, and unchanged refresh preserving rates
+and counter origin. Final results and `work/network-scale-*` logs are recorded
+in the TXT. Fixtures do not certify 1,024 real processes or heterogeneous
+namespaces.
 
-Resultado revision97: Linux133/133 sin skips, siete fixtures10veces (70), MSVC
-siete fixtures10veces (70). Consumidor instalado recompilado/enlazado/ejecutado
-exit0 con asserts1024procesos/16384buckets. Su primer build detecto un assert
-viejo1024buckets que se actualizo al nuevo contrato sin relajar la comprobacion;
-log inicial conservado. Builds finales sin nuevos warnings C++/D9025 esperado.
+Revision 97 results: Linux 133/133 without skips, seven fixtures repeated
+ten times each (70 runs), and seven MSVC fixtures repeated ten times each
+(70 runs). The installed consumer was rebuilt, linked, and exited 0 with
+assertions for 1,024 processes and 16,384 buckets. Its first build found an
+old 1,024-bucket assertion; it was updated to the new contract without
+weakening the check, and the initial log was preserved. Final builds had
+no new C++ warnings; D9025 was expected.
 
-Nativo65 privado PUBLICO+admision restringida PASS: censo87FDs captura y152FDs
-con owner, dos lotes; contadores/rates UDP por actor y suma UID, epoch/metadata
-pareados y refresh igual conserva baseline, padre excluido, FDs limpios/todos
-hijos normales. Guardias60s/55s y presupuestos1s/5s SIN ampliarlos. Fases del
-ensayo final:PUBLICO iniciado1242ms/stop2679ms, admision4206ms/stop5678ms desde
-inicio del harness; no garantia de latencia. Regresion nativa17 de ventanas/
-updates/TCP-UDP/IPv4-IPv6/gap/fork tambien positiva. Logs native65-final y
-native17-regression. No prueba full /proc ni autorizacion ampliada inferida.
-F03 sigue abierta por validacion/cobertura de vista real; permiso temporal WSL
-solicitado al usuario y no recibido en esta revision. TXT manda sobre ClickUp.
-Espejo97 confirmado: comentario90140272937319; titulo/estados historicos intactos.
+Native private 65-actor PUBLIC capture and restricted admission PASSED:
+87 FDs for capture and 152 with the owner, in two batches. The test checked
+per-actor UDP counters and rates, the UID sum, matching epoch and metadata,
+unchanged refresh retaining the baseline, parent exclusion, clean FD counts,
+and normal child exits. The 60 s/55 s watchdogs and 1 s/5 s budgets were NOT
+extended. Final harness timestamps: public capture started at 1,242 ms and
+stopped at 2,679 ms; admission started at 4,206 ms and stopped at 5,678 ms.
+These are not latency guarantees. The native 17-actor regression also passed
+for windows, updates, TCP/UDP, IPv4/IPv6, gaps, and fork. Logs: native65-final
+and native17-regression. This does not test the full /proc view or imply
+broader authorization. At this revision F03 remains open for live-view
+validation and coverage; temporary WSL permission was requested and not yet
+received. The TXT takes precedence over ClickUp. Revision 97 mirror confirmed:
+comment 90140272937319; historical title and states were unchanged.

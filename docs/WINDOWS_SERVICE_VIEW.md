@@ -1,102 +1,110 @@
-# Abrir detalles de un servicio Windows
+# Opening Windows service details
 
-Implementado2026-10-19. `open_windows_service(internal_name)`, en
-`pcinsight/windows_services.hpp`, consulta SCM directamente para un panel propio
-del GUI. No inicia procesos, editores, services.msc, shells ni UAC. Funciona con
-los permisos actuales. No necesita enumerar todos los servicios primero.
+Implemented on 2026-10-19. `open_windows_service(internal_name)` in
+`pcinsight/windows_services.hpp` queries SCM directly for the caller's GUI
+panel. It does not start processes, editors, services.msc, a shell, or UAC.
+It uses current permissions and does not need to enumerate all services first.
 
 ```cpp
 const auto opened = pcinsight::open_windows_service(selected.id);
 if (opened.result && opened.view) {
     const auto& details = *opened.view;
     if (pcinsight::metric_is_known(details.description)) {
-        // Incluso "" es una descripción vacía conocida.
+        // Even "" is a known empty description.
         show_description(*details.description.value);
     }
 }
 ```
 
-El resultado exterior contiene ActionResult y una vista opcional. En una
-respuesta de esta función, éxito implica vista presente, y error implica vista
-ausente. Entradas inválidas, no encontrado, permiso denegado, otros errores
-Win32 y plataforma no soportada se distinguen. Se rechazan vacío, NUL, barras,
-UTF-8 inválido, más de1024bytes o más de256unidades UTF-16 antes de abrir SCM.
-Fuera de Windows devuelve not_supported sin consultar el sistema.
+The outer result contains ActionResult and an optional view. Success means
+the view is present; an error means it is absent. Invalid input, not found,
+permission denial, other Win32 errors, and unsupported platforms are distinct.
+Empty input, NUL, slashes, invalid UTF-8, more than 1,024 bytes, or more than
+256 UTF-16 code units are rejected before opening SCM. Outside Windows, the
+function returns not_supported without querying the system.
 
-La vista aporta nombre interno solicitado, display_name, description,
-load_order_group, status, native_service_type y process_id. Todos salvo el
-identificador usan Metric. SCM se abre CONNECT; se fija primero un handle con
-QUERY_STATUS y se pide QUERY_CONFIG por separado. Así, configuración denegada
-no oculta un estado legible ni dispara elevación. El handle de estado impide
-reabrir un objeto reemplazado con el mismo nombre mientras vive la consulta.
+The view includes the requested internal name, display_name, description,
+load_order_group, status, native_service_type, and process_id. All but the
+identifier use Metric. SCM is opened with CONNECT. The status handle is
+pinned first with QUERY_STATUS, and QUERY_CONFIG is requested separately.
+Denied configuration access therefore does not hide readable status or
+trigger elevation. The status handle prevents a replacement object with
+the same name from being opened during the query.
 
-Campos de configuración vacíos/nulos son cadenas vacías conocidas; denegación,
-fallo, datos inválidos y límites agotados son ausencia con motivo, no vacío.
-permission_required distingue permisos. Otros fallos de campo usan unsupported
-con operación/código: ese enum no distingue por sí solo todos los errores;
-conservar note. Un fallo global de estado no devuelve una vista parcialmente
-exitosa. No hay fallback a caché, registro, archivos ni utilidades.
+Empty or null configuration fields are known empty strings. Denial, failure,
+invalid data, and exceeded bounds yield absence with a reason, not an empty
+string. permission_required identifies permission issues. Other field errors
+use unsupported with the operation and code. That enum alone does not
+distinguish every error, so preserve note. A global status failure does not
+return a partially successful view. No fallback to caches, the registry,
+files, or external tools.
 
-El grupo es explícitamente **de orden de carga**, no de alojamiento svchost.
-La descripción es texto SCM crudo; referencias indirectas `@...` se conservan,
-no se cargan DLLs ni se obtiene texto de rutas remotas. El GUI debe tratarlo
-como texto, nunca como comando/HTML. No se anuncia resolución amigable universal.
-No se exponen rutas de ejecutables/cuentas/secretos como parte de esta API.
+The group is explicitly a **load-order** group, not a svchost hosting group.
+Description is raw SCM text. Indirect `@...` references are preserved without
+loading DLLs or retrieving text from remote paths. The GUI should treat it as
+text, never as a command or HTML. Universal friendly resolution is not claimed.
+The API does not expose executable paths, accounts, or secrets.
 
-process_id es Metric de optional: valor exterior conocido e interior vacío
-significa que el estado observado no proporciona un PID publicable (stopped,
-start_pending, stop_pending), NO PID0 ni prueba de que no exista ningún proceso.
-Running/paused/pause_pending/continue_pending publican solo PID no nulo; estado
-desconocido o PID0 inesperado quedan sin dato. Un PID no autentica un proceso
-ni es un token checked para terminarlo. Para acciones sobre servicios, usar el
-nombre interno con control_service, nunca terminar el anfitrión por este PID.
+process_id is a Metric containing an optional value. A known outer value
+with an empty inner value means the observed state does not supply a publishable
+PID (stopped, start_pending, stop_pending). It does NOT mean PID 0 or prove
+that no process exists. Running, paused, pause_pending, and continue_pending
+publish only nonzero PIDs; unknown state or unexpected PID 0 remains absent.
+A PID does not authenticate a process and is not a checked termination token.
+For service actions, use the internal name with control_service, never
+terminate the host based on this PID.
 
-Se admiten servicios Win32 propios/compartidos, no drivers del kernel. Dos
-buffers8KiB, punteros/rangos/alineación/terminadores y UTF-16 comprobados,
-sin crecimiento/reintentos no acotados. La salida necesaria de QueryServiceConfig
-solo está documentada para insuficiencia de buffer, por lo que no se utiliza
-como longitud de datos válidos en éxito. Inicializar a0xFF evita que ceros del
-buffer previo inventen terminadores. Handles RAII incluso en excepciones.
-No hay snapshot atómico: estado y campos de configuración se consultan en
-instantes distintos. Windows controla los timeouts RPC; no es una API realtime.
+Own-process and shared-process Win32 services are supported, not kernel
+drivers. Two 8 KiB buffers are used; pointers, ranges, alignment, terminators,
+and UTF-16 are checked without unbounded growth or retry. QueryServiceConfig's
+required-size output is documented only for insufficient-buffer failures,
+so it is not used as the valid data length on success. Initializing to 0xFF
+prevents old buffer zeros from fabricating terminators. Handles use RAII even
+on exceptions. Status and configuration are queried at different instants,
+not in an atomic snapshot. Windows controls RPC timeouts; this is not a
+real-time API.
 
-## Verificación y cierre M07
+## Verification and M07 completion
 
-`tests/windows_service_view.cpp`: fixtures de derechos mínimos, entrada inválida
-antes de SCM, no encontrado/denegación/estado truncado/driver rechazado,
-configuración parcial, buffer insuficiente, strings nulas/vacías, punteros
-fuera de rango/desalineados/sin terminador y UTF-16 inválido, referencias
-indirectas, estados1..7/desconocido/PID0 y cierre de handles. Consulta nativa
-read-only positiva:8servicios abiertos,8descripciones y8grupos conocidos.
+`tests/windows_service_view.cpp` fixtures cover minimal rights, invalid
+input before SCM access, not found/denied/truncated status/rejected drivers,
+partial configuration, insufficient buffers, null or empty strings,
+out-of-range/misaligned/unterminated pointers, invalid UTF-16, indirect
+references, states 1–7/unknown/PID 0, and handle cleanup. The read-only native
+query succeeded: eight services opened, with eight known descriptions and
+eight known groups.
 
-`tests/windows_actions_native.cpp`: lanza solo su propio ejecutable con un
-modo hijo privado que valida argumentos literales (espacios, vacío, comillas,
-barra final) y confirma por evento único. El hijo no hace E/S de usuario/red
-y se apaga a15s si pierde al padre. Se obtiene FILETIME en handle propio,
-se rechazan tokens obsoletos para EcoQoS/terminación, se comprueba hijo vivo,
-se activa/desactiva EcoQoS checked y se relee el bit solicitado. Después se
-termina checked y se confirma señalización en el mismo handle/exit1.
-RAII intenta limpiar el hijo privado también ante excepción. No toca procesos
-ajenos, no eleva ni cambia la política del padre. EcoQoS sigue siendo solicitud
-energética, no ahorro efectivo ni modo combinado/prioridad del Task Manager.
+`tests/windows_actions_native.cpp` launches only its own executable in a
+private child mode that checks literal arguments (spaces, empty argument,
+quotes, and trailing backslash) and confirms them through a unique event.
+The child performs no user or network I/O and shuts down after 15 seconds
+if it loses the parent. The test obtains FILETIME through its own handle,
+rejects stale EcoQoS/termination tokens, checks that the child is alive,
+toggles checked EcoQoS, and reads the requested bit back. It then uses
+checked termination and confirms signaling on the same handle and exit code 1.
+RAII attempts to clean up the private child on exceptions too. It touches no
+unrelated processes, does not elevate, and leaves the parent's policy unchanged.
+EcoQoS remains an energy policy request, not evidence of savings or a combined
+Task Manager mode with priority changes.
 
-Positivos nativos de ambas pruebas;20repeticiones de cada una(40ejecuciones).
-La validación de start/stop/restart SCM de revision36 se conserva en
-[WINDOWS_SERVICES.md](WINDOWS_SERVICES.md), con servicio privado autorizado,
-registro/copia/directorio eliminados. Esta revisión NO repite la mutación SCM.
-M07 cierra inventario/control/abrir detalles/launch/end/EcoQoS soportados y su
-validación aislada. El helper UAC productivo sigue L05; M02 recursos/red por
-proceso, M06 sesiones, N01 CI/toolchains y N03 auditoría final no se cierran.
-Más versiones/hardware y mejoras como descripción localizada, grupo svchost,
-cierre cooperativo específico de aplicación o modo combinado no se anuncian
-implementadas. No se sustituye una acción pendiente por un éxito simulado.
+Both native tests passed, with 20 repetitions each (40 runs). Revision 36
+SCM start/stop/restart validation is retained in [Windows services](WINDOWS_SERVICES.md):
+an authorized private service was used, then its registration, copy, and
+directory were removed. This revision does NOT repeat the SCM mutation.
+M07 closes the supported inventory, control, details, launch, forced end, and
+EcoQoS scope and its isolated validation. The production UAC helper remains
+L05. M02 process resources/network, M06 sessions, N01 CI/toolchains, and N03
+final audit are not closed. Additional versions and hardware and features such
+as localized descriptions, svchost grouping, app-specific cooperative close,
+or combined efficiency mode are not claimed. A simulated success does not
+replace a pending action.
 
-API adicional sin cambios de layouts anteriores/ABI virtual/SystemSnapshot/
-historial; se recompilan/relinkan consumidores instalados en Linux y Windows
-para comprobar exportación/enlace. Evidencias en work/service-view-*.log.
-Regresión final: Windows121/121 y Linux108/108 Release; consumidores instalados
-ambos recompilados/relinkados/ejecutados exit0. Builds finales sin warnings.
+The additive API changes no prior layouts, virtual ABI, SystemSnapshot, or
+history. Installed Linux and Windows consumers were rebuilt and relinked to
+verify exports and linking. Evidence: work/service-view-*.log. Final Release
+regression: Windows 121/121 and Linux 108/108. Both installed consumers were
+rebuilt, relinked, and exited 0. Final builds had no warnings.
 
-Referencias primarias:
+Primary references:
 [QueryServiceConfigW](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-queryserviceconfigw),
-[QueryServiceStatusEx](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-queryservicestatusex).
+and [QueryServiceStatusEx](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-queryservicestatusex).

@@ -1,85 +1,96 @@
-# Cachés CPU Linux: instancias compartidas, no solo CPU 0
+# Linux CPU caches: shared instances, not just CPU 0
 
-`CpuInfo.l1_bytes/l2_bytes/l3_bytes` son bytes de instancias distintas que sysfs
-expone como alcanzables por los CPU en línea. Se suman cachés Data/Instruction
-separadas; una caché compartida por varios hilos se cuenta una sola vez. No son
-la capacidad por hilo, ni la suma ingenua de todas las filas `index*`.
+`CpuInfo.l1_bytes/l2_bytes/l3_bytes` are byte totals for distinct cache
+instances exposed by sysfs and reachable by online CPUs. Separate Data
+and Instruction caches are added; a cache shared by several threads is
+counted once. These are neither per-thread capacities nor a simple sum of
+every `index*` row.
 
-El lector anterior usaba solo `cpu0/cache`: podía omitir otros núcleos/sockets y
-fallaba si CPU 0 no estaba disponible. Ahora lee `online` y `cpuN/cache/index*`
-para todos los CPU enumerados, directamente con C++/sysfs, sin lscpu, dmidecode,
-subprocesos, instalaciones adicionales ni acceso al BIOS o escrituras al kernel.
-No hay fallback que invente datos cuando el kernel/hipervisor los oculta.
+The previous reader used only `cpu0/cache`. It could miss other cores or
+sockets and failed when CPU 0 was unavailable. It now reads `online` and
+`cpuN/cache/index*` for each listed CPU directly through C++ and sysfs.
+It does not use lscpu, dmidecode, subprocesses, extra installations,
+BIOS access, or kernel writes. No fallback fabricates values when the
+kernel or hypervisor hides them.
 
-## Identidad y cobertura
+## Identity and coverage
 
-Cada fila requiere `level`, `type`, `size`, `shared_cpu_list`. La identidad usada
-es (nivel, tipo, lista de CPU compartidos normalizada), no el número de `index`
-ni un nombre/modelo comercial. No depende del atributo opcional `id`.
+Each row requires `level`, `type`, `size`, and `shared_cpu_list`.
+Identity is the tuple of level, type, and normalized shared CPU list,
+not the `index` number or a retail name or model. The optional `id`
+attribute is not required.
 
-Para publicar un nivel:
+To publish a level:
 
-- Todos los CPU en línea deben tener el mismo conjunto de tipos para ese nivel.
-- Unified no puede mezclarse con Data/Instruction en el mismo nivel.
-- Solo se admite una fila por (CPU, nivel, tipo). Topologías no representables
-  por esta política conservadora quedan desconocidas, no se suman a ciegas.
-- Cada grupo debe contener al CPU que lo reporta; todos sus miembros en línea
-  deben reportar exactamente el mismo grupo y tamaño para ese tipo/nivel.
-- Tamaños y suma deben ser positivos y caber en uint64. No se devuelve un total
-  parcial si falta un miembro, hay solapamientos contradictorios o discrepancias.
+- All online CPUs must report the same set of types for that level.
+- Unified cannot be mixed with Data or Instruction at the same level.
+- Only one row per CPU, level, and type is allowed. Topologies that cannot
+  be represented under this conservative policy remain unknown rather
+  than being summed blindly.
+- Each group must contain the CPU reporting it. All online members must
+  report exactly the same group and size for that type and level.
+- Sizes and the sum must be positive and fit in uint64. No partial total
+  is returned if a member is missing, overlaps conflict, or values disagree.
 
-Los miembros fuera de línea pueden figurar en una lista compartida; no se exige
-leer sus directorios. Su caché solo se incluye si también es alcanzable desde
-un CPU en línea. Un nivel completamente ausente queda sin valor, no en cero.
-La cobertura se valida por nivel: una incoherencia L1 no borra un L2 intacto.
-Un fallo de lectura/parseo que impida conocer el inventario invalida toda la
-lectura; no se presume qué nivel escondía el archivo ilegible.
+Offline members can appear in a shared list; their directories do not
+have to be read. Their cache is included only if it is also reachable
+from an online CPU. A wholly absent level has no value, not zero.
+Coverage is validated per level, so an L1 inconsistency does not erase
+an intact L2. A read or parse failure that prevents inventory discovery
+invalidates the whole read. The reader does not guess which level an
+unreadable file might have hidden.
 
-Dos inventarios completos consecutivos deben coincidir; además `online` debe
-coincidir al inicio/final de cada lectura. Esto detecta cambios observables,
-no es una transacción del kernel: un cambio y reversión entre lecturas puede
-escapar. Valores presentes llevan `Support::estimated` y nota de alcance.
-Cada llamada limpia los tres valores anteriores antes de publicar el resultado.
+Two consecutive complete inventories must match. The `online` value
+must also agree at the beginning and end of each read. This detects
+observable changes but is not a kernel transaction; a change followed by
+a reversal can go undetected. Present values carry `Support::estimated`
+and a scope note. Each call clears all three previous values before
+publishing its result.
 
-## Límites y alcance
+## Limits and scope
 
-CPU lists: rangos decimales uint32, sin duplicados/solapamientos, hasta 4096 IDs
-por lista y 64 KiB de texto. Se normaliza el orden. `size` acepta el formato
-entero positivo con sufijo K, convierte unidades de 1024 bytes y comprueba
-overflow; no acepta signos, texto residual ni unidades adivinadas.
+CPU lists accept decimal uint32 ranges with no duplicates or overlap,
+up to 4,096 IDs and 64 KiB of text per list. Ordering is normalized.
+`size` accepts a positive integer with a K suffix, converts units of
+1,024 bytes, and checks for overflow. Signs, trailing text, and guessed
+units are not accepted.
 
-Hasta 64 índices y 128 entradas de directorio visitadas por CPU; hasta 65536
-filas y 1048576 IDs compartidos acumulados por inventario. Cada archivo tiene
-límite de 64 KiB (`size`, 64 caracteres); nivel válido 1..64, publicación solo
-L1..L3. Superar límites produce ausencia, no truncamiento. Son límites de
-trabajo/memoria, no timeout de syscalls ni soporte garantizado de todo servidor.
+Limits are 64 indices and 128 visited directory entries per CPU, and
+65,536 rows and 1,048,576 cumulative shared IDs per inventory. Each file
+is limited to 64 KiB, with a 64-character limit on `size`. Levels 1–64
+are valid, but only L1–L3 are published. Exceeding limits produces absence,
+not truncation. These are work and memory limits, not syscall timeouts
+or a guarantee of support for every server.
 
-No cuenta cachés de CPU exclusivamente offline u ocultos; no descubre una caché
-omitida de forma consistente en todos los directorios. No es capacidad disponible
-para un proceso, cuotas cgroup, afinidad/cpuset ni una garantía sobre hardware
-físico en contenedores/VM. Un sysfs ausente o restringido sigue siendo ausencia.
-Sistemas heterogéneos sin una firma común pueden quedar sin total aunque parte
-de la topología sea conocida. No se cambian campos públicos ni su layout.
+The reader does not count caches belonging exclusively to offline or
+hidden CPUs and cannot discover a cache consistently omitted from all
+directories. The values do not represent capacity available to a process,
+cgroup quotas, affinity, or a cpuset, and do not guarantee physical
+hardware facts inside a container or VM. Missing or restricted sysfs
+remains absence. Heterogeneous systems without a common signature can
+lack a total even if some topology is known. Public fields and layout
+are unchanged.
 
-## Verificación
+## Verification
 
-Fixtures portables: dos sockets, SMT, L1 separada, L2 por núcleo y L3 compartida;
-IDs dispersos, L1 unificada, CPU 0 offline, subconjunto online, orden de filas,
-niveles ausentes, grupos/tamaños/tipos contradictorios, duplicados, ceros,
-unidades/números inválidos, overflow y límites. En Linux, árbol sysfs privado
-prueba además lectura completa, fallos de archivos, tamaño excesivo y limpieza
-de valores anteriores. Release conserva asserts.
+Portable fixtures cover two sockets, SMT, split L1, per-core L2, shared
+L3, sparse IDs, unified L1, offline CPU 0, online subsets, row order,
+missing levels, conflicting groups, sizes and types, duplicates, zeros,
+invalid units or numbers, overflow, and limits. On Linux, a private sysfs
+tree also checks complete reads, file failures, oversized values, and
+clearing previous values. Release keeps assertions enabled.
 
-Pasada final del 2026-10-15: Windows87/87 y Linux67/67 Release; instalación y
-consumidores externos exit0 en ambos sistemas. Prueba focalizada Linux repetida
-con salida detallada y límites finales, también exit0.
+Final run on 2026-10-15: Windows Release passed 87/87 and Linux Release
+passed 67/67. Installation and external consumers exited 0 on both
+systems. The focused Linux test was repeated with detailed output and
+the final limits and also exited 0.
 
-Pasada nativa Ubuntu WSL: inventario estable con 32 CPU
-online y 128 filas; L1=1048576B, L2=16777216B, L3=33554432B, todos estimated.
-Son los valores expuestos por la VM, no una auditoría física independiente.
-No se hizo hotplug, ni se cambió configuración o afinidad de CPU.
+Native Ubuntu WSL run: a stable inventory with 32 online CPUs and 128
+rows reported L1=1,048,576 B, L2=16,777,216 B, and L3=33,554,432 B, all
+estimated. These are VM-exposed values, not an independent physical audit.
+No hotplug, CPU configuration changes, or affinity changes were performed.
 
-Referencias primarias: [ABI sysfs CPU del kernel](https://www.kernel.org/doc/Documentation/ABI/testing/sysfs-devices-system-cpu)
-y [implementación cacheinfo del kernel](https://raw.githubusercontent.com/torvalds/linux/master/drivers/base/cacheinfo.c)
-para atributos y formato `size`/listas. La política de completitud y el alcance
-estimated son decisiones de PCInsight, no garantías adicionales del ABI.
+Primary references: the [kernel CPU sysfs ABI](https://www.kernel.org/doc/Documentation/ABI/testing/sysfs-devices-system-cpu)
+and [kernel cacheinfo implementation](https://raw.githubusercontent.com/torvalds/linux/master/drivers/base/cacheinfo.c)
+for attributes and `size` and list formats. Completeness policy and the
+estimated scope are PCInsight decisions, not additional ABI guarantees.

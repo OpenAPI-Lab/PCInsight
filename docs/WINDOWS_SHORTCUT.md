@@ -1,76 +1,84 @@
-# Metadatos guardados de accesos directos .lnk
+# Saved .lnk shortcut metadata
 
-Opt-in: include_startup_entries=true e include_windows_startup_shortcut_metadata=true
-(por defecto false). Intenta .lnk de filas winfolder:, no comandos Run;
-WINDOWS_INTERNET_SHORTCUT.md añade .url al mismo pipeline/presupuesto. Parser
-propio: no usa ShellExecute, IShellLink/Resolve, COM, extensiones,
-tracking, expansión de variables ni programas externos. Lee el archivo del
-acceso directo; nunca abre ni comprueba su destino.
+Opt-in: include_startup_entries=true and
+include_windows_startup_shortcut_metadata=true (false by default). This reads
+.lnk files from winfolder: rows, not Run commands. The [Internet Shortcut
+provider](WINDOWS_INTERNET_SHORTCUT.md) adds .url files to the same pipeline
+and budget. The library's parser does not use ShellExecute, IShellLink/Resolve,
+COM, extensions, tracking, variable expansion, or external programs. It reads
+the shortcut file and never opens or checks its target.
 
-## API y significado
+## API and meaning
 
-StartupEntry.windows_shortcut es Metric<WindowsShortcutInfo>, con métricas
-stored_local_target, arguments y working_directory. Son texto guardado, NO ruta
-resuelta/verificada, lista segura de argumentos ni autorización de lanzamiento.
-Ausencia de HasArguments se refleja como string vacío disponible: no hay texto
-de argumentos en StringData, no una certificación de la invocación efectiva.
-Working directory ausente queda sin valor.
+StartupEntry.windows_shortcut is a Metric<WindowsShortcutInfo> with
+stored_local_target, arguments, and working_directory metrics. These contain
+saved text, NOT a resolved or verified path, a safe argument list, or launch
+authorization. If HasArguments is absent, the argument metric contains an
+available empty string: StringData has no argument text, but that does not
+certify the effective invocation. An absent working directory has no value.
 
-stored_local_target concatena base/sufijo locales de LinkInfo compatible, con
-raíz de unidad absoluta; prefiere UTF-16 y admite ASCII legacy. ForceNoLinkInfo
-suprime ese campo. IDList, UNC/network, entorno, Darwin, propiedades y otros
-mecanismos no se resuelven. El texto local puede estar obsoleto o no ser el que
-Windows elegiría al lanzar. No se modifica command vacío, status unknown,
-publisher ni impacto not_measured. No se normalizan rutas relativas, interpretan
-comillas ni ejecutan argumentos. El GUI debe etiquetar/escapar texto no confiable.
+stored_local_target joins the local base path and suffix from supported
+LinkInfo with an absolute drive root. It prefers UTF-16 and accepts legacy
+ASCII. ForceNoLinkInfo suppresses the field. IDList, UNC/network, environment,
+Darwin, properties, and other mechanisms are not resolved. Local text may
+be stale or differ from what Windows would select at launch. The empty command,
+unknown status, publisher, and not_measured impact remain unchanged. The
+parser does not normalize relative paths, interpret quotes, or execute
+arguments. The GUI should label and escape untrusted text.
 
-UTF-16 se valida incluidas parejas surrogate. Legacy no ASCII queda ausente:
-no se adivina la página de códigos del sistema de origen.
+UTF-16 validation includes surrogate pairs. Non-ASCII legacy data is left
+absent; the source system's code page is not guessed.
 
-## Límites y errores
+## Limits and errors
 
-Comprueba header/CLSID, rangos/offsets usados, IDList acotado, LinkInfo local,
-StringData contada, Unicode y bloques ExtraData acotados con terminal final.
-NUL incrustado, truncamiento, trailing data y overflow de rangos se rechazan.
-NO es un validador semántico completo: payloads IDList, VolumeID y ExtraData no
-se decodifican completamente ni prueban legitimidad/selección del destino.
+The parser checks the header and CLSID, used ranges and offsets, bounded
+IDList, local LinkInfo, counted StringData, Unicode, and bounded ExtraData
+blocks with a final terminator. Embedded NULs, truncation, trailing data,
+and range overflow are rejected. This is NOT a complete semantic validator:
+IDList, VolumeID, and ExtraData payloads are not fully decoded and do not
+establish target legitimacy or selection.
 
-Límites:1MiB por archivo,128 intentos/muestra,16MiB de payload aceptado y16MiB
-de texto retenido,1024 bloques ExtraData,260 unidades de StringData salvo
-argumentos (count uint16). Presupuesto agotado deja metadatos ausentes con nota;
-fallo de lectura/parser afecta esa métrica, no borra el archivo del inventario.
-permission_required se conserva. Lecturas fallidas/descartadas no cuentan como
-payload aceptado: peor caso nativo128 intentos de1MiB de IO, no garantía16MiB de
-IO estricto. No hay timeout para syscalls/UNC bloqueadas.
+Limits: 1 MiB per file, 128 attempts per sample, 16 MiB of accepted payload,
+16 MiB of retained text, 1,024 ExtraData blocks, and 260 StringData units
+except for arguments (uint16 count). A depleted budget leaves metadata
+absent with a note. A read or parser failure affects the metric without
+removing the file from inventory. permission_required is preserved. Failed
+or discarded reads do not count as accepted payload: the worst case is
+128 native read attempts of 1 MiB each, not a strict 16 MiB I/O cap.
+There is no timeout for blocked system calls or UNC reads.
 
-CreateFileW usa solo lectura y OPEN_REPARSE_POINT. Rechaza handles no disk,
-directorios, reparse y tamaños excesivos. Lee desde el mismo handle y compara
-tamaño/last-write antes/después. No es atomicidad ni protección contra todos
-los cambios concurrentes; la raíz Startup puede estar redirigida. No modifica
-el apartment COM ni eleva privilegios.
+CreateFileW uses read-only access and OPEN_REPARSE_POINT. Non-disk handles,
+directories, reparse points, and oversized files are rejected. The read
+uses the same handle and compares size and last-write time before and
+after. This is not atomic or protection against every concurrent change;
+the Startup root can be redirected. It does not change the COM apartment
+or elevate privileges.
 
-## Verificación y pendientes
+## Verification and remaining work
 
-Fixtures de destino local Unicode, argumentos/directorio, Unicode suplementario,
-ASCII legacy y no ASCII, ForceNoLinkInfo, red sin resolución, todos los
-truncamientos de una fixture, offsets/tamaños/Unicode/NUL/trailing data inválidos,
-límites1MiB/128archivos/16MiB, opt-in/opt-out y permiso inyectado. Lectura Windows
-real de bytes de una fixture temporal TMP/work y Monitor sobre inventario real;
-no se escriben Startup ni destinos. No certifica todos los formatos del shell.
-La fixture se elimina por archivo exacto y directorio vacío, sin borrado recursivo.
-API0.x ampliada: recompilar biblioteca y consumidores juntos.
+Fixtures cover Unicode local targets, arguments and directory, supplementary
+Unicode, legacy ASCII and non-ASCII, ForceNoLinkInfo, network links without
+resolution, every truncation of one fixture, invalid offsets/sizes/Unicode/
+NUL/trailing data, the 1 MiB/128-file/16 MiB limits, opt-in and opt-out, and
+injected permission errors. Windows reads actual bytes of a temporary
+TMP/work fixture and runs Monitor against real inventory. Neither Startup
+nor targets are written to. This does not certify all shell formats. The
+fixture is removed by exact file and empty directory, without recursive
+deletion. The 0.x API was extended: rebuild library and consumers together.
 
-Resultado Release: Windows67/67 y Linux51/51, bibliotecas/headers instalados y
-consumidores externos reconstruidos/ejecutados en ambos. El parser portable se
-prueba en Linux; la lectura nativa de .lnk y el opt-in Monitor solo en Windows.
-El consumidor instalado verifica flag por defecto false y usa el opt-in Windows.
-Los metadatos añaden memoria/IO al snapshot y a su historial si el consumidor
-los conserva; el presupuesto se reinicia en cada muestra, no es cuota temporal.
+Release: Windows 67/67 and Linux 51/51. Libraries and headers were installed
+and external consumers rebuilt and run on both. Linux tests the portable
+parser; native .lnk reads and Monitor opt-in are tested only on Windows.
+The installed consumer verifies that the flag defaults to false and uses
+the Windows opt-in. Metadata adds memory and I/O to sampling and memory
+to snapshot history if retained by the consumer. The budget resets on
+each sample, not over a time window.
 
-Pendientes: formatos/codepages adicionales y resolución efectiva,
-aprobación enabled/disabled, publisher/impacto, acciones y otras fuentes autorun.
+Remaining work: additional formats and code pages, effective resolution,
+enabled/disabled approval, publisher and impact, actions, and other
+autorun sources.
 
-Fuentes: [MS-SHLLINK](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-shllink/747629b3-b5be-452a-8101-b9a2ec49978c),
+Sources: [MS-SHLLINK](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-shllink/747629b3-b5be-452a-8101-b9a2ec49978c),
 [LinkInfo](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-shllink/6813269d-0cc8-4be2-933f-e96e8e3412dc),
 [StringData](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-shllink/17b69472-0f34-4bcf-b290-eccdb8de224b),
 [LinkFlags](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-shllink/ae350202-3ba9-4790-9e9e-98935f4ee5af).

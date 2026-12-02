@@ -1,115 +1,130 @@
-# Consulta experimental de memoria del runtime AMD (Windows)
+# Experimental AMD runtime memory query (Windows)
 
-Revision56. El usuario eligio explicitamente el2026-10-21 anadir una consulta
-experimental opt-in, separada de la memoria global, despues de explicar el
-posible estado interno/recursos GPU y el alcance dependiente del runtime.
+Revision 56. On 2026-10-21, the user explicitly chose to add an experimental
+opt-in query separate from global memory, after discussing the potential
+internal GPU state and resource use and the runtime-dependent scope.
 
-## API explicita, no activada por Monitor
+## Explicit API, not enabled by Monitor
 
 ```cpp
 #include <pcinsight/windows_amd_runtime_memory.hpp>
 auto view = pcinsight::query_experimental_windows_amd_runtime_memory();
 for (const auto& gpu : view.gpus) {
-    // reported_free_bytes y reported_largest_block_bytes son estimated.
-    // No asignarlos a GpuInfo.memory_available_bytes ni llamarlos free global.
+    // reported_free_bytes and reported_largest_block_bytes are estimated.
+    // Do not assign them to GpuInfo.memory_available_bytes or call them globally free memory.
 }
 ```
 
-Solo esta llamada explicita ejecuta el proveedor. No hay opcion activada por
-defecto, registro automatico, worker, timer, fallback en Monitor/Sampler ni
-almacenamiento en historial. `GpuInfo` y `SampleOptions` no cambian de layout.
-La consulta devuelve un tipo nuevo independiente WindowsAmdRuntimeMemorySnapshot,
-con filas WindowsAmdRuntimeMemory: adapter_id de sesion DXGI, dos Metric<uint64_t>
-en bytes y CL_DRIVER_VERSION opcional. No version comercial/DXGI UMD del driver.
-El GUI decide si ofrecer y sondear esta capacidad experimental por separado.
+Only this explicit call runs the provider. There is no default option,
+automatic registration, worker, timer, fallback in Monitor/Sampler, or
+history storage. The `GpuInfo` and `SampleOptions` layouts are unchanged.
+The query returns a new, separate WindowsAmdRuntimeMemorySnapshot type with
+WindowsAmdRuntimeMemory rows: a session-local DXGI adapter_id, two
+Metric<uint64_t> values in bytes, and an optional CL_DRIVER_VERSION. This
+is not the driver marketing version or DXGI UMD version. The GUI decides
+whether to offer and poll this experimental capability separately.
 
-Snapshot estimated significa que al menos una fila tiene estimaciones, no que
-todas se hayan leido. Inspeccionar cada Metric. Sin datos, unsupported; fallo
-del loader por acceso, permission_required. Inventario DXGI completo sin AMD:
-available y lista vacia. No Windows: unsupported/lista vacia, no inventario
-vacio exitoso de hardware. DXGI puede lanzar system_error como Monitor. Datos
-ausentes no se convierten en0; cero escrito por una consulta valida si cuenta.
+An estimated snapshot means at least one row contains estimates, not that
+all rows were read. Inspect each Metric. No data yields unsupported; loader
+access denial yields permission_required. Complete DXGI inventory with no
+AMD GPU yields available and an empty list. Outside Windows the result is
+unsupported with an empty list, not a successful empty hardware inventory.
+DXGI can throw system_error as in Monitor. Missing data does not become
+zero; zero written by a valid query is a value.
 
-## Evidencia nueva del formato y su limite semantico
+## New format evidence and semantic limits
 
-La especificacion AMD registrada identifica una consulta de memoria libre en
-KBytes, pero no detalla todo el resultado. La investigacion de esta revision
-aclara lo que antes figuraba como falta de formato: los bindings actuales
-Khronos usan vector<size_type> y el codigo publicado AMD CLR describe dos
-size_t: total reportado y bloque mayor. No se presupone que todos los drivers
-AMD instalados sean ese codigo exacto.
+The registered AMD specification identifies a free-memory query in KBytes
+but does not fully describe its result. Research in this revision clarifies
+what had been an unknown format: the current Khronos bindings use
+vector<size_type>, and the published AMD CLR code describes two size_t
+values: the reported total and the largest block. Installed AMD drivers
+are not assumed to run that exact code.
 
-Este decoder Windows64 solicita directamente los dos size_t (16B), verifica
-exito/tamano exacto, inicializa ambos con sentinels y exige bloque<=total. No
-usa la consulta de tamano0 como layout definitivo: el codigo AMD revisado puede
-responder un solo elemento cuando el buffer es menor que el par. No hay
-fallback al escalar. Conversion KiB*1024 comprobada contra overflow; enteros
-completos, incluso >2^53, sin double ni clamp a capacidades DXGI.
+This 64-bit Windows decoder requests both size_t values directly (16 B),
+checks success and exact size, initializes both with sentinels, and
+requires block <= total. It does not treat a zero-size query as the
+definitive layout: the AMD code examined can return one element if the
+buffer is smaller than the pair. There is no scalar fallback. Conversion
+from KiB multiplies by 1,024 with an overflow check. Full integers, even
+above 2^53, are preserved without double conversion or clamping to DXGI
+capacities.
 
-El backend PAL publicado primero prepara recursos de heaps y calcula uso del
-proceso/caches, puede incorporar informacion presupuestaria Windows y aplica
-reservas/ajustes. Por tanto, saber el formato NO convierte el resultado en
-memoria global fisica libre. Solo se exponen las dos cifras reportadas por el
-runtime, siempre estimated y con notas experimentales; tampoco certifican que
-una asignacion del bloque reportado vaya a funcionar.
+The published PAL backend first prepares heap resources and computes
+process and cache usage; it can incorporate Windows budget information
+and apply reservations and adjustments. Knowing the format does NOT
+make the result globally free physical memory. Only the two figures
+reported by the runtime are exposed, always as estimated with experimental
+notes. They do not certify that an allocation of the reported block size
+will succeed.
 
-Fuentes primarias revisadas:
-[extension registrada](https://registry.khronos.org/OpenCL/extensions/amd/cl_amd_device_attribute_query.txt),
-[tipo en bindings Khronos](https://github.com/KhronosGroup/OpenCL-CLHPP/blob/main/include/CL/opencl.hpp),
-[dos elementos y comportamiento del buffer AMD](https://github.com/ROCm/clr/blob/develop/opencl/amdocl/cl_device.cpp),
-[calculo/recursos del backend PAL](https://github.com/ROCm/clr/blob/develop/rocclr/device/pal/paldevice.cpp).
+Primary sources reviewed:
+[registered extension](https://registry.khronos.org/OpenCL/extensions/amd/cl_amd_device_attribute_query.txt),
+[type in the Khronos bindings](https://github.com/KhronosGroup/OpenCL-CLHPP/blob/main/include/CL/opencl.hpp),
+[two elements and AMD buffer behavior](https://github.com/ROCm/clr/blob/develop/opencl/amdocl/cl_device.cpp),
+[PAL backend calculations and resources](https://github.com/ROCm/clr/blob/develop/rocclr/device/pal/paldevice.cpp).
 
-## Correspondencia, recursos y seguridad de alcance
+## Matching, resources, and scope safeguards
 
-Se usa el inventario DXGI completo y el helper compartido de correspondencia
-D3D11/OpenCL de WINDOWS_OPENCL_INTEROP.md. Exige dispositivos raiz enumerados,
-asociacion observada uno-a-uno y topologia compatible con toda la lista DXGI;
-no modelo/orden. NO es prueba de identidad fisica LUID ni de todos los nodos de
-un adaptador enlazado. AMD0x1002 debe estar disponible en DXGI y coincidir con
-CL_DEVICE_VENDOR_ID; la extension cl_amd_device_attribute_query debe aparecer
-como token exacto. CL_DRIVER_VERSION es acotado, no vacio, revalidado tras leer.
-Se revalidan vendor/extension, y se vuelve a obtener el mapa de asociaciones
-antes de publicar. Cambio/ausencia/ambiguedad deja unknown; no hay transaccion
-atomica contra hotplug/ABA ni promesa sobre drivers que falseen sus identidades.
+The query uses the complete DXGI inventory and the shared [D3D11/OpenCL
+matching helper](WINDOWS_OPENCL_INTEROP.md). It requires enumerated
+root devices, an observed one-to-one association, and topology compatible
+with the entire DXGI list, not matching by model or order. This does NOT
+prove physical LUID identity or coverage of all nodes in a linked adapter.
+AMD vendor ID 0x1002 must be available in DXGI and match CL_DEVICE_VENDOR_ID.
+The cl_amd_device_attribute_query extension must appear as an exact token.
+CL_DRIVER_VERSION is bounded, nonempty, and revalidated after the read.
+Vendor and extension are checked again, and the association map is
+rebuilt before publication. A change, missing data, or ambiguity yields
+unknown. There is no atomic transaction against hotplug or ABA changes
+and no guarantee about drivers that misreport identity.
 
-OpenCL.dll se solicita con System32 search y sus entrypoints se resuelven
-dinamicamente; no SDK/link OpenCL/CLI/instalacion. El modulo y referencias DXGI
-propios se liberan por RAII, IDs OpenCL prestados. No se llama clCreateContext,
-ni se crean buffers, se compilan kernels o se cambia un contexto del host desde
-PCInsight. **El runtime puede hacerlo internamente/preparar heaps**, conservar
-estado/hilos/recursos y afectar consumo; no se promete impacto0 o restauracion
-de su estado. No se cambia config/env/clocks/privilegios. No hay timeout contra
-un driver bloqueado. El caller controla frecuencia/serializacion de consultas.
+OpenCL.dll is requested with System32 search and entry points are resolved
+dynamically. No SDK, OpenCL link dependency, CLI, or installation. Owned
+module and DXGI references are released through RAII; OpenCL IDs are
+borrowed. PCInsight does not call clCreateContext, create buffers, compile
+kernels, or change a host context. **The runtime can do so internally or
+prepare heaps**, retain state, threads, or resources, and affect usage.
+Zero impact or restoration of runtime state is not promised. Configuration,
+environment, clocks, and privileges are unchanged. There is no timeout for
+a blocked driver. The caller controls query frequency and serialization.
 
-## Verificacion y que no se cierra
+## Verification and remaining scope
 
-Windows MinGW131/131 y MSVC131/131, Linux111/111 Release. Veinte repeticiones de
-AMD experimental y del proveedor interop anterior por cada toolchain Windows.
-Tres consumidores externos instalados reconstruidos/relinkados/exit0; el
-consumidor Linux comprueba unsupported, Windows NO invoca la consulta experimental
-por defecto. Header nuevo instalado, sin dependencias de SDK exportadas.
+Windows MinGW 131/131 and MSVC 131/131, Linux 111/111 Release. Twenty
+repetitions each of the experimental AMD and prior interop providers per
+Windows toolchain. Three installed external consumers rebuilt, relinked,
+and run with exit code 0. The Linux consumer checks unsupported; the
+Windows consumer does NOT invoke the experimental query by default.
+The new header is installed without exported SDK dependencies.
 
-Positivo nativo AMD RX7900XT en las dos toolchains, CL_DRIVER_VERSION3679.0(PAL,LC).
-Una primera muestra MinGW reporto21435580416B y bloque21413273600B. Son datos
-dinamicos del runtime, no constantes esperadas ni memoria global certificada.
-La cifra reportada supera incluso la capacidad dedicada DXGI observada en este
-host: no se recorta ni se declara que ambos proveedores midan lo mismo. Despues
-de la llamada, Monitor mantiene memory_available_bytes AMD desconocido.
+Positive native results on AMD RX 7900 XT with both toolchains,
+CL_DRIVER_VERSION 3679.0 (PAL,LC). An initial MinGW sample reported
+21435580416 B and a largest block of 21413273600 B. These are dynamic
+runtime values, not expected constants or certified global memory. The
+reported figure exceeds even the DXGI dedicated capacity observed on
+this host. It is not clamped, and the providers are not claimed to
+measure the same thing. After the call, Monitor still leaves AMD
+memory_available_bytes unknown.
 
-Pruebas inyectadas: dos GPUs/cantidades distintas, cero, enteros grandes,
-overflow, sentinel/no-write/parcial, retorno escalar/tamano incorrecto,
-bloque>total, query fallida, extension sufijo/vendor incorrecto o cambiado,
-driver ausente/cambiado, topologia/asociacion cambiada, duplicados y API ausente;
-fallo aislado no borra otra estimacion valida. Se comprueba liberacion de todos
-los handles/factories realmente devueltos, tambien en retornos tempranos.
-El primer test asumio siempre4 adapters cerrados: un rechazo temprano abre menos;
-se corrigio a comparar abiertos/cerrados sin eliminar la comprobacion. Logs
-iniciales preservados: `work/amd-runtime-*`; finales final-*, repeticiones repeat-*,
-instalacion install-* y consumidor consumer-*. MSVC D9025 por /UNDEBUG esperado.
+Injected tests cover two GPUs with different values, zero, large integers,
+overflow, sentinel/missing/partial writes, scalar returns or wrong sizes,
+block > total, failed queries, extension suffixes, incorrect or changed
+vendors, missing or changed driver version, changed topology or association,
+duplicates, and missing APIs. Isolated failure does not erase another
+valid estimate. Tests check release of all handles and factories actually
+returned, including early returns. The first test assumed four adapters
+were always closed, but an early rejection opens fewer. The test was
+corrected to compare opens with closes without removing the check.
+Initial logs are retained in `work/amd-runtime-*`; final logs use final-*,
+repetitions repeat-*, installation install-*, and consumers consumer-*.
+MSVC D9025 from /UNDEBUG is expected.
 
-La extraccion del helper de asociaciones conserva las pruebas del proveedor
-de version OpenCL previo y su staging antes de publicar. No anade esta consulta
-de memoria a ese proveedor automatico. API0.2 adicional, sin cambiar layouts,
-vtable ni formatos existentes. No soporte fisico de otros AMD/UMA/linked/drivers,
-positivo NVIDIA, Intel free o matriz universal. **M04 permanece abierta** por
-memoria global/cobertura pendiente; esta estimacion no sustituye ese criterio.
+Extracting the association helper preserves tests for the previous
+OpenCL version provider and its staging before publication. It does not
+add this memory query to that automatic provider. This is an additive
+0.2 API without changes to existing layouts, vtables, or formats. No
+physical coverage of other AMD devices, UMA, linked adapters, or other
+drivers; no positive NVIDIA result, Intel free memory, or universal
+test matrix. **M04 remains open** for global memory and pending coverage;
+this estimate does not replace that requirement.

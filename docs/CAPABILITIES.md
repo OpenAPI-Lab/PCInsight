@@ -1,84 +1,102 @@
-# Matriz de capacidades y hoja de ruta
+# Capability matrix and roadmap
 
-| Área | Linux | Windows | Estrategia |
+This roadmap contains historical milestones and proposed work. See the
+[support matrix](SUPPORT_STATUS.md) for the current documented scope.
+
+| Area | Linux | Windows | Strategy |
 |---|---|---|---|
-| CPU, uptime, procesos, threads | Parcial en 0.1 | Inicial implementado; ver WINDOWS.md | `/proc`, `/sys`; Windows GetSystemTimes/topología/PSAPI |
-| RAM dinámica | Parcial en 0.1 | Uso/commit/pools implementados; compresión pendiente | `/proc/meminfo`; Windows GetPerformanceInfo |
-| DDR, slots, velocidad, form factor | Lector SMBIOS propio | Implementado según firmware | Tabla DMI binaria en sysfs; GetSystemFirmwareTable en Windows |
-| Disco físico y volúmenes | Dinámico en 0.2 | Inventario/PDH/volúmenes/medio reportado; validación WMI con permisos pendiente | sysfs + diskstats + statvfs; SetupAPI/Storage IOCTL/PDH/PSAPI/WMI en Windows |
-| Ethernet y direcciones | Parcial en 0.1 | IP Helper implementado; ver WINDOWS_NETWORK.md | sysfs/getifaddrs/netlink; GetIfTable2/unicast IP |
-| GPU genérica | DRM/hwmon parcial en 0.2 | Pendiente | DRM/hwmon + backends opcionales de driver; DXGI/PDH/vendor APIs |
-| Procesos: CPU/RAM | Parcial en 0.1 | Inicial implementado; ver WINDOWS_PROCESSES.md | deltas de ticks/RSS; Toolhelp/Win32 |
-| Procesos: disco | Implementado en 0.2 | Decoder ETW/prueba de hilo privado; proveedor general pendiente | `/proc/PID/io`; ETW, no contadores genericos como proxy; ver WINDOWS_DISK_EVENTS.md |
-| Procesos: red | F03 fuente opcional implementada: seleccion/admisiones visibles explicitas, standalone/Monitor/Sampler; vista real30/30 strict validada; no total universal | Privilegiado; sin proveedor Windows nuevo | LINUX_NETWORK_ACCEPTANCE.md; payload TCP/UDP instrumentado/ventanas nominales, cobertura y permisos tipados, no wire/async total; H04/J04 separados |
-| Productor red compartido | PUBLICO en modo observado: standalone/Monitor/Sampler/owner;65privados reales en dos lotes, hasta1024 actores estructurales; updates retienen origen/readmision fresca | No conectado, fixtures comunes | LINUX_NETWORK_SCALE.md; inicial N+6+8*ceil(N/64)FDs,3 sondas por lote/no constantes tras churn; no captura global |
-| Preparacion de seleccion red | Owner readonly PID/start, adquiere/retiene/retira pidfds; max1024 estructural con rechazo explicito, sin enumeracion/captura automatica | Procfs/pidfd, permisos del sistema | LinuxProcessNetworkSelectionOwner; LINUX_NETWORK_SCALE.md;1024/16384 fixtures,65privados nativos/no garantia universal |
-| Inventario para seleccion red | /proc visible, barrido completo no atomico; estados y motivos por PID, sin ocultar desconocidos; puente estricto max1024, no captura | Solo lectura procfs/pidfd, vista/permisos actuales | read_linux_network_process_inventory; LINUX_NETWORK_INVENTORY.md y LINUX_NETWORK_SCALE.md; no censo host |
-| Admision de red visible | Standalone/Monitor/Sampler, metadata y red pareadas por snapshot/historial, refresh explicito, default estricto; conjunto igual conserva tasas | No disponible; fixtures de ciclo de vida | LINUX_NETWORK_ADMISSION_MONITOR.md; nativo SOLO2privados/enumerador restringido, NO captura global; SystemSnapshot0.x ampliado/recompilar |
-| Politica de admision parcial | Opt-in verified_only, exclusiones PID/estado/motivo junto al sample; plan puro; default estricto y rechazo>1024elegibles | Sin proveedor; fixtures de politica/controlador | LINUX_NETWORK_ADMISSION_POLICY.md y LINUX_NETWORK_SCALE.md; procfs verificado NO es permiso BPF; runtime falla cierra TODO |
-| TCP sockets/UID | Sampler opt-in SOCK_DIAG implementado, ESTABLISHED/CLOSE_WAIT; no PID ni red total | API ausente motivada | LINUX_TCP.md; sin CLI/eBPF/elevacion, sujeto a soporte/politicas del kernel |
-| Servicios | Inventario/estado y control confirmado systemd verificados; SysV/OpenRC por archivos parcial | Inventario SCM y start/stop/restart; validación aislada real pendiente | systemd D-Bus y lectores de configuración; Service Control Manager |
-| Inicio automático | XDG implementado | Pendiente | XDG autostart; Registry/Startup/Task Scheduler |
-| Usuarios y sesiones | utmpx implementado | Pendiente | utmpx y futuro logind; WTS APIs |
-| Historial de apps | CPU observado en memoria; LinuxHistoryStore persiste filas/disponibilidad/notas, red F03->H04 pendiente | Registro propio/OS parcial | LINUX_HISTORY_STORE.md; fusión acumulativa sin doble cuenta, formato separado del legacy/Windows, no escrituras automáticas |
-| Acciones | Procesos/XDG/systemd/sesiones | Run new task, End task forzado, EcoQoS y control SCM; resto/UAC pendiente | Implementaciones separadas, autorización y auditoría |
+| CPU, uptime, processes, threads | Partial in 0.1 | Initial implementation; see [Windows backend](WINDOWS.md) | `/proc`, `/sys`; Windows GetSystemTimes, topology, and PSAPI |
+| Dynamic RAM metrics | Partial in 0.1 | Usage, commit, and pools implemented; compression pending | `/proc/meminfo`; Windows GetPerformanceInfo |
+| DDR, slots, speed, form factor | Built-in SMBIOS reader | Implemented subject to firmware | Binary DMI table in sysfs; GetSystemFirmwareTable on Windows |
+| Physical disks and volumes | Dynamic in 0.2 | Inventory, PDH, volumes, and reported medium; WMI validation with permissions pending | sysfs, diskstats, and statvfs; Windows SetupAPI, Storage IOCTL, PDH, PSAPI, and WMI |
+| Ethernet and addresses | Partial in 0.1 | IP Helper implemented; see [Windows network interfaces](WINDOWS_NETWORK.md) | sysfs, getifaddrs, and netlink; GetIfTable2 and unicast IP |
+| Generic GPU | Partial DRM/hwmon in 0.2 | Pending | DRM/hwmon and optional driver backends; DXGI, PDH, and vendor APIs |
+| Process CPU/RAM | Partial in 0.1 | Initial implementation; see [Windows processes](WINDOWS_PROCESSES.md) | Tick deltas and RSS; Toolhelp/Win32 |
+| Process disk | Implemented in 0.2 | ETW decoder and private-thread test; general provider pending | `/proc/PID/io`; [ETW disk events](WINDOWS_DISK_EVENTS.md) rather than generic counters as proxies |
+| Process network | Optional F03 source implemented: explicit selection or visible admission, standalone/Monitor/Sampler. Strict mode validated on a real view with 30/30 processes; not a universal total. | Privileged; no new Windows provider | LINUX_NETWORK_ACCEPTANCE.md; instrumented TCP/UDP payload, nominal windows, typed coverage and permissions, not on-wire or total asynchronous traffic. H04/J04 are separate. |
+| Shared network producer | Public in observed mode: standalone, Monitor, Sampler, and selection owner. Tested with 65 real private processes in two batches. Structural ceiling of 1,024 actors. Updates preserve origin for retained selections; readmission starts fresh. | Not wired up; shared fixtures | [scaling limits](LINUX_NETWORK_SCALE.md); initially N + 6 + 8 × ceil(N/64) FDs. Three probes per batch initially, not a fixed count after churn; no global capture. |
+| Network selection preparation | Read-only PID/start owner acquires, retains, and releases pidfds. Structural maximum of 1,024 with explicit rejection. No automatic enumeration or capture. | procfs/pidfd, system permissions | LinuxProcessNetworkSelectionOwner; [scaling limits](LINUX_NETWORK_SCALE.md); fixtures at 1,024/16,384 and 65 native private processes. No universal guarantee. |
+| Inventory for network selection | Visible /proc, full non-atomic sweep, per-PID states and reasons without hiding unknowns. Strict bridge capped at 1,024, with no capture. | Read-only procfs/pidfd, current view and permissions | read_linux_network_process_inventory; [inventory](LINUX_NETWORK_INVENTORY.md) and [scaling limits](LINUX_NETWORK_SCALE.md); not a host-wide census. |
+| Visible network admission | Standalone/Monitor/Sampler. Metadata and network values paired per snapshot and history entry, explicit refresh, and strict default. An unchanged set preserves rates. | Unavailable; lifecycle fixtures | [Monitor/Sampler admission](LINUX_NETWORK_ADMISSION_MONITOR.md); native tests used only two private processes and a restricted enumerator, not global capture. Expanded 0.x SystemSnapshot requires rebuilding. |
+| Partial admission policy | Opt-in verified_only, with PID/state/reason exclusions alongside the sample. Pure planning, strict default, and rejection above 1,024 eligible processes. | No provider; policy and controller fixtures | [Admission policy](LINUX_NETWORK_ADMISSION_POLICY.md) and [scaling limits](LINUX_NETWORK_SCALE.md); verified procfs does not grant BPF permission. Runtime failure closes the whole capture. |
+| TCP sockets/UID | Opt-in Sampler SOCK_DIAG implemented for ESTABLISHED and CLOSE_WAIT; no PID attribution or total network traffic | API absence documented | LINUX_TCP.md; no CLI, eBPF, or elevation; subject to kernel support and policy. |
+| Services | systemd inventory, state, and confirmed control verified. Partial file-based SysV/OpenRC support. | SCM inventory and start/stop/restart; real isolated validation pending | systemd D-Bus and configuration readers; Service Control Manager |
+| Automatic startup | XDG implemented | Pending | XDG autostart; Registry, Startup, and Task Scheduler |
+| Users and sessions | utmpx implemented | Pending | utmpx and planned logind; WTS APIs |
+| App history | Observed CPU in memory. LinuxHistoryStore persists rows, availability, and notes. F03 network integration into H04 pending. | Partial custom/OS record | [Linux history store](LINUX_HISTORY_STORE.md); cumulative merge without double counting, format separate from legacy and Windows, no automatic writes. |
+| Actions | Processes, XDG, systemd, and sessions | Run new task, forced End task, EcoQoS, and SCM control; remaining actions and UAC pending | Separate implementations, authorization, and auditing |
 
-## Fases recomendadas
+## Recommended phases
 
-### 0.2 — telemetría Linux completa
+### 0.2 — Complete Linux telemetry
 
-- Deltas de `/proc/diskstats` y `/proc/PID/io`.
-- Volúmenes, capacidad formateada, disco del sistema y swap/page file.
-- Netlink para metadatos de red y rutas.
-- Ampliar el lector SMBIOS propio para inventario adicional, sin ejecutar comandos.
-- Enumeración de servicios systemd, sesiones logind y entradas XDG/systemd de inicio.
+- Deltas from `/proc/diskstats` and `/proc/PID/io`.
+- Volumes, formatted capacity, system disk, and swap/page file.
+- Netlink for network and route metadata.
+- Extend the built-in SMBIOS reader for more inventory without running commands.
+- Enumerate systemd services, logind sessions, and XDG/systemd startup entries.
 
-### 0.3 — GPU por plugins
+### 0.3 — GPU plugins
 
-- Backend DRM común.
-- NVIDIA NVML, AMD ROCm/sysfs e Intel Level Zero.
-- Enumeración de todos los motores disponibles; el GUI decide cuáles dos `compute` mostrar.
-- Vulkan, OpenGL y OpenCL consultados mediante loaders opcionales.
+- Common DRM backend.
+- NVIDIA NVML, AMD ROCm/sysfs, and Intel Level Zero.
+- Enumerate all available engines; the GUI decides which two `compute` engines to display.
+- Query Vulkan, OpenGL, and OpenCL through optional loaders.
 
-### 0.4 — acciones y seguridad
+### 0.4 — Actions and security
 
-- `terminate_process`: SIGTERM primero; SIGKILL solo cuando el llamador lo solicita.
-- Servicios mediante D-Bus/polkit, nunca construyendo comandos de shell con nombres del usuario.
-- Enable/disable de startup con transacciones recuperables.
-- Desconexión de sesiones mediante logind.
-- Registro de auditoría y errores estructurados.
+- `terminate_process`: SIGTERM first; SIGKILL only when the caller requests it.
+- Use D-Bus/polkit for services; never construct shell commands from user-supplied names.
+- Enable or disable startup entries with recoverable transactions.
+- Session disconnection through logind was proposed in this roadmap.
+- Audit logging and structured errors.
 
-Auditoría de acciones implementada y verificada mediante `AuditedActions`:
-eventos requested/completed, identidad checked conservada y política fail-closed
-del sink. Ver [AUDIT.md](AUDIT.md). No sustituye autorización/helper privilegiado.
+Action auditing was implemented and verified with `AuditedActions`: requested
+and completed events, preservation of checked identity, and a fail-closed sink
+policy. See [AUDIT.md](AUDIT.md). Auditing does not replace authorization or a
+privileged helper.
 
-### 0.5 — backend Windows
+### 0.5 — Windows backend
 
-- Procesos, servicios, sesiones, startup y performance mediante APIs nativas.
-- ETW para disco/red por proceso; PDH para contadores de rendimiento.
-- DXGI y contadores GPU; WMI/CIM solo para inventario de baja frecuencia.
-- Efficiency Mode mediante EcoQoS/priority APIs cuando la versión de Windows lo permita.
+- Processes, services, sessions, startup, and performance through native APIs.
+- ETW for per-process disk and network metrics; PDH for performance counters.
+- DXGI and GPU counters; WMI/CIM only for low-frequency inventory.
+- Efficiency Mode through EcoQoS and priority APIs where the Windows version permits.
 
-## API que falta diseñar antes de estabilizar 1.0
+## API design remaining before 1.0 stabilization
 
-- Implementaciones y filtros avanzados para `ServiceInfo`, `StartupEntry`, `UserSession` y la vista `AppHistorySample`. `AppHistoryEntry` antiguo es payload legacy, no modelo de mediciones con disponibilidad; ver METRIC_AVAILABILITY.md.
-- Observador asíncrono con `std::stop_token`, intervalo configurable y backpressure.
-- Selección de campos para evitar que una vista de CPU pague el costo de enumerar todo.
-- IDs estables, timestamps monotónicos, unidades SI/IEC explícitas y versionado ABI.
-- Errores con `std::error_code` y capacidades consultables por backend.
+- Advanced implementations and filters for `ServiceInfo`, `StartupEntry`,
+  `UserSession`, and the `AppHistorySample` view. The old `AppHistoryEntry`
+  is a legacy payload, not a measurement model with availability; see the
+  [availability contract](METRIC_AVAILABILITY.md).
+- An asynchronous observer with `std::stop_token`, configurable intervals,
+  and backpressure.
+- Field selection so a CPU view does not pay to enumerate everything.
+- Stable IDs, monotonic timestamps, explicit SI/IEC units, and ABI versioning.
+- Errors with `std::error_code` and queryable backend capabilities.
 
-## Seguridad
+## Security
 
-La biblioteca de lectura debe funcionar sin privilegios siempre que sea posible. Las acciones deben vivir en un proceso helper mínimo, autenticado por polkit/UAC, con lista cerrada de operaciones. “Run new task” corresponde al GUI o a un módulo de lanzamiento explícito; no debe aceptar una cadena de shell sin validar.
+Read-only functionality should work without privileges where possible.
+Actions should live in a minimal helper process authenticated by polkit/UAC,
+with a closed list of operations. Run new task belongs in the GUI or an
+explicit launch module; it must not accept an unvalidated shell string.
 
-## Política Linux sin aplicaciones externas
+## Linux policy: no external applications
 
-El núcleo no invoca procesos ni analiza texto producido por utilidades. El orden de fuentes es:
+The core neither starts processes nor parses text produced by utilities.
+The preferred source order is:
 
-1. ABI del kernel: procfs, sysfs, netlink, sockets y syscalls.
-2. Firmware expuesto por el kernel: SMBIOS/DMI, ACPI y device tree.
-3. Interfaces del driver: DRM, hwmon y atributos PCI.
-4. Biblioteca del driver ya presente, cargada opcionalmente en runtime, solo para métricas imposibles mediante ABI genérica.
-5. Helper privilegiado incluido con PCInsight para lecturas protegidas; nunca exigir al usuario instalar una utilidad de terceros.
+1. Kernel ABI: procfs, sysfs, netlink, sockets, and syscalls.
+2. Firmware exposed by the kernel: SMBIOS/DMI, ACPI, and device tree.
+3. Driver interfaces: DRM, hwmon, and PCI attributes.
+4. An existing driver library, optionally loaded at runtime, only for metrics
+   that the generic ABI cannot provide.
+5. A privileged helper shipped with PCInsight for protected reads; never
+   require the user to install a third-party utility.
 
-No existe una interfaz universal de “servicios” en todas las distribuciones: systemd, OpenRC, runit y s6 tienen modelos distintos. Esa sección necesita adaptadores nativos por init system. De igual modo, firmware no contiene utilización 3D, copy o compute: esos valores vivos únicamente existen si el driver GPU los publica. La API debe declarar la ausencia con precisión en vez de inventar números.
+There is no universal service interface across distributions. systemd,
+OpenRC, runit, and s6 have different models, so this area needs native
+adapters per init system. Likewise, firmware does not contain 3D, copy, or
+compute utilization. Live values exist only when the GPU driver exposes
+them. The API should report absence accurately rather than invent numbers.

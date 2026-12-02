@@ -1,70 +1,78 @@
 # Windows: Run new task
 
-Implementado 2026-10-13 mediante `SystemActions::launch_process` y
-`CreateProcessW`. Es una acción explícita, separada del muestreo. No requiere
-programas externos ni abre una shell implícitamente.
+Implemented on 2026-10-13 through `SystemActions::launch_process` and
+`CreateProcessW`. This is an explicit action, separate from sampling. It
+does not require external programs or implicitly open a shell.
 
 ```cpp
 auto actions = pcinsight::make_system_actions();
 pcinsight::LaunchRequest request;
 request.executable = R"(C:\Program Files\Example\app.exe)";
-request.arguments = {"--name", "texto con espacios", ""};
+request.arguments = {"--name", "text with spaces", ""};
 request.working_directory = R"(C:\Work)";
 auto result = actions->launch_process(request);
-// Consultar result.error y result.message; no asumir que la app ya está lista.
+// Check result.error and result.message; do not assume the app is ready.
 ```
 
-## Contrato
+## Contract
 
-- Entradas UTF-8 estrictas, sin NUL embebido. Ruta ejecutable absoluta de unidad
-  o UNC convencional. No se busca en PATH ni en App Paths; no se expanden variables.
-  Rutas relativas, entrecomilladas por el consumidor o namespaces de dispositivo
-  (`\\?\`, `\\.\`) no se admiten en esta versión.
-- `working_directory` vacío hereda el directorio del llamador. Si se especifica,
-  debe ser absoluto. Entorno y contexto de seguridad provienen del proceso llamador.
-  No se cambia usuario/sesión y no se reduce una elevación que el padre ya tenga.
-- Los argumentos se codifican individualmente con reglas del runtime C de Microsoft,
-  incluidos vacíos, comillas y barras finales. Windows entrega una línea de texto,
-  no un vector argv; programas con parsers propios pueden interpretarla distinto.
-  Máximo 32766 unidades UTF-16 más NUL en la línea completa.
-- `lpApplicationName` siempre está separado y explícito; no se delega su selección
-  al primer fragmento de la línea. No se habilita herencia general de handles ni se
-  redirigen stdin/stdout/stderr. La consola/interfaz siguen el comportamiento normal
-  del ejecutable y de Windows.
-- No hay ShellExecute, asociaciones de archivos ni intérprete para scripts/batch.
-  El consumidor puede elegir explícitamente un intérprete, pero entonces debe tratar
-  sus argumentos como código potencial; esta API **no es una sandbox**.
-- `elevated=true` devuelve `permission_denied` sin lanzar nada: falta el helper UAC.
-  También se distinguen acceso denegado/elevación requerida, archivo/ruta inexistente,
-  parámetros/formato inválidos y otros errores Win32.
-- Éxito significa que Windows creó el proceso, no que terminó de inicializarse ni
-  que permanecerá ejecutándose. `message` incluye PID informativo, no una identidad
-  durable ni un handle para acciones posteriores. Los dos handles nativos se cierran
-  mediante RAII; no se espera al hijo y cerrar handles no termina el proceso.
+- Inputs must be strict UTF-8 with no embedded NUL. The executable must have
+  an absolute drive path or conventional UNC path. PATH and App Paths are
+  not searched, and variables are not expanded. Relative paths, paths quoted
+  by the caller, and device namespaces (`\\?\`, `\\.\`) are unsupported
+  in this version.
+- An empty `working_directory` inherits the caller's directory. If specified,
+  it must be absolute. Environment and security context come from the calling
+  process. The action does not change user or session or drop elevation the
+  parent already has.
+- Arguments are encoded individually using Microsoft C runtime rules,
+  including empty arguments, quotes, and trailing backslashes. Windows
+  passes a command line rather than an argv vector; programs with their own
+  parsers can interpret it differently. The entire line is limited to 32,766
+  UTF-16 code units plus NUL.
+- `lpApplicationName` is always explicit and separate, rather than inferred
+  from the first part of the command line. The action does not enable general
+  handle inheritance or redirect stdin/stdout/stderr. The console and UI
+  follow the executable's and Windows' normal behavior.
+- There is no ShellExecute, file association, or script/batch interpreter.
+  The caller can explicitly choose an interpreter but must then treat its
+  arguments as potential code. This API **is not a sandbox**.
+- `elevated=true` returns `permission_denied` without starting anything:
+  the UAC helper is not implemented. The API also distinguishes access denial
+  or required elevation, missing files or paths, invalid parameters or formats,
+  and other Win32 errors.
+- Success means Windows created the process, not that initialization finished
+  or that the process will keep running. `message` includes an informational
+  PID, not a durable identity or a handle for later actions. Both native
+  handles close through RAII. The call does not wait for the child, and closing
+  the handles does not terminate it.
 
-El consumidor debe autorizar la acción y confiar en el ejecutable seleccionado.
-La validación de ruta no verifica firma/editor ni impide reemplazos concurrentes
-del archivo. No se añaden privilegios, búsqueda de ejecutables ni políticas de
-autorización a partir del texto de los argumentos.
+The caller must authorize the action and trust the selected executable.
+Path validation does not verify signatures or publishers or prevent concurrent
+file replacement. The API does not add privileges, search for executables,
+or derive authorization policy from argument text.
 
-## Verificación y pendientes
+## Verification and remaining work
 
-Actualización2026-10-19 revision37: prueba nativa positiva de lanzamiento del
-propio ejecutable con hijo privado, confirmación de argumentos por evento y
-limpieza checked;20/20 repeticiones. Ver [WINDOWS_SERVICE_VIEW.md](WINDOWS_SERVICE_VIEW.md).
-No valida parsers arbitrarios, UAC ni todos los toolchains. Las pruebas de abajo
-son la evidencia inicial2026-10-13, no el estado actual de integración.
+Revision 37 update, 2026-10-19: a native test successfully launched the test
+executable as a private child, confirmed the arguments through an event, and
+used checked cleanup. All 20 repetitions passed. See
+[Windows service view](WINDOWS_SERVICE_VIEW.md). This does not validate
+arbitrary parsers, UAC, or every toolchain. The tests below are the original
+2026-10-13 evidence, not the current integration status.
 
-Pruebas con CreateProcessW y CloseHandle inyectados: parámetros de seguridad,
-buffer modificable, cierre de handles, permisos/errores, Unicode, entradas inválidas,
-límite exacto de longitud y rechazo de elevación. Casos de escape explícitos y
-300 grupos deterministas de argumentos se contrastan con CommandLineToArgvW
-(solo parser, no ejecución). No se lanzó una aplicación real en estas pruebas.
+Injected CreateProcessW and CloseHandle tests cover security parameters,
+writable buffers, handle closure, permissions and errors, Unicode, invalid
+inputs, the exact length limit, and rejected elevation. Explicit escaping
+cases and 300 deterministic sets of arguments are checked against
+CommandLineToArgvW (parsing only, no execution). These tests launched no
+real application.
 
-Windows Release 10/10 y Linux WSL 5/5. Pendientes: integración con ejecutable
-desechable en entorno aislado, validación MSVC/otras arquitecturas, helper UAC,
-efficiency mode. Terminación forzada implementada en WINDOWS_TERMINATE.md;
-el cierre cooperativo sigue pendiente. Este bloque no cierra la subtarea de procesos.
+Windows Release passed 10/10 and Linux WSL passed 5/5. Pending at this
+checkpoint: integration with a disposable executable in isolation, validation
+with MSVC and other architectures, a UAC helper, and efficiency mode.
+[Forced termination](WINDOWS_TERMINATE.md) is implemented; cooperative
+shutdown remains pending. This unit does not close the broader process subtask.
 
-Referencias: [CreateProcessW](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw)
-y [reglas de argumentos C](https://learn.microsoft.com/en-us/cpp/c-language/parsing-c-command-line-arguments).
+References: [CreateProcessW](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw)
+and [C command-line argument rules](https://learn.microsoft.com/en-us/cpp/c-language/parsing-c-command-line-arguments).
