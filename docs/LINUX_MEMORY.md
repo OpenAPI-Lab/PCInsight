@@ -1,111 +1,127 @@
-# Memoria Linux: disponibilidad y aritmética validadas
+# Linux memory: validated availability and arithmetic
 
-Unidad: lectura dinámica de /proc/meminfo y cálculo de RAM usada/disponible,
-porcentaje, caché, commit y zswap. Sin utilidades externas, elevación, escrituras,
-cambios de swap ni generación de presión de memoria. Firmware/SMBIOS conserva su
-proveedor aparte; no se añade lectura universal del BIOS.
+This work covers dynamic reads of /proc/meminfo and the calculation of
+used and available RAM, utilization, cache, commit, and zswap. It does not
+run external utilities, elevate privileges, write, change swap, or create
+memory pressure. Firmware/SMBIOS remains a separate provider; this does not
+add universal BIOS reads.
 
-Actualización C03: el nuevo informe MemoryInfo.linux_details amplía categorías,
-partición estimada, zswap original/pool, zram por dispositivo y nombre explícito
-installed_minus_usable_bytes. Ver LINUX_MEMORY_COMPOSITION.md. No convierte Slab
-en pools Windows ni diferencia instalada-utilizable en reserva exclusiva del
-hardware. C03 sigue abierta hasta resolver/aceptar ese límite. Nuevo layout0.x:
-recompilar biblioteca y TODOS los consumidores.
+C03 update: the new MemoryInfo.linux_details report expands the categories,
+adds an estimated partition, separates original zswap size from pool size,
+reports zram per device, and explicitly names installed_minus_usable_bytes.
+See [Linux memory composition](LINUX_MEMORY_COMPOSITION.md). This does not
+turn Slab into Windows pools or the installed-minus-usable difference into
+an exclusively hardware reservation. At this checkpoint C03 remained open
+until that limit was resolved or accepted. The new 0.x layout requires
+rebuilding the library and **all** consumers.
 
-## Total con disponibilidad explícita
+## Total with explicit availability
 
-Nuevo MemoryInfo.reported_total_bytes, Metric<uint64_t> al final del struct.
-Preferirlo a total_bytes para comprobar disponibilidad. Linux lo obtiene de
-MemTotal, que representa RAM utilizable publicada por el kernel, no RAM física
-bruta instalada. Falta de MemTotal o valor0 deja el Metric ausente. El scalar
-legacy total_bytes conserva0 como placeholder cuando no hay total: **no es un
-cero medido ni debe usarse para inferir disponibilidad**.
+The new MemoryInfo.reported_total_bytes is a Metric<uint64_t> at the end of
+the struct. Prefer it to total_bytes to check availability. Linux obtains it
+from MemTotal, the usable RAM reported by the kernel, not raw physically
+installed RAM. Missing or zero MemTotal leaves the Metric absent. The legacy
+total_bytes scalar retains zero as a placeholder when the total is absent.
+**It is not a measured zero and must not be used to infer availability.**
 
-Windows también llena reported_total_bytes cuando PSAPI GetPerformanceInfo
-ofrece PhysicalTotal/PageSize válidos, comprobando el producto del total contra
-uint64. No se revalidan todos los otros productos PSAPI en esta unidad. Backends
-custom pueden dejar el nuevo Metric ausente; no se deduce de su scalar legacy.
-API0.x ampliada: recompilar biblioteca y consumidores por el layout de MemoryInfo.
+Windows also fills reported_total_bytes when PSAPI GetPerformanceInfo
+provides valid PhysicalTotal and PageSize, checking that their product fits
+in uint64. This work does not revalidate every other PSAPI product. Custom
+backends can leave the new Metric absent; its value is not inferred from
+their legacy scalar. The expanded 0.x MemoryInfo layout requires rebuilding
+the library and consumers.
 
-## Parser y fuente
+## Parser and source
 
-El lector nativo acumula como máximo1MiB; errores de lectura no producen mapa
-parcial. Parser: hasta10000líneas,64KiB por línea y sin NUL. Se seleccionan
-MemTotal, MemAvailable, Cached, SReclaimable, Committed_AS, CommitLimit y Zswap;
-C03 añade MemFree/Buffers/AnonPages/Shmem/SUnreclaim/Dirty/Writeback/Zswapped.
-Para esos campos se exige nombre con colon, uint64 decimal completo sin signo,
-unidad kB exacta y ningún token extra. kB se convierte a1024B solo después de
-comprobar rango. Duplicados o un campo seleccionado mal formado rechazan todo
-el mapa; no se publica lo parseado antes del error. Campos desconocidos se
-ignoran para admitir extensiones y contadores sin unidad como HugePages_Total.
+The native reader accumulates at most 1 MiB. Read errors do not produce a
+partial map. The parser accepts up to 10,000 lines and 64 KiB per line, with
+no NUL. It selects MemTotal, MemAvailable, Cached, SReclaimable,
+Committed_AS, CommitLimit, and Zswap. C03 adds MemFree, Buffers, AnonPages,
+Shmem, SUnreclaim, Dirty, Writeback, and Zswapped. Selected fields require a
+name followed by a colon, a complete unsigned decimal uint64, exactly the
+kB unit, and no extra tokens. kB is converted to 1,024 B only after a range
+check. Duplicate or malformed selected fields reject the entire map; earlier
+parsed values are not published. Unknown fields are ignored to allow
+extensions and unitless counters such as HugePages_Total.
 
-Campo seleccionado ausente no genera un valor0. La aplicación del mapa limpia
-los datos dinámicos anteriores aunque se reutilice MemoryInfo, sin borrar sus
-metadatos de firmware. Fallos del stream no se etiquetan como denegación de
-permisos sin evidencia; una denegación explícita inyectada se conserva en las
-métricas de lectura directa. No se cachea una muestra válida como si fuera nueva.
+A missing selected field does not produce zero. Applying the map clears
+earlier dynamic data even when reusing MemoryInfo, without clearing firmware
+metadata. A stream failure is not classified as permission denial without
+evidence. Explicitly injected denial is preserved in directly read metrics.
+A valid sample is not cached and presented as fresh.
 
-## Significado de los valores
+## Meaning of the values
 
-- available_bytes: estimación MemAvailable del kernel, Support::estimated; no
-  MemFree ni memoria que quede dentro de una cuota cgroup.
-- in_use_bytes: MemTotal-MemAvailable, estimated. Si falta un operando o available
-  supera total, no se resta: uso/porcentaje quedan ausentes con nota. La lectura
-  available inconsistente tampoco se anuncia como válida. Porcentaje requiere
-  total positivo y queda en0..100; available0 produce100%, available=total produce0%.
-- cached_bytes: Cached+SReclaimable, estimated. Ambos campos deben existir; suma
-  fuera de uint64 o mayor que un MemTotal conocido deja ausencia. Excluye Buffers
-  y no equivale al campo Cached de Windows. No se suman componentes ausentes como0.
-- committed_bytes y commit_limit_bytes: lecturas independientes Committed_AS y
-  CommitLimit, no RAM residente. Se permite committed>limit: no es una resta de
-  memoria usada y la política de overcommit puede permitir superar ese límite.
-- compressed_bytes: proxy estimated de Zswap, solo memoria consumida por su
-  backend comprimido. No mide Zswapped (tamaño original), zram ni toda la RAM
-  comprimida de Linux/Windows. No añadirlo otra vez a in_use como si fuese memoria
-  física adicional; esta API no produce una identidad exacta de composición.
-- paged_pool/nonpaged_pool: ausentes, conceptos Windows sin equivalencia aportada
-  por este proveedor; no se renombran Slab/SReclaimable para simularlos.
+- available_bytes: the kernel's MemAvailable estimate, Support::estimated.
+  Not MemFree or the memory remaining under a cgroup quota.
+- in_use_bytes: estimated MemTotal minus MemAvailable. If an operand is
+  absent or available exceeds total, no subtraction is performed: usage
+  and percentage are absent with a note. An inconsistent available value
+  is not advertised as valid either. The percentage requires a positive
+  total and is in 0–100. Available zero yields 100%; available equal to total
+  yields 0%.
+- cached_bytes: estimated Cached + SReclaimable. Both fields must exist.
+  A sum outside uint64 or above a known MemTotal yields absence. It excludes
+  Buffers and is not the Windows Cached field. Missing components are not
+  added as zeros.
+- committed_bytes and commit_limit_bytes: independent Committed_AS and
+  CommitLimit readings, not resident RAM. Committed may exceed the limit.
+  This is not a used-memory subtraction, and overcommit policy can allow
+  the limit to be exceeded.
+- compressed_bytes: estimated Zswap proxy, representing only memory
+  consumed by its compressed backend. It does not measure Zswapped
+  (original size), zram, or all compressed RAM on Linux or Windows. Do
+  not add it to in_use again as extra physical memory. This API does not
+  provide an exact composition identity.
+- paged_pool/nonpaged_pool: absent. These are Windows concepts without an
+  equivalent from this provider; Slab or SReclaimable are not renamed to
+  simulate them.
 
-MemAvailable y composición de los campos siguen sus definiciones del kernel;
-MemTotal, Cached y zswap no son equivalencias de los indicadores de Windows.
-[Definiciones oficiales de meminfo](https://docs.kernel.org/filesystems/proc.html).
+MemAvailable and the composition of the fields follow kernel definitions.
+MemTotal, Cached, and zswap are not equivalents of Windows indicators.
+[Official meminfo definitions](https://docs.kernel.org/filesystems/proc.html).
 
-Un campo válido0, por ejemplo Zswap/Cached/Committed_AS, sí conserva su valor0;
-no se confunde con ausencia. Los datos derivados llevan notas de alcance y
-estimación. Una inconsistencia de relación invalida los campos dependientes,
-sin borrar lecturas independientes válidas de commit o firmware.
+A valid zero, for example Zswap, Cached, or Committed_AS, is preserved as
+zero rather than confused with absence. Derived data carries scope and
+estimation notes. An inconsistent relationship invalidates dependent fields
+without clearing valid independent commit or firmware readings.
 
-hardware_reserved_bytes solo calcula firmware instalado menos MemTotal si ambos
-están establecidos y firmware>=visible. No se usa el placeholder total0 para
-afirmar que toda la RAM instalada está reservada. Diferencia0 conocida puede
-publicarse estimated; la diferencia puede incluir límites de arranque, no solo
-reservas físicas. La validación de todas las variantes de firmware es otro alcance.
+hardware_reserved_bytes computes firmware-installed RAM minus MemTotal
+only when both are set and the firmware value is at least the visible total.
+It does not use a placeholder total of zero to claim that all installed RAM
+is reserved. A known zero difference can be published as estimated. The
+difference can include boot limits, not just physical reservations.
+Validating every firmware variant is a separate scope.
 
-## Límites de interpretación
+## Interpretation limits
 
-No hay fallback MemAvailable inventado en kernels que no lo publiquen: se necesita
-otro proveedor. Meminfo refleja la vista del kernel disponible al caller, no una
-cuota cgroup ni necesariamente la memoria asignable dentro de un contenedor.
-Los campos no forman una transacción con SMBIOS ni snapshots de procesos. Cambios
-concurrentes pueden requerir otra muestra. Los límites del parser no son un
-presupuesto de RAM total ni deadline de lectura. No se cierra toda la composición
-de memoria, compresión universal, cgroups o inventario de módulos físicos.
+No MemAvailable fallback is invented on kernels that do not publish it;
+another provider would be required. Meminfo reflects the kernel view
+available to the caller, not a cgroup quota or necessarily the memory that
+can be allocated inside a container. These fields are not read in one
+transaction with SMBIOS or process snapshots. Concurrent changes may
+require another sample. Parser limits are not a total RAM budget or a read
+deadline. This work does not close all memory composition, universal
+compression, cgroups, or physical module inventory.
 
-## Verificación
+## Verification
 
-2026-10-15: Release Linux66/66 y Windows86/86; paquetes reinstalados y consumidores
-externos reconstruidos/ejecutados exit0. Nuevo test linux-memory con assertions
-activas: unidades/campos/números/duplicados, límite de conversión kB, NUL/límites
-de texto/líneas, cada campo opcional omitido, disponibilidad frente a cero,
-available>total, porcentajes0/100, suma caché fuera de rango/superior a total,
-committed>limit válido y limpieza de valores previos ante error. Metadata de
-firmware conservada al aplicar el proveedor dinámico.
+On 2026-10-15, Linux Release passed 66/66 and Windows Release passed 86/86.
+Packages were reinstalled, and rebuilt external consumers exited 0.
+The new linux-memory test keeps assertions enabled and covers units,
+fields, numbers, duplicates, the kB conversion limit, NUL and text/line
+limits, each optional field omitted, availability versus zero, available
+above total, 0/100% endpoints, cache sums out of range or above total,
+valid committed above limit, and clearing previous values on errors.
+Applying the dynamic provider preserves firmware metadata.
 
-Ubuntu WSL nativo:16557035520B de RAM visible,15836041216B disponibles y4,35461%
-de uso estimado en la pasada registrada. Relaciones uso+disponible=total dentro
-del mismo snapshot y rango de porcentaje comprobados. Solo lectura, sin presión
-de memoria. Windows nativo verifica reported_total_bytes available igual al total
-legacy; consumidor instalado en ambas plataformas comprueba el campo público.
-No se inyectaron errores nativos de PSAPI/procfs, no se provocó hotplug de RAM ni
-compresión real: los bordes/ausencias son fixtures portables. Otros kernels/libcs,
-cuotas cgroup y composición/compresión adicionales requieren más cobertura.
+The recorded native Ubuntu WSL run had 16,557,035,520 B of visible RAM,
+15,836,041,216 B available, and 4.35461% estimated utilization. It checked
+used plus available equals total within one snapshot and that the
+percentage is in range. It was read-only, with no memory pressure.
+Native Windows checks that available reported_total_bytes equals the
+legacy total. Installed consumers on both platforms check the public
+field. No native PSAPI or procfs errors were injected, and RAM hotplug or
+real compression was not forced. Edge and absence cases use portable
+fixtures. Other kernels and C libraries, cgroup quotas, and further
+composition or compression need additional coverage.

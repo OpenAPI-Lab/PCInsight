@@ -1,101 +1,112 @@
-# Enable/disable XDG startup: edición y estado de flags
+# Enable or disable XDG startup: editing and reading flags
 
-Unidad funcional terminada y verificada el 2026-10-14: editar los flags de un
-archivo `.desktop` seleccionado mediante `set_startup_enabled(path, enabled)`
-y leer su estado sin confundir grupos de Desktop Actions.
+Completed and verified on 2026-10-14: edit flags in a selected
+`.desktop` file with `set_startup_enabled(path, enabled)` and read its
+state without confusing the main group with Desktop Action groups.
 
-La implementación anterior reemplazaba claves de cualquier grupo y agregaba
-flags al final del archivo, que podía ser otro grupo. También truncaba un
-temporal de nombre fijo. Esas rutas se sustituyeron por un editor por grupos
-y un reemplazo con temporal exclusivo.
+The previous implementation replaced keys in any group and appended
+flags at the end of the file, which could belong to another group.
+It also truncated a fixed-name temporary file. These paths were
+replaced with a group-aware editor and replacement using an exclusive
+temporary file.
 
-## Contrato de edición
+## Editing contract
 
-- Solo modifica Hidden y X-GNOME-Autostart-enabled de `[Desktop Entry]`.
-  Enabled=true escribe Hidden=false/GNOME=true; disabled hace lo contrario.
-- Inserta las claves faltantes antes del siguiente grupo, no en Desktop Action.
-  No modifica Exec, otros grupos, comentarios ni nombres localizados.
-  Conserva LF/CRLF y líneas no modificadas; una inserción puede añadir newline.
-- Exige Desktop Entry como primer grupo y una única ocurrencia de ese grupo;
-  rechaza flags duplicados, NUL, estructura de grupos malformada y límites.
-  No es un validador completo de toda la especificación Desktop Entry.
-- La acción recibe **el archivo que se editará**. No crea automáticamente un
-  override personal de una entrada del sistema ni cambia quién la utiliza.
-  La API separada posterior set_startup_enabled_for_current_user implementa
-  ese alcance personal; véase XDG_OVERRIDE.md.
-  Editar un archivo system-wide puede afectar varios usuarios si el llamador
-  tiene esos permisos; el GUI debe seleccionar el destino y autorizarlo.
-- No ejecuta Exec ni otras aplicaciones, no usa shell y no eleva privilegios.
+- Only Hidden and X-GNOME-Autostart-enabled in `[Desktop Entry]` change.
+  Enabled=true writes Hidden=false/GNOME=true; disabled does the reverse.
+- Missing keys are inserted before the next group, not in Desktop Action.
+  Exec, other groups, comments, and localized names are unchanged.
+  LF/CRLF and untouched lines are preserved; insertion may add a newline.
+- Desktop Entry must be the first group and occur exactly once. Duplicate
+  flags, NUL, malformed group structure, and exceeded limits are rejected.
+  This is not a full Desktop Entry validator.
+- The action takes **the file to edit**. It does not automatically create
+  a personal override for a system entry or change who uses it. The later
+  set_startup_enabled_for_current_user API covers that personal scope;
+  see [personal overrides](XDG_OVERRIDE.md). Editing a system-wide
+  file may affect multiple users when the caller has permission. The GUI
+  must select and authorize the target.
+- It does not run Exec or other applications, use a shell, or elevate
+  privileges.
 
-## Archivo, metadatos y commit
+## File, metadata, and commit
 
-Límite de 1 MiB por archivo. Se abre el directorio y luego el archivo con
-openat/O_NOFOLLOW; se rechazan enlaces simbólicos en el archivo final, hardlinks,
-directorios/dispositivos y archivos mayores del límite. Ancestros symlink no
-se rechazan: el directorio queda anclado por su descriptor una vez abierto.
-No es una barrera de autorización para un helper privilegiado con paths hostiles.
+The file limit is 1 MiB. The editor opens the directory and then the
+file with openat/O_NOFOLLOW. It rejects final symlinks, hardlinks,
+directories, devices, and oversized files. Symlink ancestors are not
+rejected; the directory is anchored by its descriptor once opened.
+This is not an authorization barrier for a privileged helper with
+hostile paths.
 
-El lock advisory del directorio serializa operaciones de esta implementación;
-otra operación concurrente recibe stale_target. Un escritor externo que ignore
-ese lock no queda bloqueado. Se compara dispositivo/inodo/tamaño/mtime/ctime
-tras leer y antes de renombrar, pero no existe CAS atómico para modificaciones
-externas entre la última verificación y rename. Trabajar sobre directorios de
-confianza y coordinar escritores; no se promete ausencia de toda carrera.
+An advisory directory lock serializes operations from this implementation.
+A concurrent operation receives stale_target. External writers that
+ignore the lock are not blocked. Device, inode, size, mtime, and ctime
+are compared after reading and before rename, but there is no atomic
+compare-and-swap against external changes between the last check and
+rename. Use trusted directories and coordinate writers. The editor
+does not guarantee absence of all races.
 
-Temporales con O_EXCL/O_NOFOLLOW en el mismo directorio; una colisión no trunca
-ni elimina un temporal preexistente. Se preserva UID/GID, modo y xattrs legibles;
-se eliminan atributos heredados adicionales que no tenía el original. Un fallo
-al preservar ownership, ACL, etiqueta de seguridad u otro atributo cancela el
-commit. Sistemas SELinux/ACL adicionales requieren validar sus permisos de
-preservación; la biblioteca no elimina metadatos para forzar éxito.
+Temporary files use O_EXCL/O_NOFOLLOW in the same directory. A collision
+does not truncate or remove an existing temporary file. Readable UID/GID,
+mode, and xattrs are preserved; additional inherited attributes not
+present on the original are removed. Failure to preserve ownership,
+ACLs, a security label, or another attribute aborts the commit. Additional
+SELinux or ACL configurations require verifying preservation permissions.
+The library does not strip metadata to force success.
 
-Se escriben/sincronizan/cierran datos, se revalida el destino y se usa renameat.
-Errores detectados antes del rename no reemplazan el original; se retira solo el
-temporal propio. Después se sincroniza el directorio. Si esa última operación
-falla, el resultado dice explícitamente que **los flags ya fueron aplicados**;
-un error no siempre significa ausencia de efectos y no debe reintentarse a ciegas.
-Garantías de atomicidad/durabilidad finales dependen del filesystem/dispositivo.
-No hay backup automático ni recuperación de datos modificados por otros procesos.
+Data is written, synced, and closed; the target is revalidated and
+renameat is used. Errors detected before rename do not replace the
+original. Only the editor's own temporary file is removed. The directory
+is then synced. Failure of that last step explicitly reports that
+**the flags were already applied**. An error does not always mean no
+effects, so do not retry blindly. Final atomicity and durability depend
+on the filesystem and device. There is no automatic backup or recovery
+of data modified by other processes.
 
-Metadatos bounded: hasta 64 KiB para nombres/valor de cada xattr y hasta 1 MiB
-de valores totales. Atributos que cambian durante la lectura invalidan la acción.
-No se conservan timestamps anteriores: una edición cambia tiempos/inodo.
+Metadata limits are 64 KiB for xattr names and for each value, and
+1 MiB for all values. Attributes changing during the read invalidate
+the action. Prior timestamps are not preserved; editing changes
+timestamps and inode.
 
-## Estado leído
+## Reported state
 
-El lector usa únicamente Name/Exec/Hidden/GNOME del grupo principal. Entradas
-inaccesibles, duplicadas o malformadas no se presentan como enabled: unknown.
-Hidden=true o GNOME=false implica disabled; flags válidos no deshabilitantes
-implican enabled como **configuración**, no como aplicación realmente iniciada.
-Los valores de booleanos inválidos producen unknown.
+The reader uses only Name, Exec, Hidden, and the GNOME flag in the
+main group. Inaccessible, duplicate, or malformed entries are unknown,
+not enabled. Hidden=true or GNOME=false means disabled. Valid flags
+that do not disable mean enabled as **configuration**, not that the app
+actually launched. Invalid boolean values yield unknown.
 
-No evalúa TryExec, OnlyShowIn/NotShowIn, condiciones del escritorio ni elegibilidad
-de sesión. Directorios personalizados y precedencia por nombre se resolvieron
-posteriormente en [XDG_PRECEDENCE.md](XDG_PRECEDENCE.md), para el contexto del
-proceso llamador. Publisher y startup impact siguen pendientes. Estos cierres
-no completan toda la sección startup.
+This original scope did not evaluate TryExec, OnlyShowIn/NotShowIn,
+desktop conditions, or session eligibility. Custom directories and
+filename precedence were later addressed by [XDG precedence](XDG_PRECEDENCE.md)
+for the calling process's context. Publisher and startup impact were
+still pending at this checkpoint. These closures do not complete all
+startup work.
 
-## Evidencia de cierre
+## Completion evidence
 
-Release Linux 13/13 y Windows 25/25. En Windows se verifica el parser portable;
-no se afirma que allí se editen entradas XDG.
-Instalación y consumidor CMake externo verificados en Linux y Windows después
-de los cambios finales.
+Linux Release passed 13/13 and Windows Release passed 25/25. Windows
+tests the portable parser, not editing XDG entries. Installation and
+the external CMake consumer were verified on Linux and Windows after
+the final changes.
 
-Pruebas Linux nativas en directorios privados de `/tmp`, como usuario normal:
-enable/disable/idempotencia, estado coherente, CRLF/no-newline, Desktop Actions,
-comentarios/Exec/localización, duplicados/límites, rechazo de symlink/hardlink,
-permisos denegados, lock concurrente y original intacto en errores probados.
-Se preservaron modo/UID/GID y user xattr. Una ACL default con usuario adicional
-en el directorio de prueba no se introdujo en el archivo reemplazado. El temporal
-preexistente de colisión se conservó y no quedaron temporales propios.
+Native Linux tests run as a normal user in private directories under
+`/tmp`. They cover enabling, disabling, idempotence, consistent state,
+CRLF and no newline, Desktop Actions, comments, Exec, localization,
+duplicates and limits, symlink and hardlink rejection, permission
+denial, concurrent locking, and original preservation on tested errors.
+Mode, UID/GID, and a user xattr were preserved. A default ACL with an
+additional user on the test directory was not introduced into the
+replacement file. The preexisting colliding temporary file was kept
+and no editor-created temporary files remained.
 
-No se editaron entradas reales de autostart ni se inició una app de startup.
-Esto prueba edición/lectura de flags, no el comportamiento de un login gráfico.
+No real autostart entries were edited and no startup app was launched.
+This verifies editing and reading flags, not graphical login behavior.
 
-Referencias primarias: [Autostart XDG](https://specifications.freedesktop.org/autostart/latest/),
-[formato Desktop Entry](https://specifications.freedesktop.org/desktop-entry/latest/basic-format.html).
+Primary references: [XDG Autostart](https://specifications.freedesktop.org/autostart/latest/)
+and [Desktop Entry format](https://specifications.freedesktop.org/desktop-entry/latest/basic-format.html).
 
-Actualizacion2026-10-19: editor declarado AppStream disponible mediante opt-in;
-ver [LINUX_STARTUP_PUBLISHER.md](LINUX_STARTUP_PUBLISHER.md). Los parrafos de
-estado originales son historicos. No es firmante verificado ni modifica flags.
+2026-10-19 update: the declared AppStream publisher is available by
+opt-in; see [Linux startup publisher](LINUX_STARTUP_PUBLISHER.md). The
+original status paragraphs are historical. Publisher is not a verified
+signer and does not change flags.

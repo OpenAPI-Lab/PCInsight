@@ -1,6 +1,6 @@
 # First successful exec: historical filesystem evidence
 
-Update114: STARTUP_EXECUTABLE_MATCHES.md adds current-caller XDG filesystem
+Update114: [executable matches](STARTUP_EXECUTABLE_MATCHES.md) adds current-caller XDG filesystem
 candidate comparison, estimated even when unique, not automatic app attribution.
 
 Checkpoint113,2026-10-29. Public option `observe_first_exec` defaults OFF in

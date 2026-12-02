@@ -1,88 +1,97 @@
-# L05 — frontera de transporte verificada y decisión de despliegue
+# L05 — verified transport boundary and deployment decision
 
-Revision157, 2026-11-02. Prueba de contrato terminada. NO implementación de un
-nuevo transporte de producción, helper instalado o protección del bus del host.
-L05 sigue E. Producción no adquiere nuevas dependencias ni habilita ejecución.
+Revision 157, 2026-11-02. The contract test is complete. This does NOT
+implement a new production transport, install a helper, or protect the
+host bus. L05 remains E. Production gains no dependencies and does not
+enable execution.
 
-## Hallazgo
+## Finding
 
-Los límites156 actúan en el handler, cuando sd-bus ya recibió el mensaje. El
-perfil de dbus-daemon permite limitar tamaño de mensaje y recursos del broker,
-pero esos límites no se configuran por destino/helper. Aplicar un máximo pequeño
-al bus compartido puede romper mensajes legítimos grandes de otras aplicaciones.
-No se debe instalar este perfil en /etc/dbus-1 ni cambiar/reiniciar el bus del
-sistema para satisfacer un requisito local de PCInsight.
+The [revision 156 limits](LINUX_PRIVILEGED_ADMISSION.md) act in the handler,
+after sd-bus has received the message. A dbus-daemon profile can limit message
+size and broker resources, but those limits are not configured per destination
+or helper. A small maximum on a shared bus can break legitimate large messages
+from other apps. Do not install this profile under /etc/dbus-1 or change or
+restart the system bus to satisfy a local PCInsight requirement.
 
-Esta unidad no demuestra un límite de bytes PREVIO a recepción en el helper de
-producción. Tampoco obtiene/atestigua límites efectivos del broker del usuario
-mediante sus credenciales o identidad: SO_PEERCRED/UID no prueba la configuración.
-No se convierte un umbral de cola local en una garantía dura de memoria.
+This unit does not demonstrate a byte limit BEFORE receipt in the production
+helper. It also does not obtain or attest to the user's effective broker limits
+through credentials or identity: SO_PEERCRED and UID do not prove configuration.
+A local queue threshold is not a hard memory guarantee.
 
-## Prueba privada reproducible
+## Reproducible private test
 
-tests/fixtures/privileged_transport_limits.xml es un FRAGMENTO SOLO PARA TESTS,
-no una política instalable en el host. El runner lo inserta en la configuración
-de su broker temporal, sin service directories/activación. Usa el ejecutable
-dbus-daemon ya disponible únicamente como infraestructura de desarrollo.
+tests/fixtures/privileged_transport_limits.xml is a TEST-ONLY FRAGMENT, not
+a policy to install on the host. The runner inserts it into its temporary
+broker configuration, without service directories or activation. It uses an
+already available dbus-daemon executable solely as development infrastructure.
 
-Perfil: mensaje32768 bytes, colas incoming/outgoing65536 bytes, FD1 por mensaje y4
-en cada cola,16 conexiones completas/por usuario,4 incompletas,128 matches,
-32 replies pendientes y auth_timeout2000ms. Las colas pueden exceder su umbral
-por hasta un mensaje permitido; no se afirma un máximo exacto de RAM/RSS, pues
-hay overhead y otros recursos. No se estresan aquí todos esos límites.
+Profile: 32,768 bytes per message, 65,536 bytes for each incoming and outgoing
+queue, one FD per message and four in each queue, 16 complete connections and
+16 per user, four incomplete connections, 128 matches, 32 pending replies, and
+auth_timeout of 2,000 ms. Queues can exceed their threshold by up to one allowed
+message. This is not an exact RAM/RSS ceiling because there is overhead and
+there are other resources. Not all these limits were stress-tested here.
 
-El primer perfil con cuotas FD0 bloqueó autenticación en el runtime probado.
-Se conserva el fallo en work/privileged-transport-focal.log y se corrigió el
-fixture a cuotas positivas. No se generaliza esa observación a todos los brokers;
-la conexión propia de PCInsight sigue negotiate_fds0. No se afirma que el broker
-prohíba todos los FD por usar este perfil.
+The first profile, with zero FD quotas, blocked authentication in the tested
+runtime. The failure is retained in work/privileged-transport-focal.log, and
+the fixture was corrected to use positive quotas. This result is not
+generalized to every broker. PCInsight's owned connection still uses
+negotiate_fds=0. The profile is not claimed to prohibit all FDs at the broker.
 
-Modo --transport de tests/linux_privileged_receiver.cpp:
+`--transport` mode in tests/linux_privileged_receiver.cpp:
 
-1. Petición pequeña legítima aceptada, con Authority SIMULADA.
-2. Mensaje D-Bus válido con campo string de65536 bytes: append local correcto,
-   pero llamada falla y el contador de entradas al handler NO aumenta. Tampoco
-   aumentan los checks de Authority ni se llama al Manager.
-3. Otro cliente aún puede hacer una petición legítima. El receptor/broker siguen
-   operativos después del rechazo del cliente infractor.
+1. A small legitimate request is accepted with a SIMULATED Authority.
+2. A valid D-Bus message contains a 65,536-byte string field. Appending it
+   locally succeeds, but the call fails and the handler entry count does NOT
+   increase. Authority checks do not increase, and the Manager is not called.
+3. Another client can still make a legitimate request. The receiver and
+   broker remain operational after rejecting the offending client.
 
-Broker/libsystemd REALES privados, Authority/Manager SIMULADOS. Dos llamadas
-alcanzan handler, dos checks de Authority, cero operaciones Manager. Son tres
-intentos de cliente, no tres peticiones admitidas. No se ejecutan servicios
-reales ni se conecta al bus/polkit del host. El padre retira broker/archivos y
-el worker comprueba FD sin fuga. La prueba mide entrega al handler, no RSS ni
-latencia/rechazo de cada variante de byte/FD/cola.
+The private broker and libsystemd are REAL; Authority and Manager are
+SIMULATED. Two calls reach the handler, there are two Authority checks, and
+there are zero Manager operations. This is three client attempts, not three
+admitted requests. No real services are run, and there is no connection to
+the host bus or polkit. The parent removes the broker and files; the worker
+checks for FD leaks. The test measures delivery to the handler, not RSS or
+latency or rejection for every byte, FD, or queue variation.
 
-Linux186/186 +160 ejecuciones L05 (16tests10 veces;30brokers entre regresión,
-admisión y transporte), MSVC10 argumentos/fallback,2 consumidores SDK existentes
-exit0; biblioteca de producción sin cambios en esta unidad. Builds inicial/full/
-final limpios. work/privileged-transport-*; positivo focal-final y suite completa.
-No API/layouts/formatos públicos, Monitor/SystemActions o CI remota nuevos.
+Linux 186/186 plus 160 L05 runs (16 tests repeated ten times, including 30
+broker runs across regression, admission, and transport); ten MSVC argument
+and fallback runs; and two existing SDK consumers exiting 0. Production
+library code was unchanged in this unit. Initial, full, and final builds
+were clean. See work/privileged-transport-* for the passing focal-final run
+and full suite. No new public API, layouts, formats, Monitor/SystemActions
+changes, or remote CI.
 
-## Decisión pendiente, no inferida
+## Decision pending at this checkpoint
 
-No añadir un broker privado como dependencia runtime: contradice la intención
-de evitar aplicaciones adicionales y amplía instalación/supervisión/seguridad.
-No instalar el fragmento globalmente para aparentar protección por helper.
+Do not add a private broker as a runtime dependency. It conflicts with the
+intent to avoid additional applications and expands installation, supervision,
+and security requirements. Do not install the fragment globally to claim
+per-helper protection.
 
-Se consultó al usuario entre:
+The user was asked to choose between:
 
-- Aplazar despliegue/aceptación pendiente de L05 y continuar K03/OpenRC. Recomendado
-  para seguir el alcance Linux existente; conserva L05 E y sus criterios abiertos.
-- Diseñar un canal Unix privado con límites propios antes de decodificar. Es una
-  ampliación de transporte, protocolo y vínculo de identidad/autorización, no un
-  simple toggle de sd-bus ni autorización para instalar/elevación/acciones reales.
+- Defer L05 deployment and pending acceptance and continue K03/OpenRC. This
+  was recommended to stay within the existing Linux scope; L05 remains E
+  with its criteria open.
+- Design a private Unix channel with its own limits before decoding. This
+  expands transport, protocol, and the link between identity and authorization.
+  It is not a simple sd-bus toggle or authorization to install, elevate, or
+  perform real actions.
 
-No se elige por silencio ni se cambia de arquitectura automáticamente. Hasta
-respuesta, unidad157 cerrada como evidencia/contrato, siguiente paso de L05 en
-espera de dirección. Quedan además proceso/cargador confiables, política y
-consentimiento polkit reales, despliegue y aceptación. Las pruebas privadas no
-cierran esas partes ni Windows/UAC.
+Silence is not a choice and does not trigger an architecture change. At this
+checkpoint, revision 157 closes as evidence and a contract test, while the next
+L05 step awaits direction. A trusted process and loader, real polkit policy
+and consent, deployment, and acceptance also remain pending. Private tests do
+not close those items or Windows/UAC.
 
-OpenRC148 solo control explícito sigue autorizado para desarrollo/pruebas privadas;
-no se amplía a recopilación/SysV/servicios reales. K03/I07 conservados.
-C60/E10/P3/B2+3X excluidas:60/75=80%,15/75=20% abiertas, sin crédito parcial.
+OpenRC revision 148 remains authorized only for explicit control in private
+development and tests. It does not extend to collection, SysV, or real services.
+K03 and I07 remain unchanged. C60/E10/P3/B2 plus three excluded X:
+60/75 = 80% closed, 15/75 = 20% open, with no partial credit.
 
-Fuente primaria: [límites de dbus-daemon](https://dbus.freedesktop.org/doc/dbus-daemon.1.html).
-Las cifras y el escenario son decisiones de prueba PCInsight, no recomendaciones
-de configuración para un bus de escritorio compartido.
+Primary source: [dbus-daemon limits](https://dbus.freedesktop.org/doc/dbus-daemon.1.html).
+The values and scenario are PCInsight test choices, not recommended settings
+for a shared desktop bus.

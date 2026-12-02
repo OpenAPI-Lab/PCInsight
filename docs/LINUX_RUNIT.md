@@ -87,16 +87,17 @@ new-header C++ consumers both exit0. Linux final build clean. MSVC10 decoder/
 unsupported-contract repeats, not Windows runit support. runsv was not found
 in this WSL PATH (read-only lookup); none was installed or executed. K03 remains
 open, C60/E9/P4/B2,3X:80% closed/20% open, no fractional credit or new task ID.
-# Observación posterior a solicitudes (revisión129)
 
-`LinuxRunitTransition` añade una solicitud única con consentimiento y polling
-explícito hasta objetivo/deadline. restart exige época TAI posterior, no solo
-otro PID. Objetivo observado NO equivale a readiness o causal completion;
-`delivery.completed` sigue UNKNOWN. Sin reintento/hilo/script/cancelación.
-Contrato y evidencia: [LINUX_RUNIT_TRANSITIONS.md](LINUX_RUNIT_TRANSITIONS.md).
-La aceptación con runsv real continúa pendiente.
+# Observation after requests (revision 129)
 
-Revisión141 añade [consulta explícita ServiceInfo](LINUX_RUNIT_SERVICES.md):
-etiquetas reported-*, PID común desconocido y evidencia original conservada.
-No cambia Monitor ni los contratos de control/observación anteriores.
+`LinuxRunitTransition` adds a single request with consent and explicit polling
+until the target is observed or the deadline is reached. Restart requires a
+later TAI timestamp, not just a different PID. An observed target does NOT
+imply readiness or causal completion; `delivery.completed` remains UNKNOWN.
+No retry, thread, script, or cancellation.
+Contract and evidence: [runit transitions](LINUX_RUNIT_TRANSITIONS.md).
+Acceptance against a real runsv remains pending.
 
+Revision 141 adds an [explicit ServiceInfo query](LINUX_RUNIT_SERVICES.md):
+reported-* labels, unknown common PID, and preserved original evidence.
+Monitor and the earlier control/observation contracts are unchanged.

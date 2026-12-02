@@ -1,78 +1,93 @@
-# Candidatos de proceso por metadata de lanzamiento
+# Process candidates from launch metadata
 
-Subtarea implementada 2026-10-14: discover_startup_process_candidates(snapshot),
-API en startup_candidates.hpp. Descubre automáticamente candidatos Linux usando
-los dos marcadores documentados por [GIO AppInfo.launch](https://docs.gtk.org/gio/vfunc.AppInfo.launch.html),
-sin depender de GIO ni ejecutar su launcher/helper. Se leen exclusivamente mediante
-procfs: GIO_LAUNCHED_DESKTOP_FILE y GIO_LAUNCHED_DESKTOP_FILE_PID.
+Implemented on 2026-10-14: discover_startup_process_candidates(snapshot)
+in startup_candidates.hpp discovers Linux candidates using the two markers
+documented by [GIO AppInfo.launch](https://docs.gtk.org/gio/vfunc.AppInfo.launch.html).
+It does not depend on GIO or run its launcher or helper. It reads
+GIO_LAUNCHED_DESKTOP_FILE and GIO_LAUNCHED_DESKTOP_FILE_PID only through procfs.
 
 ```cpp
 pcinsight::SampleOptions options;
 options.include_processes = options.include_startup_entries = true;
 auto snapshot = monitor.sample(options);
 auto report = pcinsight::discover_startup_process_candidates(snapshot);
-// Revisar confidence/origin/complete antes de aceptar una asociación.
+// Check confidence, origin, and complete before accepting an association.
 // observer.register_process(candidate.startup_entry_id, candidate.baseline)
-// es una decisión EXPLÍCITA del caller, no ocurre automáticamente.
+// is an explicit caller decision and does not happen automatically.
 ```
 
-Exige PID del marcador igual al proceso: hijos que heredan la variable se ignoran,
-sin sumarles E/S otra vez. Exige path absoluto .desktop EXACTO entre IDs efectivos
-proporcionados por snapshot. No compara name/comm, no analiza Exec ni admite
-basename como sustituto. Aliases/rutas lexicalmente equivalentes no se adivinan.
-Revalida precedencia XDG antes/después; snapshot shadowed o inventario cambiado
--> stale_target y sin candidatos. No relabela un source system como personal.
+The marker PID must match the process. Children that inherit the variable
+are ignored, so their I/O is not added again. The absolute .desktop path
+must exactly match an effective ID supplied by the snapshot. The provider
+does not compare name or comm, parse Exec, or substitute a basename.
+Aliases and lexically equivalent paths are not inferred. XDG precedence
+is revalidated before and after. A shadowed snapshot entry or changed
+inventory yields stale_target and no candidates. A system source is not
+relabeled as personal.
 
-Procfs genuino y namespace compatible con el caller; FD /proc/PID abierto, UID
-del directorio igual a geteuid antes/después y PID/start_ticks comprobados contra
-ProcessInfo del snapshot antes/después de leer entorno. No lee entornos de otros
-UID incluso si el caller es root. Copia solo path de evidencia coincidente y
-baseline de contadores identificado por el lector del núcleo de impacto.
-Entorno ajeno/no accesible, proceso desaparecido/cambiado o token ausente ->
-unavailable y complete=false; otro UID o evidencia no coincidente -> ignored.
-No se emiten/restauran/logean otras variables ni se exponen secretos del entorno.
+The provider requires genuine procfs and a namespace compatible with the
+caller. It opens the /proc/PID descriptor, checks that the directory UID
+matches geteuid before and after, and checks PID and start_ticks against
+the snapshot's ProcessInfo on both sides of the environment read. It
+does not read other UIDs' environments, even when the caller is root.
+It copies only the matching evidence path and the baseline from the
+impact core's identified counter reader. An inaccessible environment,
+a disappeared or changed process, or a missing token yields unavailable
+and complete=false. A different UID or nonmatching evidence yields ignored.
+Other variables are not emitted, restored, or logged, and environment
+secrets are not exposed.
 
-Marcadores duplicados, PID malformado/fuera de rango, archivo relativo/excesivo
-o entorno sin NUL terminador -> unavailable, no asociación inventada. Ausencia de
-ambos o de uno -> sin evidencia, no error ni prueba de que la app no arrancó.
-No busca rutas de otros sistemas de launch cuando no hay marcadores.
+Duplicate markers, malformed or out-of-range PIDs, relative or oversized
+paths, and environments without a terminating NUL yield unavailable, not
+a fabricated association. Missing one or both markers means no evidence,
+not an error or proof that the app did not launch. The provider does not
+look for other launch-system paths when markers are absent.
 
-association_support=estimated SIEMPRE. automatic_startup_origin permanece
-unknown/unsupported: un lanzamiento manual mediante el mismo .desktop también
-puede tener esos marcadores, y el proceso puede fabricarlos/modificarlos. Son
-metadata declarada, no certificado autenticado de app/cause/startup ni identidad
-global/resistente a todas las carreras de tick. No habilita acciones destructivas,
-no valida versión/contenido de archivo al momento del lanzamiento y no es un
-helper privilegiado. Observador/inventario NO se actualizan silenciosamente;
-Monitor.impact sigue not_measured. Disabled actual tampoco prueba causa anterior.
+association_support is **always estimated**. automatic_startup_origin
+remains unknown or unsupported. A manual launch through the same .desktop
+can have these markers, and a process can create or change them. They are
+declared metadata, not authenticated evidence of app identity, cause,
+or autostart, or identity that is global and resistant to every tick-level
+race. The provider does not authorize destructive actions, validate the
+file version or contents at launch, or act as a privileged helper.
+Observer and inventory are not updated silently, and Monitor.impact
+remains not_measured. A currently disabled entry does not establish
+previous launch causation either.
 
-Opt-in: el caller debe haber solicitado procesos y startup en el snapshot;
-listas vacías no certifican ausencia global. complete significa que se evaluó
-todo lo PROPORCIONADO dentro de límites, no cobertura de toda la sesión/boot.
-error none puede coexistir con unavailable>0/complete=false: consultar ambos.
-Límites:100000 objetos por lista de entrada,4096 PIDs visitados, IDs32KiB y8MiB
-de IDs proporcionados. Entorno64KiB por proceso; presupuesto8MiB de lectura total
-de entorno, incluyendo fallos/oversized (más un byte de probe de exceso). Stat
-acotado64KiB; inventarios XDG mantienen sus límites propios. No worker ni plazo
-universal de procfs/FS; contextos/entornos son del caller y deben coordinarse.
+This is opt-in: the caller must have requested process and startup data
+in the snapshot. Empty lists do not establish global absence. complete
+means all supplied inputs were evaluated within limits, not coverage of
+the entire session or boot. An error of none can coexist with
+unavailable>0 or complete=false; inspect both. Limits: 100,000 objects
+per input list, 4,096 visited PIDs, 32 KiB per ID, and 8 MiB of supplied
+IDs. Environments are limited to 64 KiB per process and an 8 MiB total
+read budget, including failed or oversized reads, plus one excess-probe
+byte. stat is bounded to 64 KiB. XDG inventory retains its own limits.
+There is no worker or universal procfs/filesystem deadline. The caller
+must coordinate its contexts and environments.
 
-Verificación Release: Linux30/30, Windows41/41, nuevos headers instalados y
-consumidores externos ejecutados. Windows prueba parser portable/unsupported,
-no un proveedor nativo equivalente. Linux usa tres hijos C++ propios exec del
-mismo test con marcadores preparados antes de exec, archivos XDG /tmp privados:
-match exacto directo, PID heredado ignorado, path system shadowed ignorado,
-snapshot/token stale rechazado y candidato aceptado explícitamente por observer
-sin completar falsamente impacto. Hijos se cierran/recolectan, sin ejecutar Exec
-del .desktop ni GIO helper ni app real. Parser prueba límites/duplicados/PIDs/
-paths/NUL y descarte de variables ajenas. No validación de launch automático real
-de todas las distros; GIO markers no son universales.
+Linux Release passed 30/30 and Windows Release passed 41/41. New headers
+were installed and external consumers ran. Windows tests the portable
+parser and unsupported behavior, not a native equivalent. Linux uses
+three private C++ children that exec the same test with markers prepared
+before exec, and private XDG files under /tmp. It verifies a direct
+exact match, ignored inherited PID markers, ignored shadowed system
+paths, rejected stale snapshots or tokens, and a candidate explicitly
+accepted by the observer without falsely completing impact. The children
+are closed and reaped without executing .desktop Exec, a GIO helper, or
+a real app. Parser tests cover limits, duplicates, PIDs, paths, NUL, and
+discarded unrelated variables. Actual automatic launches across distros
+were not validated; GIO markers are not universal.
 
-Pendiente de impacto automático completo: evidencia fiable de causa de startup,
-observación temprana/vida corta, otras fuentes (cgroup/session managers), agregación
-sin doble cuenta, persistencia e integración conservadora con inventario.
+Complete automatic impact still needs reliable startup-cause evidence,
+early and short-lived observation, other sources such as cgroups or
+session managers, aggregation without double counting, persistence, and
+conservative inventory integration.
 
-La integración explícita posterior existe en STARTUP_OVERLAY.md; los candidatos
-siguen estimados y no se registran/aplican automáticamente ni prueban causa.
+The later [explicit overlay](STARTUP_OVERLAY.md) links results.
+Candidates remain estimated, are not registered or applied automatically,
+and do not prove causation.
 
-STARTUP_STORE.md incorpora persistencia explícita de capturas cerradas como datos
-históricos; no implementa recorder temprano ni certifica esos candidatos.
+[Startup store](STARTUP_STORE.md) adds explicit persistence of closed
+captures as historical data. It does not implement an early recorder or
+certify the candidates.

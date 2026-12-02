@@ -1,90 +1,113 @@
-# K03: auditoría de cierre y paso a L05
+# K03: completion audit and handoff to L05
 
-Actualización173: [guía de aceptación privada](LINUX_K03_ACCEPTANCE.md),
-18/18 pruebas focales en WSL. Sin runtimes en rutas consultadas ni aceptación
-real ejecutada. K03 sigue E; la excepción de SysV sigue sin autorización.
+Update 173: [private acceptance guide](LINUX_K03_ACCEPTANCE.md), with 18/18
+focused tests on WSL. No runtimes were found in the paths checked, and real
+acceptance was not run. K03 remains E; the SysV exception is still unauthorized.
 
-Actualización159: [integración pública OpenRC](LINUX_OPENRC_CONTROL_PUBLIC.md)
-terminada: selección de archivos/directorios/contexto fijados, consentimiento por
-request, selección one-dispatch/revocación, ownership independiente del runner.
-Linux188+50OpenRC/MSVC20/SDK3consumidoresrelinkados0; solo modelo privado, no
-OpenRC real. Runtimes runsv/s6-supervise/openrc-run/rc-service siguen sin rutas en
-PATH WSL consultado (work/openrc-public-runtime-probe.txt), no ausencia global.
-K03 E: aceptación aislada real y control SysV pendiente; consulta de excepción
-SysV emitida, aún NO concedida. Integración OpenRC ya no es pendiente. L05
-despliegue sigue aplazado. Matriz145/direcciones previas son históricas.
+Update 159: [public OpenRC integration](LINUX_OPENRC_CONTROL_PUBLIC.md)
+is complete: pinned files, directories, and context; per-request consent;
+single-dispatch and revocable selection; and independent runner ownership.
+Linux 188 tests plus 50 OpenRC repetitions, 20 MSVC runs, and 3 relinked SDK
+consumers exiting 0. This used only the private model, not real OpenRC. runsv,
+s6-supervise, openrc-run, and rc-service were still not found on the WSL PATH
+checked (work/openrc-public-runtime-probe.txt); this does not establish global
+absence. K03 remains E for isolated real acceptance and SysV control; the
+SysV exception question was sent but not granted. OpenRC integration is no
+longer pending. L05 deployment remains deferred. The revision 145 matrix
+and earlier directions are historical.
 
-Actualización158: se retoma K03 sin ampliar transporte L05. Ejecutor OpenRC
-interno opt-in implementado y verificado con modelo privado: rutas/archivos
-protegidos, runtime ELF por FD, entorno/FD cerrados, gating/pidfd, ACK/espera,
-salida/timeout y TERM/KILL solo del runner explícitamente solicitados. No hay
-colección por scripts ni integración pública/aceptación real. Linux187/187,
-40 recorridos OpenRC, MSVC10 portable y dos consumidores SDK relinkados exit0.
-Ver LINUX_OPENRC_CONTROL.md. K03 E: OpenRC real/integración, aceptación runit/s6
-y control SysV sin excepción siguen pendientes. L05 despliegue permanece E
-aplazado; la matriz145 siguiente es histórica, no dirección operativa vigente.
+Update 158: K03 resumes without expanding the L05 transport. The
+[opt-in internal OpenRC executor](LINUX_OPENRC_CONTROL.md) was implemented
+and verified against a private model: protected paths/files, ELF runtime
+execution through a pinned FD, restricted environment and FDs, gated child
+and pidfd, ACK/wait, exit/timeout, and explicitly requested TERM/KILL of the
+runner only. No collection through scripts, public integration, or real
+acceptance at this checkpoint. Linux 187/187, 40 OpenRC runs, 10 portable
+MSVC runs, and two relinked SDK consumers exiting 0. K03 remained E: real
+OpenRC testing and integration, runit/s6 acceptance, and SysV control without
+an exception remained pending. L05 deployment remained E and deferred.
+The revision 145 matrix below is historical, not current operating direction.
 
-Actualización148, 2026-11-02: el usuario aprobó explícitamente scripts/runtime
-OpenRC SOLO para start/stop/restart solicitados, opt-in y pruebas privadas, sin
-instalación/elevación/servicios reales/datos por scripts. Se retira ese bloqueo de
-decisión, no la implementación/aceptación pendiente. SysV no queda autorizado.
-Ver [decisión vigente](LINUX_OPENRC_CONTROL_DECISION.md). La matriz145 siguiente
-es histórica; no usar su «no autorizado» OpenRC como estado vigente.
+Update 148, 2026-11-02: the user explicitly approved OpenRC scripts/runtime
+ONLY for requested start/stop/restart, with opt-in development and private
+tests, without installation, elevation, real services, or data collection
+through scripts. This removed the decision blocker, not the pending
+implementation or acceptance. SysV was not authorized. See the
+[current decision](LINUX_OPENRC_CONTROL_DECISION.md). The revision 145
+matrix below is historical; its “not authorized” entry for OpenRC is no
+longer current.
 
-Revisión145, 2026-10-30. Criterio original conservado: adaptadores nativos de
-OpenRC/runit/s6/SysV, inventario/control y pruebas. K03 **permanece E**, aplazada
-en los puntos siguientes, no cerrada ni eliminada del denominador.
+Revision 145, 2026-10-30. The original criterion is unchanged: native
+OpenRC/runit/s6/SysV adapters, inventory and control, and tests. K03
+**remains E**, deferred for the items below, not closed or removed from
+the denominator.
 
-| Proveedor | Implementado/verificado | Lo que NO está terminado |
+| Provider | Implemented and verified | What is NOT complete |
 | --- | --- | --- |
-| runit | Inventario/status20; FIFO u/d/tcu con pins/consentimiento; observación one-shot; ServiceInfo; selección Monitor | Aceptación con runsv real; observación no demuestra readiness/causa ni identidad de PID de host |
-| s6 | Record35/inventario/logger; FIFO u/d/cru con pins/consentimiento; condiciones históricas; ServiceInfo; Monitor | Aceptación con s6-supervise real; archivo/FIFO no certifican vida, versión del peer o completion |
-| OpenRC | Catálogo/referencias/stacks directos, marcas separadas, dos vistas ServiceInfo y selección Monitor sin namejoin | Start/stop/restart por scripts/runtime no autorizado; PID/vida no verificables por marcas; aceptación real |
-| SysV | Catálogo/referencias, LSB acotado ligado a candidato, ServiceInfo y selección Monitor | Start/stop/restart por scripts no autorizado; PID/vida no derivados de archivos; aceptación real |
+| runit | Inventory and 20-byte status; pinned, consent-gated FIFO u/d/tcu; one-shot observation; ServiceInfo; Monitor selection | Acceptance with real runsv; observation does not establish readiness, causation, or host PID identity |
+| s6 | 35-byte record, inventory, and loggers; pinned, consent-gated FIFO u/d/cru; historical conditions; ServiceInfo; Monitor | Acceptance with real s6-supervise; files and FIFOs do not establish liveness, peer version, or completion |
+| OpenRC | Catalog, references, and direct stacks; separate markers; two ServiceInfo views and Monitor selection without joins by name | Start/stop/restart through scripts/runtime not authorized at this revision; PID and liveness cannot be verified from markers; real acceptance |
+| SysV | Catalog and references, bounded LSB metadata tied to a candidate, ServiceInfo, and Monitor selection | Start/stop/restart through scripts not authorized; PID and liveness not derived from files; real acceptance |
 
-No se completó control OpenRC/SysV por implementar lectores. No se reemplaza
-control con escritura de marcas, enlaces, pidfiles o señales adivinadas.
-Los fixtures privados de FIFO/status son evidencia de protocolo/guardas y
-rechazos; no supervisores reales, servicios activos ni una distribución extra.
-El éxito de entrega de bytes no equivale a trabajo completado ni readiness.
+Implementing readers did not complete OpenRC/SysV control. Writing markers,
+links, or pidfiles or sending signals to guessed processes is not a substitute.
+Private FIFO/status fixtures establish protocol behavior, guards, and rejection
+cases, not real supervisors, active services, or coverage on another distribution.
+Successful delivery of bytes does not mean completed work or readiness.
 
-## Evidencia revisada
+## Evidence reviewed
 
-Código/API/tests y documentos128..144: LINUX_RUNIT/TRANSITIONS/SERVICES,
-LINUX_S6/CONTROL/INVENTORY/OBSERVATION/SERVICES, LINUX_OPENRC/CATALOG/SERVICES,
-LINUX_SYSV/LSB/DESCRIBED_CATALOG/SERVICES y LINUX_SERVICE_SELECTION.
-Última regresión K03 previa a esta unidad144: Linux170/170+10 selector, MSVC10 puro,
-dos consumidores del SDK recompilados exit0. No se reetiqueta como ejecución145.
+Code, APIs, tests, and revision 128–144 documents: runit
+([provider](LINUX_RUNIT.md), [transitions](LINUX_RUNIT_TRANSITIONS.md),
+[services](LINUX_RUNIT_SERVICES.md)); s6
+([record](LINUX_S6.md), [control](LINUX_S6_CONTROL.md),
+[inventory](LINUX_S6_INVENTORY.md), [observation](LINUX_S6_OBSERVATION.md),
+[services](LINUX_S6_SERVICES.md)); OpenRC
+([markers](LINUX_OPENRC.md), [catalog](LINUX_OPENRC_CATALOG.md),
+[services](LINUX_OPENRC_SERVICES.md)); SysV
+([catalog](LINUX_SYSV.md), [LSB](LINUX_SYSV_LSB.md),
+[described catalog](LINUX_SYSV_DESCRIBED_CATALOG.md),
+[services](LINUX_SYSV_SERVICES.md)); and
+[service selection](LINUX_SERVICE_SELECTION.md).
+The last K03 regression before this audit was revision 144: Linux 170/170
+plus ten selector repetitions, ten pure MSVC runs, and two rebuilt SDK
+consumers exiting 0. It is not relabeled as a revision 145 run.
 
-Comprobación read-only145 en Ubuntu WSL: command -v con nombres literales runsv,
-s6-supervise, openrc-run y rc-service no imprimió rutas (exit1). Esto prueba
-ausencia en ese PATH en ese momento, NO ausencia universal/paquetes/disco ni
-soporte de otras distros. No se instala/ejecuta nada. Primer intento de loop tenía
-variables expandidas por PowerShell y no sirve de evidencia; se corrigió a
-cuatro command -v literales. No se esconde ese error de comprobación.
+Revision 145 read-only check in Ubuntu WSL: command -v with literal names
+runsv, s6-supervise, openrc-run, and rc-service returned exit 1 without paths.
+This establishes absence on that PATH at that time, NOT global absence across
+packages or disk, or support for other distros. Nothing was installed or run.
+The first loop attempt had variables expanded by PowerShell and is not valid
+evidence. It was corrected to four literal command -v checks; the error
+was retained.
 
-## Qué permite retomar cada pendiente
+## What allows each pending item to resume
 
-Aceptación real: entorno privado apropiado con supervisor disponible y pruebas
-aisladas autorizadas, sin usar servicios personales. No instalar init ni iniciar
-servicios reales como supuesto implícito de «prosigue».
-OpenRC/SysV control: decisión explícita sobre excepción limitada a acciones de
-control con runtime/scripts existentes, nunca recopilación de datos; después
-diseño/implementación/validación pendientes. La decisión132 sigue sin concederse.
-Un helper polkit no elimina esa restricción ni convierte un script en protocolo.
+Real acceptance needs an appropriate private environment with the supervisor
+already available and authorization for isolated tests, without using personal
+services. “Continue” does not implicitly authorize installing an init system
+or starting real services.
 
-No hay otra capa de inventario/proyección pendiente que justifique seguir
-añadiendo adaptadores duplicados antes de esos puntos. No se cambia el alcance
-para cerrar K03 artificialmente. Aceptación real no puede simularse con más
-fixtures. Se aplaza ese trabajo y se continúa **L05/Linux** según el plan.
+OpenRC/SysV control: an explicit decision is needed on an exception limited
+to control actions through existing runtime/scripts, never data collection.
+Design, implementation, and validation follow that decision. At revision 145,
+the revision 132 exception was still ungranted. A polkit helper does not
+remove this restriction or turn a script into a protocol.
 
-## Handoff acotado
+No additional inventory or projection layer warrants adding duplicate adapters
+before those items. Scope is not changed to close K03 artificially. More
+fixtures cannot stand in for real acceptance. This work is deferred and
+**L05/Linux** proceeds according to the plan at this checkpoint.
 
-Primera unidad L05: validación interna pura de solicitudes cerradas de control
-systemd sistema sobre una allowlist configurada por el futuro mecanismo, no por
-el cliente. Sin daemon, socket, setuid, reglas polkit, elevación, instalación,
-activación, UAC o operación real. Consentimiento no es autenticación/autorización.
-Después identidad IPC/autorización polkit y pruebas de rechazo, aún pendientes.
+## Limited handoff
 
-K03 E; no nueva subtarea/ID/crédito parcial. Inicio L05 no cierra el criterio
-compartido con UAC. Porcentaje de completadas no aumenta por este handoff.
+First L05 unit: pure internal validation of narrowly defined system systemd
+control requests against an allowlist set by the future mechanism, not the
+client. No daemon, socket, setuid, polkit rules, elevation, installation,
+activation, UAC, or real operation. Consent is not authentication or
+authorization. IPC identity, polkit authorization, and rejection tests
+would follow and were still pending.
+
+K03 remains E; no new subtask, ID, or partial credit. Starting L05 does not
+close the criterion shared with UAC. This handoff does not increase the
+completion percentage.

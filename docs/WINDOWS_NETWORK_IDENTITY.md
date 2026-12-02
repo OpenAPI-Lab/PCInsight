@@ -1,78 +1,94 @@
-# Identidad PnP de adaptadores Windows y cierre M03
+# Windows adapter PnP identity and M03 completion
 
-Implementado2026-10-19. API adicional `query_windows_network_identity(adapter.id)`
-en `include/pcinsight/windows_network_identity.hpp`. Es una consulta explícita
-read-only para el GUI, separada de Monitor para no escanear PnP por adaptador
-en cada muestra dinámica. No cambia NetworkAdapter/SystemSnapshot ni historial.
+Implemented on 2026-10-19. The additional API
+`query_windows_network_identity(adapter.id)` is declared in
+`include/pcinsight/windows_network_identity.hpp`. It is an explicit
+read-only GUI query, separate from Monitor so that PnP is not scanned for
+each adapter on every dynamic sample. It does not change NetworkAdapter,
+SystemSnapshot, or history.
 
-Devuelve Metric de WindowsNetworkIdentity con adapter_id, interface_guid,
-manufacturer y device_description. Estas dos propiedades también son Metric:
-vacío válido conocido no equivale a campo ausente. Comprobar metric_is_known
-antes de mostrar valores. Fabricante significa declarado por PnP/INF, no marca
-física autenticada, proveedor independiente del driver ni marca OEM del equipo.
+Returns a Metric of WindowsNetworkIdentity with adapter_id, interface_guid,
+manufacturer, and device_description. The last two properties are also
+Metric values: a known, valid empty value is not the same as an absent field.
+Check metric_is_known before displaying values. Manufacturer means the
+value declared by PnP/INF, not an authenticated physical brand, a vendor
+independent of the driver, or the machine's OEM brand.
 
-## Fuente, identidad y errores
+## Source, identity, and errors
 
-Recibe id luid:<decimal> de Monitor, sin signos, padding, NUL, overflow ni0.
-GetIfEntry2 obtiene GUID/tipo del LUID. SetupAPI enumera clase Net presente,
-abre SU software key existente(DIREG_DRV,KEY_QUERY_VALUE) y lee NetCfgInstanceId
-como GUID estricto. Exige una coincidencia única por GUID: no nombre, MAC,
-descripción ni orden. Lee SPDRP_MFG y SPDRP_DEVICEDESC, no construye rutas de
-registro con entrada del usuario, no publica MAC/serie/instance-id PnP.
+Accepts Monitor's luid:<decimal> ID without signs, padding, NUL, overflow,
+or zero. GetIfEntry2 retrieves the LUID's GUID and type. SetupAPI enumerates
+present devices in the Net class, opens each device's own existing software
+key (DIREG_DRV, KEY_QUERY_VALUE), and reads NetCfgInstanceId as a strict
+GUID. It requires a unique GUID match, not a match by name, MAC, description,
+or enumeration order. It reads SPDRP_MFG and SPDRP_DEVICEDESC, does not
+construct registry paths from user input, and does not expose the MAC,
+serial number, or PnP instance ID.
 
-Reabre la key del mismo nodo y relee ambas keys; al terminar toda la enumeración
-revalida LUID/GUID/tipo con GetIfEntry2. Cambios, duplicado o fallo global de
-enumeración/asociación invalidan el resultado. No equivale a snapshot atómico,
-autenticación de un host adversarial ni token de acciones. Id local al host/boot,
-no identidad permanente. Ausencia documentada de key/NetCfgInstanceId se omite
-como dispositivo sin asociación. Una interfaz lógica puede no tener nodo PnP.
-Sin match, la identidad IP Helper sigue conocida y las propiedades ausentes.
-Un fallo de propiedad no elimina la otra; permission_required distingue acceso
-denegado; otros fallos usan unsupported con operación/código. Conservar note.
+It reopens the same node's key and rereads both keys; after enumeration,
+it revalidates LUID, GUID, and type with GetIfEntry2. Changes, duplicates,
+or global enumeration or association failures invalidate the result. This
+is not an atomic snapshot, authentication of an adversarial host, or an
+action token. The ID is local to the host and boot, not permanent. Documented
+absence of the key or NetCfgInstanceId is skipped as a device without an
+association. A logical interface may have no PnP node. Without a match, the
+IP Helper identity remains known and the properties are absent. A property
+failure does not erase the other property; permission_required distinguishes
+access denied. Other failures use unsupported with the operation and error
+code. Preserve note.
 
-4096nodos máximo, GUID80bytes, cada string4096bytes. Tipos, tamaños, NUL y
-UTF-16/UTF-8 comprobados, sin crecimiento/reintento ilimitado. Rechaza
-REG_EXPAND_SZ/MULTI_SZ; no expande ni interpreta strings. Keys/set RAII.
-Sin CLI, WMI, COM global, descargas, SDKs nuevos, escrituras, cambios de red
-o elevación. Fuera de Windows devuelve unsupported. Llamadas OS síncronas
-sin deadline propio: usar worker del GUI. Sin caché ni efectos implícitos.
+Limits: 4,096 nodes, 80 bytes for the GUID, and 4,096 bytes per string.
+Types, sizes, NUL termination, and UTF-16/UTF-8 are checked, without
+unbounded growth or retries. REG_EXPAND_SZ and MULTI_SZ are rejected;
+strings are not expanded or interpreted. Keys and the device information
+set use RAII. No CLI, WMI, global COM, downloads, new SDKs, writes, network
+changes, or elevation. Returns unsupported outside Windows. Synchronous
+OS calls have no provider-imposed deadline: use a GUI worker. No caching
+or implicit effects.
 
-## Verificación
+## Verification
 
-tests/windows_network_identity.cpp: entrada inválida antes de I/O, derechos
-mínimos, permisos, scan parcial, duplicado, inexistencia, GUID distinto/
-malformado/tipo incorrecto, cambio de key fijada/reabierta, cambio GUID/tipo
-de interfaz/fallo final, límite4096nodos/registro inválido, propiedad parcial/
-denegada/vacía, UTF-16/terminación/tipo inválidos y cierre de handles.
-Positivo read-only:55interfaces,9fabricantes,8con ifType Ethernet; Realtek /
-Realtek PCIe 2.5GbE Family Controller asociado por GUID real. También hay
-Microsoft/Bluetooth, Kernel Debug y PdaNet: no se anuncian todos como NIC físico.
-20repeticiones de identidad y20de red(40ejecuciones) aprobadas.
+tests/windows_network_identity.cpp covers invalid input before I/O, minimum
+rights, permissions, partial scans, duplicates, missing matches, different
+or malformed GUIDs or incorrect types, changes between the retained and
+reopened key, interface GUID/type changes or final query failures, the
+4,096-node limit, invalid registry data, partial, denied, or empty
+properties, invalid UTF-16, termination, or type, and handle cleanup.
+Positive read-only results: 55 interfaces, 9 manufacturers, and 8 with
+Ethernet ifType. Realtek / Realtek PCIe 2.5GbE Family Controller was matched
+by its real GUID. Microsoft/Bluetooth, Kernel Debug, and PdaNet were also
+present; they are not all claimed to be physical NICs. Twenty identity
+repetitions and twenty network repetitions passed (40 runs).
 
-M03 verifica también WMI5/5discos,2HDD/3SSD reales en SATA/NVMe, sin UAC ni
-cambios de permisos/configuración. El antiguo0x80041003 es histórico, no el
-estado actual ni causa demostrada/corregida por esta revisión; código WMI intacto.
-Capacidad filesystem5/5,un disco Windows,uno con pagefile. Lectura/escritura/
-latencia5/5; active_percent válido1/5 en muestra detallada: otros valores
-%IdleTime inválidos/fuera de0..100 se rechazan, sin clamp/cero inventado. Su
-disponibilidad cambia por muestra y no se exige un positivo permanente.
-Diagnóstico posterior sin cambio de proveedor:active5/5, conservado en
-work/network-identity-active-diagnostic-windows.log. No demuestra la causa
-concreta de las ausencias de la muestra anterior ni las oculta.
-Segunda muestra real de red con send/receive conocidos55/55, sin generar tráfico;
-0B/s conocido no se confunde con indisponibilidad.
+M03 also verifies WMI on 5/5 disks: 2 HDDs and 3 SSDs on SATA/NVMe, without
+UAC or permission or configuration changes. The previous 0x80041003 is
+historical, not the current state or a cause demonstrated or corrected
+by this revision; WMI code was unchanged. Filesystem capacity was available
+on 5/5 disks; one was the Windows disk and one had a page file. Read/write
+rates and latency were available on 5/5; active_percent was valid on 1/5 in
+the detailed sample. Other invalid or out-of-range %IdleTime values (outside
+0..100) are rejected without clamping or inventing zero. Availability varies
+by sample; a permanently positive result is not required. A later
+diagnostic without provider changes showed active_percent on 5/5, recorded
+in work/network-identity-active-diagnostic-windows.log. It neither proves
+the specific cause of the earlier missing values nor hides them. The second
+live network sample showed known send/receive rates on 55/55 interfaces
+without generating traffic; a known 0 B/s is not treated as unavailable.
 
-Fixtures existentes cubren deltas/regresiones/identidad/IP, volúmenes multidisco/
-cuotas/duplicados/errores: no se afirma hotplug/RAID/MPIO/Storage Spaces ni todos
-los filesystems físicos probados. No se reparten capas lógicas arbitrariamente.
-M03 cierra proveedores soportados disco/red e identidad con disponibilidad
-explícita y positivos; M02/M06 procesos/sesiones, F03 Linux, N01 CI/toolchains
-y N03 auditoría siguen abiertos. No nuevas dependencias de terceros ni cambios
-de almacenamiento/conexiones. API adicional sin layouts/ABI virtual/historial
-previos cambiados. Windows122/122,Linux108/108 Release, consumidores instalados
-ambos recompilados/relinkados/ejecutados exit0. Logs work/network-identity-*.log.
+Existing fixtures cover deltas, regressions, identity, IP addresses, and
+multi-disk volumes, quotas, duplicates, and errors. Hotplug, RAID, MPIO,
+Storage Spaces, and every physical filesystem are not claimed to have
+been tested. Logical layers are not allocated arbitrarily. M03 closes the
+supported disk, network, and identity providers with explicit availability
+and positive results. M02/M06 for processes and sessions, F03 for Linux,
+N01 for CI/toolchains, and N03 for auditing remain open. No new third-party
+dependencies or changes to storage or connections. This additive API does
+not change existing layouts, virtual ABI, or history. Windows Release:
+122/122; Linux Release: 108/108. Installed consumers on both platforms
+were rebuilt, relinked, and run with exit code 0. Logs:
+work/network-identity-*.log.
 
-Referencias primarias:
-[identificadores](https://learn.microsoft.com/en-us/windows/win32/network-interfaces),
+Primary references:
+[identifiers](https://learn.microsoft.com/en-us/windows/win32/network-interfaces),
 [software key](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/opening-a-device-s-software-key),
-[fabricante PnP](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/devpkey-device-manufacturer).
+[PnP manufacturer](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/devpkey-device-manufacturer).

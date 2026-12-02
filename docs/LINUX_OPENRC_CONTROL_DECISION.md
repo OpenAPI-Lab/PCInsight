@@ -1,94 +1,104 @@
-# OpenRC: decisión de control
+# OpenRC: control decision
 
-## Avance159 — 2026-11-02
+## Checkpoint 159 — 2026-11-02
 
-[API pública OpenRC](LINUX_OPENRC_CONTROL_PUBLIC.md) integrada y probada desde
-SDK instalado, con selección original fijada/consentimiento y runner independiente.
-No OpenRC real ni nuevas acciones autorizadas. Consulta SysV separada emitida,
-todavía sin respuesta; NO extender el permiso148. K03 E: aceptación real y SysV
-pendientes; integración pública OpenRC terminada. L05 despliegue aplazado.
+The [public OpenRC API](LINUX_OPENRC_CONTROL_PUBLIC.md) was integrated and
+tested from an installed SDK, with the original selection pinned, consent,
+and an independent runner. No real OpenRC testing or newly authorized
+actions. A separate SysV question was sent and remains unanswered; do NOT
+extend the revision 148 permission. K03 remains E: real acceptance and SysV
+are pending, and public OpenRC integration is complete. L05 deployment is deferred.
 
-## Avance158 — 2026-11-02
+## Checkpoint 158 — 2026-11-02
 
-Se retoma la ruta K03 autorizada148 sin ampliar L05 a otro transporte. Ya existe
-un [ejecutor interno opt-in](LINUX_OPENRC_CONTROL.md) con validación de rutas/FD,
-entorno cerrado, hijo gated/pidfd, ACK y espera/salida separados del estado vivo.
-Pruebas solo con runtime modelo privado, no OpenRC real. Falta integración pública
-y aceptación aislada; K03 E, L05 despliegue aplazado. El permiso148 se conserva;
-no concede acciones reales ni control SysV. Las carencias de implementación
-mencionadas debajo describen el checkpoint148, no anulan este avance.
+Work resumes on the K03 route authorized in revision 148 without extending
+L05 to another transport. An [opt-in internal executor](LINUX_OPENRC_CONTROL.md)
+now exists with path/FD validation, a closed environment, a gated child and
+pidfd, and ACK/wait/exit kept separate from live state. Tests use only a
+private model runtime, not real OpenRC. Public integration and isolated
+acceptance are still pending; K03 remains E and L05 deployment is deferred.
+The revision 148 permission remains in force; it does not grant real actions
+or SysV control. Implementation gaps below describe checkpoint 148 and
+do not negate this progress.
 
-## Decisión vigente — 2026-11-02, revisión148
+## Current decision — 2026-11-02, revision 148
 
-El usuario respondió explícitamente: «Sí, permitir scripts/runtime de OpenRC
-solo para control explícito». Queda aprobada la opción1, exclusivamente para
-start/stop/restart pedidos explícitamente, nunca para recopilar datos. Desarrollo
-opt-in/desactivado por defecto y pruebas privadas; sin instalar dependencias,
-elevar privilegios ni tocar servicios reales. No es permiso para SysV, helper root,
-polkit/reglas/daemon, ejecución automática al muestrear ni iniciador autostart.
+The user explicitly answered, “Yes, allow OpenRC scripts/runtime only for
+explicit control.” Option 1 is approved exclusively for explicitly requested
+start/stop/restart, never for data collection. Development is opt-in and
+off by default, with private tests only: no dependency installation,
+privilege elevation, or changes to real services. This is not permission
+for SysV, a root helper, polkit/rules/daemon, automatic execution during
+sampling, or an autostart launcher.
 
-Esta aprobación retira el bloqueo de decisión OpenRC132, pero NO implementa el ejecutor,
-ni valida seguridad/aceptación real ni cierra K03. Todavía falta el diseño y validación
-indicados debajo. Cada acción futura requerirá consentimiento explícito de ejecución;
-no se activa por la aprobación del desarrollo ni por include_services/Monitor.
-La restricción de recopilación sin aplicaciones externas sigue intacta.
+This approval removes the revision 132 OpenRC decision blocker but does NOT
+implement the executor, validate safety or real acceptance, or close K03.
+At this checkpoint, the design and validation described below were still
+needed. Every future action requires explicit execution consent. It is not
+enabled by development approval or by include_services/Monitor. The
+restriction against external applications for collection remains intact.
 
-Registro oficial en SEGUIMIENTO.txt148. L05/Linux permanece como unidad operativa
-actual; al retomar K03 ya no debe pedirse de nuevo esta misma autorización.
-Los párrafos132 siguientes son históricos, anteriores a esta respuesta, no una
-revocación del permiso vigente.
+Official record: revision 148 in SEGUIMIENTO.txt. L05/Linux remains the
+current operational unit. Do not request the same authorization again when
+resuming K03. The revision 132 paragraphs below are historical, predating
+the reply; they do not revoke the current permission.
 
-## Auditoría y consulta originales (histórico132)
+## Original audit and question (historical revision 132)
 
-Revisión132, 2026-10-30. Auditoría de K03, sin código ejecutor nuevo ni pruebas
-de servicios reales. Las últimas pruebas de implementación siguen siendo las
-de revisión131: Linux158/158, 20 repeticiones OpenRC y consumidores SDK exit0.
+Revision 132, 2026-10-30. K03 audit, with no new executor code or real-service
+tests. The latest implementation tests at that point remained those of
+revision 131: Linux 158/158, 20 OpenRC repetitions, and SDK consumers exiting 0.
 
-## Evidencia revisada
+## Evidence reviewed
 
-El [manual rc-service](https://raw.githubusercontent.com/OpenRC/openrc/master/man/rc-service.8)
-describe localización y ejecución del servicio. El [código rc-service.c](https://raw.githubusercontent.com/OpenRC/openrc/master/src/rc-service/rc-service.c)
-resuelve el script, prepara entorno y termina en execv. El [runtime openrc-run](https://raw.githubusercontent.com/OpenRC/openrc/master/src/openrc-run/openrc-run.c)
-y su [wrapper shell](https://raw.githubusercontent.com/OpenRC/openrc/master/sh/openrc-run.sh.in)
-participan en la ejecución de scripts y sus hooks/dependencias; no son un simple
-mensaje por servicio equivalente al FIFO runit que ya implementamos.
+The [rc-service manual](https://raw.githubusercontent.com/OpenRC/openrc/master/man/rc-service.8)
+describes service lookup and execution. The [rc-service.c code](https://raw.githubusercontent.com/OpenRC/openrc/master/src/rc-service/rc-service.c)
+resolves the script, prepares the environment, and ends in execv. The
+[openrc-run runtime](https://raw.githubusercontent.com/OpenRC/openrc/master/src/openrc-run/openrc-run.c)
+and its [shell wrapper](https://raw.githubusercontent.com/OpenRC/openrc/master/sh/openrc-run.sh.in)
+participate in executing scripts and their hooks and dependencies. They are
+not a simple per-service message equivalent to the runit FIFO already implemented.
 
-El [header público librc revisado](https://raw.githubusercontent.com/OpenRC/openrc/master/src/librc/rc.h.in)
-expone funciones de consulta, marcado y configuración, pero no encontramos allí
-una función pública de start/stop/restart individual equivalente al ejecutor.
-Marcar started/stopped no ejecuta ni detiene el servicio: no es un sustituto.
-Esto describe las fuentes revisadas, no una garantía sobre toda versión/fork.
+The [reviewed public librc header](https://raw.githubusercontent.com/OpenRC/openrc/master/src/librc/rc.h.in)
+exposes query, marking, and configuration functions, but the review did not
+find a public per-service start/stop/restart function equivalent to the
+executor. Marking started/stopped does not run or stop the service and is
+not a substitute. This describes the reviewed sources, not every version
+or fork.
 
-El [dispatcher openrc-init](https://raw.githubusercontent.com/OpenRC/openrc/master/src/openrc-init/openrc-init.c)
-atiende órdenes globales como apagado/reinicio/single/reexec. No se utiliza ni
-se abre init.ctl para intentar controlar un servicio individual. Tampoco se
-deducen PIDs de nombres/marcas ni se envían señales a procesos no identificados.
+The [openrc-init dispatcher](https://raw.githubusercontent.com/OpenRC/openrc/master/src/openrc-init/openrc-init.c)
+handles global requests such as shutdown, reboot, single-user mode, and
+reexec. It is not used, and init.ctl is not opened to try to control an
+individual service. PIDs are not inferred from names or markers, and
+unidentified processes are not signaled.
 
-## Elección solicitada al usuario
+## Choice presented to the user
 
-La restricción vigente prohíbe utilizar aplicaciones externas para recopilar
-información. Para evitar reinterpretarla como autorización de un ejecutor de
-scripts, se solicita una decisión explícita entre:
+The existing restriction prohibits external applications for information
+collection. To avoid reinterpreting it as permission for a script executor,
+an explicit decision was requested between:
 
-1. Permitir scripts/runtime OpenRC existentes **solo** para acciones de control
-   start/stop/restart pedidas explícitamente. Nunca para recopilar datos.
-   Desarrollo opt-in/desactivado por defecto, pruebas únicamente privadas, sin
-   instalar dependencias, elevar privilegios o cambiar servicios reales.
-2. Aplazar ese control y avanzar otros adaptadores de K03 (s6/SysV).
+1. Allow existing OpenRC scripts/runtime **only** for explicitly requested
+   start/stop/restart, never for data collection. Development is opt-in and
+   off by default, with private tests only: no dependency installation,
+   elevation, or changes to real services.
+2. Defer that control and advance other K03 adapters (s6/SysV).
 
-Histórico132, antes de la respuesta148: hasta recibir respuesta no se implementa ni prueba esa excepción. Otro
-«prosigue» sin respuesta no se interpreta como consentimiento para ejecutarla;
-se puede continuar s6/SysV conservando el control OpenRC abierto. K03 permanece
-E, no se cierra ni se cambia el denominador. No es un bloqueador de todo Linux.
+Historical revision 132, before the revision 148 reply: the exception was not
+to be implemented or tested until an answer arrived. Another “continue”
+without an answer was not consent to run it. s6/SysV could proceed while
+keeping OpenRC control open. K03 remained E; it was not closed and the
+denominator was unchanged. This did not block all Linux work.
 
-Incluso si se aprueba, faltaría diseñar selección/validación del script y runtime,
-entorno/FDs/credenciales, política de rutas/cambios de archivo, propiedad del hijo,
-salida/errores/deadline y separación entre resultado del ejecutor y estado vivo.
-No se añadirá un fallback shell genérico al lanzador ELF existente, ni se tratará
-un índice de catálogo como autoridad para ejecutar. Las pruebas con scripts
-privados no equivaldrían a aceptación OpenRC real. Los hooks pueden actuar sobre
-dependencias; no se prometerá aislamiento del efecto a un solo proceso.
+Even with approval, the design still needed script/runtime selection and
+validation, environment/FDs/credentials, path and file-change policy, child
+ownership, exit/errors/deadline, and separation between executor outcome and
+live state. No generic shell fallback would be added to the existing ELF
+launcher, and no catalog index would be treated as authority to execute.
+Private-script tests would not equal real OpenRC acceptance. Hooks can
+affect dependencies, so effects would not be promised to stay within
+one process.
 
-Esto es control de servicios solicitado desde el GUI, no un iniciador de apps
-autostart. I07 sigue observador/causa UNKNOWN aplazada según decisión explícita.
-Los lectores OpenRC130/131 y su contrato read-only no cambian.
+This is GUI-requested service control, not an app autostart launcher. I07
+remains observer-only with UNKNOWN cause deferred by explicit decision.
+The OpenRC revision 130/131 readers and their read-only contract are unchanged.

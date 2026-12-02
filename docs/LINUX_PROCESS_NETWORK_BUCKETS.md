@@ -1,123 +1,136 @@
-# Buckets declarados de namespace por proceso
+# Declared namespace buckets per process
 
-Revision88: [consulta con compuerta](LINUX_NETWORK_QUERY_SESSION.md) PASA nativo17
-completo/tasas/limpieza. Sin productor compartido ni64actores reales certificados.
+Revision 88: the [gated query](LINUX_NETWORK_QUERY_SESSION.md) passes the full
+17-actor native test, including rates and cleanup. This does not certify a shared
+producer or capture of 64 real actors.
 
-Revision87 (historica): [capacidad estructural64 y coste real](LINUX_NETWORK_CAPACITY64.md).
-El limite16/256 de procesos/filas citado debajo es historico; el limite16 cookies
-por actor NO cambia. Nativo17 falla por coste/vida acotada; NO captura escalable
-certificada. Se conserva la evidencia original de cada revision.
+Historical revision 87: [structural capacity for 64 and actual cost](LINUX_NETWORK_CAPACITY64.md).
+The 16-process/256-row limit cited below is historical; the limit of 16 cookies
+per actor does NOT change. The native 17-actor test failed because of cost and
+bounded target lifetimes; scalable capture was NOT certified. Each revision's
+original evidence is retained.
 
-Revision78 agrega modo opt-in al proveedor publico LinuxProcessNetworkSampler.
-Permite repetir PID/start en la seleccion cuando cada fila tiene un cookie de
-namespace de sockets DISTINTO. Limite total16 filas, no16 cookies por proceso.
-No descubre cookies ni procesos automaticamente. No entra en otros namespaces,
-ni requiere paquetes/CLI/SDK nuevos ni eleva permisos automaticamente.
+Revision 78 adds an opt-in mode to the public LinuxProcessNetworkSampler.
+A selection can repeat PID/start when each row has a DIFFERENT socket namespace
+cookie. At this revision the limit is 16 rows total, not 16 cookies per process.
+It does not automatically discover cookies or processes, enter other namespaces,
+require new packages, CLI tools, or SDKs, or automatically elevate privileges.
 
 ```cpp
 #include <pcinsight/linux_process_network.hpp>
 
-pcinsight::LinuxProcessNetworkSampler red(
+pcinsight::LinuxProcessNetworkSampler network(
     pcinsight::LinuxProcessNetworkSelectionMode::declared_namespace_buckets);
-std::array<pcinsight::LinuxProcessNetworkSelection, 2> seleccion{{
+std::array<pcinsight::LinuxProcessNetworkSelection, 2> selection{{
     {pidfd, pid, start_ticks, cookie_a},
     {pidfd, pid, start_ticks, cookie_b}
 }};
-auto inicio = red.start(consentimiento, seleccion);
-// Usar sample/update_selection/stop como en el proveedor seleccionado anterior.
-// Verificar support/coverage. Primera muestra por epoch no tiene tasas.
+auto started = network.start(consent, selection);
+// Use sample/update_selection/stop as with the earlier selected provider.
+// Check support/coverage. The first sample in each epoch has no rates.
 ```
 
-El constructor por defecto conserva strict_single_namespace: un proceso por
-fila, un cookie declarado, otro cookie detectado invalida la captura. No se
-cambia silenciosamente el modo anterior. Constructor con enum invalido no inicia
-captura. Stop/start/update mantienen modo; move transfiere configuracion. Un
-objeto movido sin Pimpl que se reutiliza mediante start reconstruye modo estricto.
-Modo no cambia una captura activa. API aditiva/enum ampliado, sin layouts publicos
-nuevos; enlazar biblioteca actual para constructor nuevo. Recompilar todos si
-se viene de layouts anteriores a revision75. Consumidor puede usar IDE sin CMake.
+The default constructor retains strict_single_namespace: one row per process,
+one declared cookie, and detection of another cookie invalidates capture.
+The earlier mode does not silently change. An invalid constructor enum does not
+start capture. Stop/start/update retain the mode; move transfers configuration.
+Calling start on a moved-from object without its Pimpl reconstructs strict mode.
+The mode cannot change during active capture. The API and enum are additive,
+with no new public layouts. Link the current library for the new constructor.
+Rebuild all consumers if coming from layouts before revision 75. Consumers
+can use their IDE without CMake.
 
-## Filtro y calidad
+## Filtering and quality
 
-Cada bucket posee mapa/links/pidfd propios y programa filtrado por TGID inicial,
-inicio del lider/UID y cookie del SOCKET de la operacion. Reutiliza BTF vivo y
-lecturas/guardas escritor-secuencia-overflow ya verificadas. No usa namespace
-actual del proceso como sustituto del socket. Sockets heredados/transferidos no
-se atribuyen por simple posesion; sigue contabilizando operaciones del actor.
+Each bucket owns its map, links, and pidfd, and uses a program filtered by
+initial TGID, leader start/UID, and the cookie of the SOCKET used by the
+operation. It reuses live BTF and the verified read and writer/sequence/overflow
+guards. The process's current namespace is not a substitute for the socket's.
+Inherited or transferred sockets are not attributed by ownership alone; the
+provider still counts the actor's operations.
 
-En modo buckets, otro cookie NO CERO sale ANTES de escribir en mapa, incluso
-para recepcion excluida PEEK/TRUNC/ERRQUEUE. Por tanto dos buckets disjuntos no
-cuentan la misma operacion. Cookie0, punteros nulos, errores de lectura/identidad,
-overflow o calidad incoherente siguen fallando cerrado; no se convierten en0.
-No mezclar estos buckets filtrados con captura estricta/sin filtro del mismo
-actor en una suma. Cada fila tiene un cookie, no un rango ni comodin.
+In bucket mode, a different NONZERO cookie exits BEFORE writing to the map,
+including excluded PEEK/TRUNC/ERRQUEUE receives. Two disjoint buckets therefore
+do not count the same operation. Cookie zero, null pointers, read or identity
+errors, overflow, and inconsistent quality still fail closed rather than
+becoming zero. Do not sum these filtered buckets with strict or unfiltered
+capture for the same actor. A row has one cookie, not a range or wildcard.
 
-Cookie no observado entrega contador0 en SU filtro, no prueba de que exista ese
-namespace ni de que su trafico total sea0. El valor declarado tiene que proceder
-de una fuente correcta del consumidor; aqui no se certifica existencia ni se
-enumeran sockets/netns del objetivo. Netns sin cookie inicializado/layout
-compatible puede quedar ausente. No clasifica contenido, direcciones o paquetes.
+An unobserved cookie yields zero within ITS filter, not proof that the
+namespace exists or that its total traffic is zero. The caller must obtain
+the declared value from a correct source. This API does not verify its existence
+or enumerate the target's sockets or network namespaces. A namespace without
+an initialized cookie or compatible layout can remain unavailable. The provider
+does not classify contents, addresses, or packets.
 
-## Identidad, ventanas y reporte
+## Identity, windows, and reporting
 
-Se rechaza duplicar PID/cookie, usar start_ticks distintos para un PID, repetir
-bucket kernel, asociar mismo kernel con identidades procfs distintas, o dar UID/
-contextos distintos al mismo proceso. Ambitos locales e iniciales siguen
-separados. Se revalidan extremos de cada actor; no snapshot atomico ni garantia
-de continuidad entre ellos. Cualquier fallo invalida TODOS baselines comunes.
+The provider rejects duplicate PID/cookie pairs, different start_ticks for the
+same PID, duplicate kernel buckets, distinct procfs identities for the same
+kernel identity, and different UIDs or contexts for the same process. Local and
+initial domains remain separate. Each actor is revalidated at both endpoints.
+There is no atomic snapshot or continuity guarantee between them. Any failure
+invalidates ALL common baselines.
 
-coverage=declared_tcp_udp_socket_namespace_buckets distingue el reporte nuevo.
-processes son FILAS DE BUCKET, no una lista deduplicada de aplicaciones: mismo
-process puede aparecer varias veces con kernel.socket_network_namespace_cookie
-distintos. La asociacion se resuelve por clave, no por orden de vectores. UID
-observed_buckets cuenta buckets, no procesos ni sesiones; suma tasas parciales
-con known/missing/overflow sin presentar total global/de app/de usuario. No se
-rellenan ProcessInfo/UserSession/app_history con esos valores parciales.
+coverage=declared_tcp_udp_socket_namespace_buckets distinguishes this report.
+processes contains BUCKET ROWS, not deduplicated applications: the same process
+can appear with different kernel.socket_network_namespace_cookie values.
+Associations are resolved by key, not vector order. UID observed_buckets counts
+buckets, not processes or sessions. It sums partial rates with
+known/missing/overflow and does not present a global, app, or user total.
+These partial values do not fill ProcessInfo/UserSession/app_history.
 
-Actualizacion explicita completa retiene PID/start/cookie coincidentes, cierra
-retiradas, inicia nuevas, crea otra epoch y borra TODOS los baselines/brackets.
-Los contadores retenidos conservan origen y los nuevos no recuperan trafico del
-hueco. Denegacion/lista mal formada conserva seleccion; fallo runtime cierra
-TODO. No sumar diferencias ni unir graficas entre epochs. Lista vacia usa stop.
+An explicit full update retains matching PID/start/cookie captures, closes
+removed ones, starts new ones, creates a new epoch, and discards ALL baselines
+and brackets. Retained counters keep their origin; new captures do not recover
+traffic during gaps. Denial or a malformed list retains the selection; a runtime
+failure closes EVERYTHING. Do not add deltas or join charts across epochs.
+Use stop for an empty list.
 
-Revision79 agrega [setup explicito de buckets en Monitor/Sampler](LINUX_PROCESS_NETWORK_BUCKET_MONITOR.md).
-Llamadas anteriores siguen estrictas, no heredan buckets entre sesiones. Siguen
-pendientes politica/descubrimiento automatico, buckets dinamicos sin cookies
-manuales y cobertura general. F03/H04/J04 no se cierran.
-Revision80 agrega [captura privada de cookies observados](LINUX_NETWORK_DISCOVERY.md),
-sin entrada de cookie, pero no la conecta todavia a este proveedor publico ni a
-sus ventanas/join/multiactor. Las APIs de esta pagina siguen declaradas.
+Revision 79 adds [explicit bucket setup in Monitor/Sampler](LINUX_PROCESS_NETWORK_BUCKET_MONITOR.md).
+Earlier calls remain strict and do not inherit bucket mode between sessions.
+Automatic policy and discovery, dynamic buckets without manual cookies, and
+broader coverage were still pending. F03/H04/J04 do not close here.
+Revision 80 adds [private observed-cookie capture](LINUX_NETWORK_DISCOVERY.md)
+with no input cookie but does not yet connect it to this public provider or
+its windows, joins, or multi-actor capture. The APIs on this page still use
+declared cookies.
 
-## Evidencia
+## Evidence
 
-Interprete bytecode: IPv4/IPv6, TCP/UDP, send/receive, dos cookies64 del MISMO
-actor positivos por separado, tercero excluido sin escrituras/doble cuenta,
-recepciones excluidas, cookie0/null/errores/UID-start/overflow sticky y TGID ajeno.
-Sesiones prueban metadato de filtro y reinicio estricto sin flag retenido.
-Coleccion/reductor/proyeccion: dos buckets mismo proceso/cookies distintas,
-ventana comun/4tasas/suma UID, reorder sin recrear captura, retiro/rollback,
-duplicados/identidades o UID incoherentes/limite16 rechazados. Primer test de
-overflow nuevo inicializaba otro protocolo que el lane probado: corregido
-fixture, sin relajar productor; logs iniciales preservados.
+The bytecode interpreter covers IPv4/IPv6, TCP/UDP, send/receive, two positive
+64-bit cookies for the SAME actor separately, a third excluded without writes
+or double counting, excluded receives, cookie zero/null/errors/UID-start/
+sticky overflow, and unrelated TGIDs. Sessions test filter metadata and
+strict restart without a retained flag. Collection/reducer/projection tests
+cover two buckets for one process with different cookies, a common window,
+four rates and UID sum, reordering without recreation, removal/rollback, and
+rejection of duplicates, inconsistent identities or UIDs, and the 16-row limit.
+The first new overflow test initialized a different protocol from the tested
+lane. The fixture was fixed without weakening the producer, and initial logs
+were retained.
 
-Manual NO CTest --authorized-private-namespace-buckets: dos hijos privados
-autorizados, captura de UNO con cookie real y otro deliberadamente no observado.
-Cuatro oraculos positivos reales/otro bucket0/suma UID sin duplicado, trafico de
-cookie no seleccionado excluido, update retiro/readd con epoch-baseline/gap
-limpios, otro hijo/padre excluidos, fork rechazado y sin fugaFD. SOLO UN namespace
-real ejercitado: no prueba de dos namespaces reales simultaneos, ni descubrimiento
-o existencia del segundo. No setns/unshare/interfaces nuevas. Watchdogs privados
-parent60s/child50s, sin plazo duro BPF. Regresion --authorized-private-public-window
-tambien positiva con dos actores/modo estricto y sus cuatro oraculos actor-UID.
-work/network-buckets-native-linux.log y strict-native-linux.log.
+Manual `--authorized-private-namespace-buckets`, NOT CTest: two authorized
+private children, with capture of ONE using a real cookie and a deliberately
+unobserved one. Four positive native oracles, zero in the other bucket, and a
+UID sum without double counting; exclusion of unselected-cookie traffic;
+removal and re-addition with a clean epoch, baseline, and gap; exclusion of
+the other child and parent; fork rejection; and no FD leaks. Only ONE real
+namespace was exercised. This does not test two simultaneous real namespaces
+or discover or establish the existence of the second. No setns/unshare or new
+interfaces. Private parent/child watchdogs of 60 s/50 s are not hard BPF
+deadlines. The `--authorized-private-public-window` regression also passed
+with two actors in strict mode and their four actor/UID oracles.
+Logs: work/network-buckets-native-linux.log and strict-native-linux.log.
 
-Mismos CTests, no nueva tarea ni dependencia. Logs del prefijo network-buckets
-conservan build/suite/repeat/install/consumer y compatibilidad comun MSVC. Sin
-captura Windows nueva; fallo del consumidor general MSVC revision75 sigue N03,
-no se afirma compatibilidad completa Windows ni todos kernels/distros/hardware.
+The same CTests are used, with no new task or dependency. Logs with the
+network-buckets prefix retain build, suite, repeat, install, consumer, and shared
+MSVC compatibility evidence. There is no new Windows capture. The general
+MSVC consumer failure from revision 75 remains in N03. Full Windows compatibility
+or coverage of all kernels, distributions, and hardware is not claimed.
 
-Resultado: Linux126/126 Release sin skips,5tests focalizados repetidos20veces cada
-uno, build sin warnings y consumidor instalado reconstruido/enlazado/ejecutado
-exit0. MSVC biblioteca y5/5 focalizadas pasan, sin warnings C++ nuevos (D9025
-esperado mantiene asserts). Control oficial revision78:57/75=76,0% cerrado,
-18/75=24,0% abierto; sin IDs nuevos ni credito parcial.
+Result: Linux Release 126/126 without skips, five focused tests repeated 20
+times each, a warning-free build, and the installed consumer rebuilt, linked,
+and exiting 0. The library and 5/5 focused MSVC tests pass without new C++
+warnings; expected D9025 keeps assertions active. Official revision 78 count:
+57/75 = 76.0% closed, 18/75 = 24.0% open, with no new IDs or partial credit.

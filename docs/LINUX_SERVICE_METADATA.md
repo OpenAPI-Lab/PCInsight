@@ -1,140 +1,152 @@
-# Metadatos y agrupación de servicios systemd (K01)
+# systemd service metadata and grouping (K01)
 
-Actualización K04: [LINUX_USER_SERVICES.md](LINUX_USER_SERVICES.md) implementa
-la API separada de usuario/abrir detalles/control; las exclusiones K04 de la
-evidencia histórica siguiente no describen el estado actual de esa unidad.
+K04 update: [Linux user services](LINUX_USER_SERVICES.md) implements the
+separate API for user services, opening details, and control. The K04 exclusions
+in the historical evidence below do not describe that unit's current state.
 
-Lectura del manager systemd del sistema: nombre, descripción, estado, MainPID,
-agrupación Slice y estado de instalación, con disponibilidad explícita. No se
-ejecutan systemctl/ps ni se instalan dependencias. No se inicia/detiene/reinicia
-ningún servicio para enumerar ni para validar esta unidad. Control K02, otros
-init K03 y managers de usuario/open-service K04 permanecen separados.
+The systemd system manager provides the name, description, state, MainPID,
+Slice grouping, and installation state, with explicit availability.
+The provider does not run systemctl/ps or install dependencies. No service
+is started, stopped, or restarted for enumeration or validation of this
+unit. K02 control, K03 alternative init systems, and K04 user managers and
+opening service details remain separate.
 
-## Contrato público
+## Public contract
 
-ServiceInfo.linux_details es Metric<LinuxServiceDetails>. provider identifica
-el origen; group_kind define la semántica de agrupación, no el valor de grupo.
-Comprobar cada Metric: la estructura presente no significa todos los campos conocidos.
+ServiceInfo.linux_details is Metric<LinuxServiceDetails>. provider identifies
+the source; group_kind defines the grouping semantics, not the group value.
+Check each Metric: a present structure does not mean every field is known.
 
-| Campo | Fuente y significado |
+| Field | Source and meaning |
 |---|---|
-| name/description | Nombre primario y descripción reportados por ListUnits; descripción vacía puede ser conocida |
-| load_state/active_state/sub_state | Cadenas nativas de ListUnits, no estado de instalación |
-| status | Presentación estimated de ActiveState/SubState; active+running -> running, resto active/sub |
-| main_pid | Propiedad Service.MainPID;0 conocido significa ningún PID principal reportado |
-| slice | Service.Slice: agrupación nativa de control de recursos |
-| unit_file_state | ListUnitFiles: política de instalación, no running/stopped |
+| name/description | Primary name and description reported by ListUnits; an empty description can be known |
+| load_state/active_state/sub_state | Native ListUnits strings, not installation state |
+| status | Estimated rendering of ActiveState/SubState: active+running gives running; otherwise active/sub |
+| main_pid | Service.MainPID property; known zero means no main PID was reported |
+| slice | Service.Slice: native resource-control grouping |
+| unit_file_state | ListUnitFiles: installation policy, not running/stopped |
 
-ServiceInfo.group refleja slice o vacío; ya no vale systemd para identificar
-al proveedor. group_kind=systemd-slice y provider=systemd-system-manager están
-separados. Una Slice NO es un grupo Windows de orden de carga, svchost ni el
-grupo Unix de credenciales Service.Group. El GUI debe etiquetarla “Slice de
-systemd”, no asumir equivalencia entre plataformas. Sin propiedad válida no se
-inventa system.slice por defecto.
-Una propiedad Slice leída como cadena vacía conserva un valor conocido vacío
-(ningún nombre de Slice reportado), distinto de una consulta inaccesible.
+ServiceInfo.group reflects the slice or is empty; it no longer uses systemd
+to identify the provider. group_kind=systemd-slice and provider=systemd-system-manager
+are separate. A Slice is NOT a Windows load-order group, svchost group, or
+the Unix credential group Service.Group. The GUI should label it “systemd
+Slice” without assuming cross-platform equivalence. No default system.slice
+is invented if the property is unavailable or invalid. A Slice property read
+as an empty string stays known empty (no slice name reported), distinct from
+an inaccessible query.
 
-El PID legacy opcional solo se publica cuando MainPID está disponible y es
-positivo dentro del rango signed32 de Linux. main_pid=0 permanece conocido en
-el campo tipado, sin presentarlo como un proceso válido; consulta inaccesible o
-valor fuera de rango permanece desconocido, no0. MainPID no equivale al primer
-proceso del cgroup ni a ExecMainPID histórico. [API del manager y MainPID](https://github.com/systemd/systemd/blob/main/man/org.freedesktop.systemd1.xml),
-[propiedad nativa Slice](https://github.com/systemd/systemd/blob/main/src/core/dbus-unit.c),
-[publicación en la interfaz de tipo Service](https://github.com/systemd/systemd/blob/main/src/core/dbus.c).
+The optional legacy PID is published only when MainPID is available and positive
+within Linux's signed 32-bit range. main_pid=0 remains known in the typed field
+without being presented as a valid process. An inaccessible query or out-of-range
+value remains unknown, not zero. MainPID is not the first process in a cgroup
+or historical ExecMainPID.
+[Manager API and MainPID](https://github.com/systemd/systemd/blob/main/man/org.freedesktop.systemd1.xml),
+[native Slice property](https://github.com/systemd/systemd/blob/main/src/core/dbus-unit.c),
+[publication through the Service interface](https://github.com/systemd/systemd/blob/main/src/core/dbus.c).
 
-La combinación active/exited puede ser un oneshot activo sin proceso principal.
-Enabled/disabled/masked/alias no demuestra ejecución. Los estados futuros se
-conservan como tokens ASCII válidos hasta128B, no se traducen arbitrariamente.
-Estado inválido/ausente deja su Metric sin valor; status legacy da unknown si
-no están disponibles tanto ActiveState como SubState.
+active/exited can mean an active oneshot without a main process.
+Enabled/disabled/masked/alias does not prove execution. Future states are
+retained as valid ASCII tokens up to 128 B, not arbitrarily translated.
+An invalid or absent state leaves its Metric without a value. Legacy status
+is unknown unless both ActiveState and SubState are available.
 
-## Identidad y cobertura
+## Identity and coverage
 
-Se obtiene el unique owner de systemd por D-Bus, y ambas enumeraciones y todas
-las propiedades se consultan contra esa instancia. Se verifica de nuevo el owner
-al terminar. Error de enumeración/parseo/límite o cambio de owner impide publicar
-la lista como éxito; no hay fallback silencioso después de un fallo así.
+The provider obtains systemd's unique D-Bus owner and directs both enumerations
+and every property query to that instance. It verifies the owner again at the
+end. Enumeration, parsing, or limit errors and owner changes prevent the list
+from being reported as successful. There is no silent fallback after such a
+failure.
 
-Unit.Id debe coincidir con el nombre primario antes y después de MainPID/Slice.
-Si no se puede verificar, PID y Slice quedan desconocidos, manteniendo la nota
-de permiso cuando corresponde. Si falla el primer Id no se solicitan esas
-propiedades. Los metadatos previos de ListUnits se conservan como lo reportado
-en esa enumeración, no como estado actual certificado tras el fallo.
+Unit.Id must match the primary name before and after MainPID/Slice. If it
+cannot be verified, PID and Slice remain unknown, preserving the permission
+note where applicable. If the first Id check fails, those properties are not
+requested. Earlier ListUnits metadata is retained as what the enumeration
+reported, not as certified current state after the failure.
 
-Id no identifica una invocación del servicio ni la generación de un PID. Un
-reinicio/reemplazo que conserve el nombre entre consultas puede no detectarse;
-no hay snapshot atómico ni garantía de que el PID siga vivo. Estos datos no son
-un token de terminación de proceso ni autorización para actuar. K02 mantiene su
-contrato separado de control por nombre y confirmación del job.
+Id does not identify a service invocation or PID generation. A restart or
+replacement that preserves the name between queries may go undetected. There
+is no atomic snapshot or guarantee that the PID is still alive. These data
+are not a process termination token or authorization to act. K02 retains its
+separate contract for name-based control and job confirmation.
 
-Los archivos instalados que no figuraron en ListUnits conservan estado de
-ejecución desconocido. load_state=not_loaded es una etiqueta estimated de esa
-vista, NO un valor nativo de LoadState ni prueba de stopped. Alias/templates no
-se resuelven ni se cargan deliberadamente para obtener un PID/Slice. No se llama
-LoadUnit/StartUnit. Consultas a objetos enumerados pueden interactuar con cachés
-internas del manager; no se promete ausencia de todo efecto interno del daemon.
+Installed files absent from ListUnits retain unknown runtime state.
+load_state=not_loaded is an estimated label for that view, NOT a native
+LoadState value or proof the unit is stopped. Aliases and templates are not
+deliberately resolved or loaded to obtain PID/Slice. LoadUnit and StartUnit
+are not called. Queries against enumerated objects may interact with internal
+manager caches; absence of all internal daemon effects is not promised.
 
-SystemSnapshot.linux_service_inventory_source distingue:
+SystemSnapshot.linux_service_inventory_source distinguishes:
 
-- systemd-system-manager/available: completó ListUnits+ListUnitFiles sobre el
-  mismo owner; puede ser un inventario vacío válido, no todos los init/managers.
-- partial-file-scan/estimated: fallback anterior de nombres de archivos, con
-  cobertura/errores posiblemente parciales, no estado de ejecución.
-- Sin valor: captura desactivada o backend no Linux; consultar la nota.
+- systemd-system-manager/available: ListUnits and ListUnitFiles completed
+  against the same owner. It can be a valid empty inventory, not coverage
+  of all init systems or managers.
+- partial-file-scan/estimated: the earlier filename fallback, with possibly
+  partial coverage or errors, not runtime state.
+- No value: collection disabled or non-Linux backend; see the note.
 
-En fallback, provider de cada fila es systemd-file-scan o sysv-file-scan; group
-y descripción efectiva quedan vacíos y su disponibilidad tipada es desconocida.
-Se retiró el parser ingenuo de líneas Description=, que no resolvía sección,
-precedencia, aliases ni overrides efectivos. Encontrar un archivo no demuestra
-que systemd/OpenRC/SysV lo gestione ni lo esté ejecutando. Esto no implementa K03.
+In fallback, each row's provider is systemd-file-scan or sysv-file-scan.
+Group and effective description stay empty with unknown typed availability.
+The simplistic Description= line parser was removed; it did not resolve
+sections, precedence, aliases, or effective overrides. Finding a file does
+not prove that systemd/OpenRC/SysV manages or runs it. This does not
+implement K03.
 
-## Validación, errores y compatibilidad
+## Validation, errors, and compatibility
 
-Nombres .service con el validador canónico compartido del proyecto (máximo255B,
-ASCII/escapes hex). Rutas de objeto bajo /org/freedesktop/systemd1/unit/ con un
-único componente válido, sin self. Se rechazan duplicados cargados y rutas
-repetidas, estados de archivos contradictorios incluso si uno era vacío.
-Slice se valida como nombre .slice acotado; no acepta rutas, instancias @,
-NUL ni escapes incompletos. Cadenas generales hasta64KiB sin NUL,10000filas por
-enumeración y payload conjunto16MiB. El lector nativo limita también campos
-de ListUnits que no se publican. No es límite exacto de memoria del proceso ni
-del buffer interno sd-bus; el callback inyectado ya puede haber creado su vector.
+.service names use the project's shared canonical validator: up to 255 B,
+ASCII and hexadecimal escapes. Object paths are under
+/org/freedesktop/systemd1/unit/ with one valid component and no self.
+Duplicate loaded entries, repeated paths, and contradictory file states
+are rejected, even if one state was empty. Slice is validated as a bounded
+.slice name: paths, @ instances, NUL, and incomplete escapes are rejected.
+General strings are limited to 64 KiB without NUL, with 10,000 rows per
+enumeration and 16 MiB of combined payload. The native reader also limits
+unpublished ListUnits fields. This is not an exact process-memory or
+internal sd-bus buffer limit; an injected callback may already have created
+its vector.
 
-Errores observados EACCES/EPERM/AccessDenied/InteractiveAuthorizationRequired se
-conservan como permission_required por campo; no se adivinan desde una ausencia.
-Autorización interactiva desactivada, sin elevación. RAII libera mensajes, errores,
-bus y biblioteca. ABI dinámica verificada contra [sd-bus.h](https://github.com/systemd/systemd/blob/main/src/systemd/sd-bus.h).
-Timeout5s por llamada, no global: cuatro consultas por unidad cargada pueden
-extender el muestreo. No garantiza latencia universal en managers grandes/lentos.
+Observed EACCES/EPERM/AccessDenied/InteractiveAuthorizationRequired errors
+are preserved per field as permission_required; permission failure is not
+guessed from absence. Interactive authorization is disabled, with no elevation.
+RAII releases messages, errors, bus, and library. The dynamic ABI was checked
+against [sd-bus.h](https://github.com/systemd/systemd/blob/main/src/systemd/sd-bus.h).
+The timeout is 5 s per call, not global: four queries per loaded unit can
+extend sampling. Universal latency on large or slow managers is not guaranteed.
 
-API0.x cambia layout ServiceInfo/SystemSnapshot: recompilar biblioteca y TODOS
-los consumidores. Los strings legacy group/description del fallback cambian por
-corrección semántica; consumers que usaban group==systemd deben migrar a provider.
-Windows conserva sus campos y semántica SCM, con linux_details ausente. No se
-cambia la interfaz virtual de acciones ni el formato de historial.
+The 0.x API changes the ServiceInfo/SystemSnapshot layouts. Rebuild the
+library and ALL consumers. The fallback's legacy group/description strings
+change to correct their meaning. Consumers relying on group==systemd must
+migrate to provider. Windows retains its SCM fields and semantics, with
+linux_details absent. The virtual action interface and history format are
+unchanged.
 
-## Pruebas
+## Tests
 
-tests/linux_systemd.cpp cubre running/oneshot/inactive/failed/activating,
-instalados no cargados, metadatos por campo, descripción vacía conocida, cero PID
-vs denegado/ausente/inválido, Slice válida/ausente/denegada/malformada, identidad
-anterior/posterior inválida o cambiada, duplicados, payload excesivo y fallback
-sin grupo/descripción inventados. La integración real es de solo lectura, con
-Monitor include_services false/true/false; no crea ni controla servicios.
+tests/linux_systemd.cpp covers running/oneshot/inactive/failed/activating,
+installed but unloaded units, per-field metadata, a known empty description,
+zero PID versus denied/absent/invalid, valid/absent/denied/malformed Slice,
+invalid or changed identity before or after the query, duplicates, excess
+payload, and fallback without invented groups or descriptions. Real integration
+is read-only and tests Monitor with include_services false/true/false; it
+creates or controls no services.
 
-2026-10-17: Release final Linux85/85 y Windows105/105 aprobadas, sin fallos
-en estas ejecuciones. Paquetes reinstalados y ambos consumidores instalados
-recompilados/relinkados y ejecutados exit0, incluido el recorrido de nuevos campos
-desde headers instalados. Recompilación incremental final sin avisos.
-Ubuntu WSL real:199servicios,11running,16active/exited,82no observados cargados,
-117reportes MainPID (incluido0),117Slice conocidos (15vacíos,102con nombre).
-Son datos de esa enumeración dinámica, no valores permanentes ni garantía de
-que el proceso siga vivo. No se crearon ni controlaron servicios del host.
-Windows ejecutó fixtures del proveedor portable y sus regresiones SCM, no D-Bus
-nativo Linux. Logs del workspace: work/service-metadata-verified-suite-linux.log
-y work/service-metadata-verified-suite-windows.log. Los riesgos intermitentes
-CPU/historial previos N03 no se declaran resueltos porque esta suite pasó.
+On 2026-10-17, final Release suites passed: Linux 85/85 and Windows 105/105,
+with no failures in those runs. Packages were reinstalled, and both installed
+consumers rebuilt, relinked, and exited 0, including access to the new fields
+through installed headers. The final incremental rebuild emitted no warnings.
+Real Ubuntu WSL enumeration: 199 services, 11 running, 16 active/exited, 82
+not observed as loaded, 117 MainPID reports (including zero), and 117 known
+Slice values (15 empty, 102 named). These are observations from that dynamic
+enumeration, not permanent values or guarantees that processes remain alive.
+No host services were created or controlled. Windows ran portable provider
+fixtures and SCM regressions, not native Linux D-Bus. Workspace logs:
+work/service-metadata-verified-suite-linux.log and
+work/service-metadata-verified-suite-windows.log. Passing this suite does not
+resolve the earlier intermittent CPU/history risks in N03.
 
-Cierre K01 de este proveedor/contrato con límites explícitos. No cierra otros
-init K03, managers de usuario/open-service K04, autorización L05, CI N01 ni
-cobertura de distribuciones N02. No se agregan subtareas al conteo por estas pruebas.
+K01 closes this provider and contract within explicit limits. It does not
+close K03 alternative init systems, K04 user managers or opening service
+details, L05 authorization, N01 CI, or N02 distribution coverage. These tests
+do not add subtasks to the count.

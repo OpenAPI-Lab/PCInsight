@@ -1,65 +1,77 @@
-# Restablecer startup del sistema
+# Restore the system startup entry
 
-Unidad terminada 2026-10-14: `reset_startup_for_current_user(entry.id)` retira
-exclusivamente una copia personal seleccionada y conserva un respaldo recuperable.
-Es una acción distinta de enable: **retira las personalizaciones Name/Exec/flags
-de futuros logins**. No ejecuta aplicaciones ni detiene procesos.
+Completed on 2026-10-14: `reset_startup_for_current_user(entry.id)` removes
+only a selected personal copy from autostart and retains a recoverable
+backup. This is distinct from enabling: **it withdraws the personal
+Name, Exec, and flag customizations from future logins**. It does not
+launch apps or stop processes.
 
 ```cpp
 auto result = actions->reset_startup_for_current_user(personal_entry.id);
-// Recargar inventario después de éxito o de un error que diga reset aplicado.
-// Guardar result.startup_backup_path para ofrecer recuperación manual al usuario.
+// Reload inventory after success or an error stating that reset was applied.
+// Retain result.startup_backup_path to offer manual recovery to the user.
 ```
 
-Solo acepta el path personal absoluto `.desktop` del contexto XDG del caller,
-no un ID system ni un path externo. Rechaza contexto personal/system compartido.
-Exige contraparte system: busca el primer archivo existente por prioridad de
-XDG_CONFIG_DIRS, sin saltar archivos malformados/inaccesibles hacia otra copia.
-Archivo system regular, sin symlink final, lectura máxima 1 MiB; validación de
-Desktop Entry y flags no ambiguos, identidad/dev/inode/size/mtime/ctime revalidados.
-Sin contraparte devuelve not_found: **no elimina una app exclusivamente personal**.
-El estado resultante es el configurado por system; no fuerza enabled ni elimina
-restricciones de escritorio/TryExec. Recargar inventario para conocerlo.
+The action accepts only the absolute personal `.desktop` path in the
+caller's XDG context, not a system ID or external path. It rejects a
+shared personal/system context. A system counterpart is required: the
+first existing file in XDG_CONFIG_DIRS priority order is used, with no
+fallthrough from a malformed or inaccessible file. The system file must
+be regular, without a final symlink, and at most 1 MiB to read. The
+provider validates Desktop Entry and unambiguous flags and revalidates
+identity, dev, inode, size, mtime, and ctime. No counterpart yields
+not_found: **a personal-only app is not removed**. The resulting state
+is the system configuration. This does not force enabled or remove
+desktop or TryExec restrictions. Reload inventory to see the result.
 
-Directorio personal abierto O_NOFOLLOW, UID efectivo y sin escritura group/world;
-flock no bloqueante compartido con los otros editores. Archivo personal abierto
-sin seguir symlink final, regular, propio y nlink=1; datos fsync y revalidación
-de descriptor/ruta antes de mover. No exige que el contenido personal sea válido:
-puede respaldarse una personalización rota para volver a una contraparte válida.
+The personal directory is opened with O_NOFOLLOW, must be owned by the
+effective UID, and must not be group- or world-writable. It uses a
+nonblocking flock shared with the other editors. The personal file must
+be regular, owned by the caller, have nlink=1, and not be a final symlink.
+Data is fsynced and the descriptor and path revalidated before moving.
+The personal contents need not be valid: a broken customization can
+be backed up to return to a valid counterpart.
 
-`renameat2(RENAME_NOREPLACE)` mueve atómicamente el archivo al mismo directorio:
-`.pcinsight-reset-<PID>-<contador>.backup`. No termina en .desktop y el inventario
-no lo trata como autostart. Hasta 128 colisiones; ningún respaldo existente se
-sobrescribe, sigue ni purga. Conserva el mismo inode, contenido, ownership, modo
-y xattrs; ctime puede cambiar por rename. No crea directorios ni modifica system.
-Sin soporte kernel/filesystem devuelve not_supported, no hace link/unlink como
-fallback. No se utiliza CLI, servicio externo ni elevación.
+`renameat2(RENAME_NOREPLACE)` atomically moves the file within the same
+directory to `.pcinsight-reset-<PID>-<counter>.backup`. It does not end
+in .desktop, so inventory does not treat it as autostart. At most 128
+collisions are allowed. No existing backup is overwritten, followed,
+or purged. Inode, contents, ownership, mode, and xattrs are retained;
+ctime may change on rename. No directories are created and the system
+file is not modified. Unsupported kernel or filesystem behavior yields
+not_supported, with no link/unlink fallback. No CLI, external service,
+or privilege elevation is used.
 
-Tras mover, fsync del directorio. Si falla, devuelve system_error con mensaje
-**reset aplicado** y startup_backup_path poblado; no promete rollback ni ausencia
-de efectos. Recuperación explícita por el consumidor: inspeccionar el respaldo
-y moverlo a su nombre original solo si ese destino sigue libre. Esta unidad no
-incluye API automática de restore ni purge, y no toca archivos reales en los tests.
+After moving, the directory is fsynced. Failure returns system_error
+with a **reset applied** message and startup_backup_path populated.
+It does not promise rollback or absence of effects. For explicit
+recovery, the consumer inspects the backup and moves it back only if
+the original destination is still free. No automatic restore or purge
+API is included, and tests do not touch real files.
 
-Se confía en entorno, ancestros y coordinación con escritores externos: flock
-es advisory. Chequeo y rename no constituyen CAS contra actores con igual acceso
-que ignoren lock; tampoco hay snapshot global de todos los directorios system.
-El consumidor debe coordinar cambios de entorno/configuración y recargar ante
-cambios. No usar como barrera de seguridad de un helper privilegiado. La lectura
-system puede cambiar atime. Respaldo retiene permisos originales, no se promete
-cifrado ni ocultación al administrador. Otros backends devuelven not_supported.
+The provider trusts the environment, ancestor paths, and coordination
+with external writers. flock is advisory. Checks and rename are not
+compare-and-swap against peers with the same access who ignore locks;
+there is also no global snapshot of all system directories. Consumers
+must coordinate environment and configuration changes and reload after
+changes. Do not use this as a security barrier for a privileged helper.
+Reading the system file can update atime. The backup retains original
+permissions, without promising encryption or hiding it from administrators.
+Other backends return not_supported.
 
-AuditedActions registra startup_reset_current_user, target y resultado sin Exec
-ni contenido del respaldo; conserva startup_backup_path en ActionResult. Enum
-append-only; API 0.x/estructura resultado ampliadas: reconstruir biblioteca,
-wrappers y consumidores juntos.
+AuditedActions records startup_reset_current_user, target, and result
+without Exec or backup contents, and preserves startup_backup_path in
+ActionResult. The enum is append-only. The expanded 0.x API and result
+structure require rebuilding the library, wrappers, and consumers together.
 
-Verificación Release: Linux 23/23, Windows 34/34 y consumidores externos instalados
-en ambos. Fixture Linux /tmp con XDG_CONFIG_HOME/DIRS privados, sin modificar HOME:
-reset nativo, contraparte readonly intacta, inode/modo/owner del respaldo intactos,
-decoy backup conservado, restauración manual comprobada, precedencia observada por
-Monitor, auditoría; rechazos de path system/relativo/orphan, symlink/hardlink,
-directorio inseguro, lock, contexto compartido y contraparte malformada/symlink
-sin fallthrough. Contraparte lower-priority disabled permanece disabled, incluso
-al respaldar una copia personal rota. Windows comprueba unsupported y auditoría,
-no un proveedor XDG.
+Linux Release passed 23/23 and Windows Release passed 34/34, with installed
+external consumers on both. A Linux /tmp fixture uses private
+XDG_CONFIG_HOME/DIRS without changing HOME. It verifies native reset,
+an intact read-only counterpart, preserved backup inode/mode/owner,
+an untouched decoy backup, manual restore, Monitor precedence, and
+auditing. It rejects system, relative, or orphan paths, symlinks,
+hardlinks, insecure directories, lock conflicts, shared contexts,
+and malformed or symlink counterparts without fallthrough. A disabled
+lower-priority counterpart remains disabled even when backing up a
+broken personal copy. Windows verifies unsupported behavior and auditing,
+not an XDG provider.

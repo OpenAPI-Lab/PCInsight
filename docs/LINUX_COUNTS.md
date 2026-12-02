@@ -1,38 +1,41 @@
-# Contadores de procesos, hilos y descriptores Linux
+# Linux process, thread, and descriptor counts
 
-El panel CPU enumera los directorios PID numéricos visibles en `/proc`.
-No utiliza `processes` de `/proc/stat`: ese contador registra procesos e hilos
-creados desde el arranque, no la población actual.
+The CPU panel enumerates numeric PID directories visible in `/proc`.
+It does not use `processes` from `/proc/stat`: that counter records processes
+and threads created since boot, not the current population.
 
-- `processes`: directorios PID observados, incluidos procesos no ejecutables
-  en ese instante (por ejemplo, sleeping o zombie). No es `procs_running`.
-- `threads`: suma de los campos `Threads` válidos de `/proc/PID/status`.
-  Valores ausentes, negativos, cero, duplicados, truncados o con overflow no
-  se convierten en un cero válido. Las lecturas completas vacías son cero.
-- `handles`: suma de entradas FD numéricas de `/proc/PID/fd` de procesos
-  legibles. Siempre `estimated`: no es un conteo de objetos Windows ni de
-  archivos únicos. Las tablas compartidas entre procesos pueden duplicarse.
+- `processes`: observed PID directories, including processes that are not
+  runnable at that moment, such as sleeping processes or zombies. This is
+  not `procs_running`.
+- `threads`: sum of valid `Threads` fields from `/proc/PID/status`.
+  Missing, negative, zero, duplicate, truncated, or overflowing values
+  do not become a valid zero. A complete empty enumeration yields zero.
+- `handles`: sum of numeric FD entries under `/proc/PID/fd` for readable
+  processes. Always `estimated`: it does not count Windows objects or
+  unique files. Descriptor tables shared between processes can be counted
+  more than once.
 
-El alcance es la vista procfs del llamador: namespaces y `hidepid` pueden
-ocultar procesos. `available` significa lectura completa de esa vista, no
-garantiza acceso al host completo. La enumeración no es una transacción:
-procesos, hilos y FD pueden cambiar mientras se toma la muestra. La desaparición
-o un error de lectura produce un subtotal `estimated` si hay lecturas válidas;
-sin ninguna lectura válida se devuelve ausencia (`permission_required` si se
-observó denegación, `unsupported` para otros errores). El desbordamiento descarta
-el total. Los errores globales de enumeración se propagan a los tres contadores.
+The scope is the caller's procfs view. Namespaces and `hidepid` can hide
+processes. `available` means a complete read of that view, not guaranteed
+access to the whole host. Enumeration is not transactional: processes,
+threads, and FDs can change during sampling. A disappearing entry or read
+error yields an `estimated` subtotal if any reads succeeded. With no valid
+reads, the result is absent (`permission_required` if access denial was
+observed, `unsupported` for other errors). Overflow discards the total.
+Global enumeration errors propagate to all three counters.
 
-El lector no omite silenciosamente permisos con `skip_permission_denied`.
-Se usan iteradores con `error_code`, un máximo de un millón de entradas por
-enumeración y archivos status de menos de 64 KiB. Alcanzar un límite se trata
-como lectura incompleta. No se ejecutan programas externos ni se elevan permisos.
-Desactivar `include_processes` elimina los detalles de procesos, pero mantiene
-estos contadores del panel CPU.
+The reader does not silently skip permission failures with
+`skip_permission_denied`. It uses iterators with `error_code`, a maximum
+of one million entries per enumeration, and status files smaller than
+64 KiB. Reaching a limit counts as an incomplete read. No external programs
+run and privileges are not elevated. Disabling `include_processes` removes
+process details but retains these CPU-panel counts.
 
-Verificación 2026-10-13: fixtures portables de PID actual frente a acumulado,
-entradas no PID, directorio vacío/ausente, FD cero/ausentes, campos inválidos,
-duplicados, límites y overflow. Pruebas Linux de permisos como usuario UID 1000
-y muestreo nativo Ubuntu WSL. Suites Release: Linux 7/7, Windows 20/20.
-Los fixtures Windows no prueban el backend Linux; solo el lector portable.
+Verification on 2026-10-13: portable fixtures covered current versus
+cumulative PID counts, non-PID entries, empty and missing directories,
+zero and absent FD counts, invalid fields, duplicates, limits, and overflow.
+Linux tests covered permissions as UID 1000 and native Ubuntu WSL sampling.
+Release suites passed 7/7 on Linux and 20/20 on Windows. The Windows fixtures
+test only the portable reader, not the Linux backend.
 
-Referencia: [documentación procfs del kernel](https://www.kernel.org/doc/html/latest/filesystems/proc.html).
+Reference: [kernel procfs documentation](https://www.kernel.org/doc/html/latest/filesystems/proc.html).

@@ -1,80 +1,90 @@
-# Agregación explícita de clientes DRM seleccionados
+# Explicit aggregation of selected DRM clients
 
-LinuxDrmGpuSampler, en pcinsight/linux_drm.hpp, consume un lote de resultados de
-read_linux_drm_client_usage y mantiene sus propias bases. No necesita subprocess,
-SDK, root ni dispositivos nuevos. El núcleo aritmético también funciona en Windows
-con observaciones suministradas por el consumidor; el lector nativo DRM sigue
-siendo exclusivo de Linux. No escanea /proc ni cambia Monitor/GpuInfo.
+LinuxDrmGpuSampler, in pcinsight/linux_drm.hpp, consumes a batch of
+read_linux_drm_client_usage results and maintains its own baselines.
+It needs no subprocess, SDK, root, or new devices. Its arithmetic also
+works on Windows with consumer-supplied observations; the native DRM
+reader remains Linux-only. It does not scan /proc or change Monitor or GpuInfo.
 
 ```cpp
 pcinsight::LinuxDrmGpuSampler selected;
 std::vector<pcinsight::Metric<pcinsight::LinuxDrmClientUsage>> observations;
-// El consumidor decide qué clientes existentes observar (PID/fd conocidos).
+// The consumer selects which existing clients to observe (known PID/fd).
 observations.push_back(pcinsight::read_linux_drm_client_usage(pid, fd));
-auto first = selected.sample(observations); // primera base, sin sumas aún
-// En el siguiente tick, reconstruir observations con lecturas nuevas:
+auto first = selected.sample(observations); // Initial baseline; no sums yet.
+// On the next tick, rebuild observations with fresh reads:
 // auto next = selected.sample(observations);
 ```
 
-Los resultados se agrupan por PCI completo (dominio incluido), y dentro de él
-por client-id. Un cliente compartido entre varios PID/fd cuenta UNA vez. Las
-copias se ordenan por timestamp y se selecciona una observación completa, la
-más reciente: no se construyen contadores mezclando máximos de motores distintos.
-Orden de motores y variantes equivalentes de dirección PCI se normalizan.
-Copias del mismo cliente deben coincidir en driver, motores/capacidades y tener
-contadores no decrecientes al avanzar el timestamp; en el mismo instante deben
-coincidir exactamente. Contradicciones rechazan el lote entero y borran las bases.
+Results are grouped by full PCI address, including domain, then by
+client-id within each group. A client shared across multiple PIDs or FDs
+counts **once**. Copies are ordered by timestamp and the latest complete
+observation is selected. Counters are not assembled from maxima across
+different engines. Engine ordering and equivalent PCI address forms are
+normalized. Copies of one client must agree on driver, engines, and
+capacities, with nondecreasing counters as timestamps advance. At equal
+timestamps they must match exactly. Contradictions reject the entire batch
+and clear baselines.
 
-## Semántica para el GUI
+## GUI semantics
 
-summed_client_active_percent es la **suma de tasas de clientes observados**, NO
-utilización global de GPU. Se marca estimated y puede superar100: dos clientes
-con tasas de80 suman160, sin afirmar que la GPU tenga160% de utilización.
-Tampoco es una cota inferior instantánea: sus intervalos pueden no coincidir.
-No usar esta suma directamente como la gráfica0..100 de utilización hardware.
+summed_client_active_percent is the **sum of observed client rates**,
+not global GPU utilization. It is estimated and can exceed 100: two
+clients at 80 sum to 160 without implying 160% GPU utilization. It is
+not an instantaneous lower bound either; intervals can differ. Do not
+use the sum directly as a 0–100 hardware utilization chart.
 
-Para pares busy/total por ciclos, counter_kind identifica la base y la suma va
-en summed_client_cycle_percent, nunca en summed_client_active_percent. No se
-mezclan bases distintas en una suma. Los ciclos no necesitan intervalo CPU;
-shortest_interval/longest_interval solo incluyen intervalos CPU disponibles.
-Ver [contadores por ciclos](LINUX_DRM_CYCLES.md) para fórmula y reinicios.
+For busy/total cycle pairs, counter_kind identifies the basis and the
+sum goes in summed_client_cycle_percent, never summed_client_active_percent.
+Different bases are not mixed in a sum. Cycles do not require a CPU
+interval; shortest_interval and longest_interval include only available
+CPU intervals. See [cycle counters](LINUX_DRM_CYCLES.md) for the
+formula and reset rules.
 
-Cada GPU informa input_records y unique_clients. Cada motor conserva nombre
-nativo, capacidad y observed_clients/measured_clients. Solo los clientes que
-publican ese motor forman parte de esa clase; un motor no publicado no es cero.
-Si alguno de esos clientes no tiene delta válido, no se publica una suma parcial.
-Capacidades contradictorias entre clientes dejan capacidad y suma ausentes.
-shortest_interval/longest_interval describen los intervalos que sí aportan deltas;
-earliest_observation/latest_observation son timestamps actuales, no una ventana
-común del hardware. No hay certificación de cobertura ni de procedencia de
-observaciones construidas manualmente por el consumidor.
+Each GPU reports input_records and unique_clients. Each engine retains
+its native name, capacity, and observed_clients/measured_clients.
+Only clients that publish an engine belong to that class; an unpublished
+engine is not zero. If any of those clients lacks a valid delta, no
+partial sum is published. Conflicting client capacities leave both
+capacity and sum absent. shortest_interval and longest_interval describe
+intervals that contribute deltas. earliest_observation and
+latest_observation are current timestamps, not a common hardware window.
+There is no coverage certification or provenance verification for
+observations manually assembled by the consumer.
 
-Las tasas se recalculan desde contadores raw; porcentajes/notas preexistentes
-del input se ignoran. Se heredan high-water y validación del sampler de cliente.
-Cambiar el proceso propietario seleccionado reinicia esa base por seguridad.
-Clientes ausentes se retiran del estado; reaparecer requiere base nueva.
-reset y lote vacío descartan las bases. La clase no es thread-safe.
+Rates are recalculated from raw counters. Existing input percentages and
+notes are ignored. High-water behavior and validation come from the
+client sampler. Changing the selected owning process resets its baseline
+for safety. Absent clients are removed from state, and reappearance
+requires a new baseline. reset and an empty batch clear baselines.
+The class is not thread-safe.
 
-## Límites y pendientes
+## Limits and remaining work
 
-Máximo2048 observaciones,128 motores/cliente y65536 registros de motor por lote,
-incluyendo duplicados. IDs, PCI, nombres, capacidad y unicidad se validan antes
-de agregar. Entrada inválida/ausente/estimated o permiso denegado rechaza el lote
-sin truncarlo ni convertir errores en cero; permission_required se conserva.
-Las estructuras copiadas omiten notas y porcentajes ajenos, conservando solo raw.
+Limits are 2,048 observations, 128 engines per client, and 65,536 engine
+records per batch, including duplicates. IDs, PCI, names, capacity, and
+uniqueness are validated before aggregation. Invalid, absent, estimated,
+or permission-denied input rejects the batch without truncating or
+converting errors to zero. permission_required is preserved. Copied
+structures omit caller-supplied notes and percentages and retain only
+raw data.
 
-LINUX_DRM_DISCOVERY.md añade descubrimiento limitado automático como llamada
-explícita; este agregador no hace IO. LINUX_DRM_MONITOR.md añade integración opt-in
-con Monitor/Sampler y LINUX_DRM_CLASSES.md añade categoría nativa tipada para
-AMDGPU/i915/Xe. LINUX_DRM_CYCLES.md añade pares busy/total por ciclos.
-LINUX_DRM_MAXFREQ.md añade suma separada normalizada por frecuencia máxima.
-Quedan pendientes otros drivers/clases, cobertura global y validación física
-AMD/Intel/NVIDIA. Esta unidad no completa esa tarea agrupada.
+[DRM discovery](LINUX_DRM_DISCOVERY.md) adds bounded automatic discovery as an explicit
+call; this aggregator does not perform I/O. [Monitor/Sampler integration](LINUX_DRM_MONITOR.md)
+adds opt-in collection, and [DRM engine classes](LINUX_DRM_CLASSES.md)
+adds typed native categories for AMDGPU/i915/Xe. The
+[cycle provider](LINUX_DRM_CYCLES.md) adds busy/total cycle pairs.
+The [maximum-frequency provider](LINUX_DRM_MAXFREQ.md) adds a separate
+frequency-normalized sum. Other drivers and classes, global coverage,
+and physical AMD/Intel/NVIDIA validation remain pending. This work does
+not complete the grouped task.
 
-Pruebas: deduplicación entre fd/procesos, dominios/alias PCI, orden temporal,
-conflictos, ventanas diferentes, suma160 sin recorte, cero medido, motores
-independientes, capacidad, clientes nuevos/retirados, high-water, límites y reset.
-Linux Release44/44 y Windows57/57; paquetes instalados/consumidores externos.
-Casos positivos sintéticos: no sustituyen hardware DRM físico, ausente en WSL.
+Tests cover deduplication across FDs and processes, PCI domains and
+aliases, temporal order, conflicts, different windows, a sum of 160
+without clipping, measured zero, independent engines, capacity, added
+and removed clients, high-water handling, limits, and reset.
+Linux Release passed 44/44 and Windows Release passed 57/57, with
+installed packages and external consumers. Positive cases are synthetic
+and do not replace validation on physical DRM hardware, absent in WSL.
 
-Fuente de identidad y contadores: [estadísticas DRM por cliente](https://www.kernel.org/doc/html/latest/gpu/drm-usage-stats.html).
+Identity and counter source: [DRM per-client statistics](https://www.kernel.org/doc/html/latest/gpu/drm-usage-stats.html).

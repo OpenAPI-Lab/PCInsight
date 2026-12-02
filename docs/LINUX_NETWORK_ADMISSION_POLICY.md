@@ -1,115 +1,127 @@
-# Politica parcial explicita y procedencia de admision
+# Explicit partial policy and admission provenance
 
-Revision97: [capacidad ampliada](LINUX_NETWORK_SCALE.md) a1024 procesos/16384
-buckets; los limites64 y el pendiente de escala debajo son historicos.
+Revision 97: [expanded capacity](LINUX_NETWORK_SCALE.md) supports 1,024
+processes and 16,384 buckets. The limits of 64 and the scaling work below
+are historical.
 
-Revision96: [integracion Monitor/Sampler](LINUX_NETWORK_ADMISSION_MONITOR.md)
-ya transporta admision/exclusiones junto a red en SystemSnapshot y history del
-worker, con refresh explicito y sin rearmado por flag/restart. Los pendientes
-de integracion95 debajo son historicos; escala>64/validacion/cobertura pendientes.
+Revision 96: [Monitor/Sampler integration](LINUX_NETWORK_ADMISSION_MONITOR.md)
+now carries admission and exclusions alongside network data in SystemSnapshot
+and worker history, with explicit refresh and no rearming by flag or restart.
+The pending integration below describes revision 95; scaling beyond 64,
+validation, and coverage were still pending at revision 96.
 
-Revision95, 2026-10-22. Unidad F03: planificador puro y politica opt-in
-`LinuxNetworkAdmissionPolicy::verified_only` integrados en admision standalone.
-El overload anterior sigue siendo `strict_all` en CADA llamada; no hereda el
-modo parcial de un refresh anterior. F03/H04/J04 siguen abiertas.
+Revision 95, 2026-10-22. This F03 unit integrates a pure planner and the opt-in
+`LinuxNetworkAdmissionPolicy::verified_only` policy into standalone admission.
+The earlier overload uses `strict_all` on EVERY call. It does not inherit
+partial mode from a previous refresh. F03/H04/J04 remain open at this checkpoint.
 
-## Decidir sin capturar
+## Decide without capturing
 
-`plan_linux_network_admission(inventory, policy)` no hace syscalls ni modifica
-captura. Valida el inventario ENTERO antes de decidir: metadata, calidad exacta,
-PID/inicio/UID, orden, estados/soportes/notas de error consistentes. La politica
-parcial no puede ocultar una fila corrupta o un inventario estimado/incompleto.
+`plan_linux_network_admission(inventory, policy)` makes no syscalls and does
+not modify capture. It validates the ENTIRE inventory before deciding: metadata,
+exact quality, PID/start/UID, ordering, and consistent states, support, and
+error notes. Partial policy cannot conceal a corrupt row or estimated or
+incomplete inventory.
 
-Un Metric de plan disponible significa que la DECISION es valida, NO que se
-pueda capturar. Hay que comprobar ademas `plan.value->candidates.value`:
+An available plan Metric means the DECISION is valid, NOT that capture is
+possible. Also check `plan.value->candidates.value`:
 
-- strict_all: todas las identidades encontradas han de estar verificadas.
-- verified_only: admite todas las filas con identidad procfs verificada y
-  excluye explicitamente permission_denied/disappeared/unavailable, con PID,
-  estado y motivo original en `excluded`. No ignora otras clases de fallo.
-- Mas de64 elegibles: candidates AUSENTE, rechazo TOTAL. No first64, rotacion,
-  orden de preferencia ni descarte silencioso. Se conservan conteos y motivos
-  para que el GUI explique el rechazo con el inventario original.
+- strict_all: every encountered identity must be verified.
+- verified_only: admits every row with verified procfs identity and explicitly
+  excludes permission_denied/disappeared/unavailable, preserving each PID,
+  state, and original reason in `excluded`. It does not ignore other failures.
+- More than 64 eligible processes at this revision: candidates is ABSENT and
+  the set is rejected in full. No first 64, rotation, preference ordering, or
+  silent removal. Counts and reasons remain available so the GUI can explain
+  the rejection alongside the original inventory.
 
-`visible_processes` cuenta todas las filas; `verified_processes`, las verificadas.
-`all_encountered_verified` expresa solo calidad de identidades, no disponibilidad
-de captura (puede ser true para65verificados con candidates ausente). Ninguno
-de estos campos convierte una vista procfs restringida en censo global del host.
-Plan es una decision sobre el inventario suministrado, no una reserva de capacidad
-ni autorizacion; un refresh posterior vuelve a leer la vista actual.
+`visible_processes` counts all rows; `verified_processes` counts the verified
+ones. `all_encountered_verified` describes identity quality only, not capture
+availability. It can be true for 65 verified processes with candidates absent.
+None of these fields turns a restricted procfs view into a host-wide census.
+A plan is a decision about the supplied inventory, not a reservation or
+authorization. A later refresh reads the current view again.
 
-## Capturar con cobertura explicita
+## Capture with explicit coverage
 
 ```cpp
 #include <pcinsight/linux_network_admission.hpp>
 pcinsight::LinuxVisibleProcessNetworkSampler network;
-// Requiere consentimiento para TODOS los procesos elegibles de la vista actual.
+// Requires consent for ALL eligible processes in the current view.
 auto changed = network.refresh_visible(
     true, pcinsight::LinuxNetworkAdmissionPolicy::verified_only);
 if (changed.value && changed.value->capture_active) {
     auto frame = network.sample_with_admission();
-    // frame.value->admission.excluded: PID/estado/motivo de cada exclusion.
-    // frame.value->network: SOLO datos de los actores realmente admitidos.
+    // frame.value->admission.excluded: PID, state, and reason for each exclusion.
+    // frame.value->network: ONLY data from actors actually admitted.
 }
 network.stop();
 ```
 
-El informe `LinuxNetworkAdmissionChange` incluye politica, conteos, exclusiones,
-epoch y timestamps del refresh; `complete_encountered_set` solo es true cuando
-el refresh exitoso no excluye filas encontradas. No afirma cobertura de procesos
-ocultos, nacidos despues o del host completo. Si no hay ningun elegible pero si
-excluidos, devuelve capture_active=false con todas las exclusiones y detiene:
-NO se presenta como inventario visible vacio ni se generan tasas cero.
+`LinuxNetworkAdmissionChange` includes policy, counts, exclusions, epoch, and
+refresh timestamps. `complete_encountered_set` is true only when a successful
+refresh excludes no encountered rows. It does not claim coverage of hidden
+processes, later births, or the entire host. If there are exclusions but no
+eligible actors, it returns capture_active=false with all exclusions and stops.
+It does NOT present the visible inventory as empty or generate zero rates.
 
-`sample_with_admission()` une el informe del ULTIMO refresh exitoso al snapshot
-de red, con epoch correspondiente. NO vuelve a enumerar ni actualiza esa lista
-de exclusiones al momento del sample. El `sample()` anterior sigue devolviendo
-solo red seleccionada; su nota indica PARTIAL y numero de excluidos cuando
-corresponde, y remite al sobre con procedencia. Ninguna fila excluida recibe
-bucket, payload, tasa o suma UID ficticios.
+`sample_with_admission()` pairs the LAST successful refresh report with the
+network snapshot at the corresponding epoch. It does NOT enumerate again or
+update exclusions at sample time. The earlier `sample()` still returns only
+selected network data; its note indicates PARTIAL coverage and the exclusion
+count when applicable and points to the envelope with provenance. Excluded
+rows receive no invented buckets, payload, rates, or UID sums.
 
-Mismo conjunto PID/start elegible conserva epoch/baselines aunque cambien los
-motivos de exclusion o la politica. La procedencia almacenada SI se actualiza.
-Cambios de conjunto mantienen retencion/readmision fresca de revision94.
-Las copias de reportes se preparan antes del commit y el contexto/clock se
-revalida despues. Excepciones de copia/muestreo cierran recursos.
+An unchanged eligible PID/start set preserves epoch and baselines even if
+exclusion reasons or policy change. Stored provenance DOES update. Membership
+changes retain revision 94's counter retention and fresh readmission behavior.
+Report copies are prepared before commit, and context and clock are checked
+afterward. Copy and sampling exceptions close resources.
 
-La politica SOLO resuelve calidad del inventario; una identidad procfs verificada
-NO garantiza permiso eBPF/pidfd_getfd. Fallos runtime del owner/proveedor, calidad
-de contadores, relojes, contexto o callbacks siguen cerrando TODO, sin reintentar
-y filtrar actores de captura. No hay elevacion, nuevos permisos, procesos globales
-capturados de prueba ni nueva politica predeterminada de seleccion arbitraria.
+The policy addresses ONLY inventory quality. A verified procfs identity does
+NOT guarantee eBPF/pidfd_getfd permission. Runtime owner/provider failures,
+counter quality, clocks, context, and callback failures still close
+EVERYTHING, with no retry that silently filters capture actors. There is no
+elevation, new permission, global test capture, or new default policy for
+arbitrary selection.
 
-## Compatibilidad y evidencia
+## Compatibility and evidence
 
-Se amplió el layout0.x de `LinuxNetworkAdmissionChange`: RECOMPILAR biblioteca y
-TODOS los consumidores de esa API. No cambia el layout de SystemSnapshot ni el
-informe LinuxProcessNetworkSnapshot. Consumer instalado prueba overloads, sobre
-calificado y simbolo del planificador con consentimiento denegado/sin captura.
+The 0.x `LinuxNetworkAdmissionChange` layout was expanded. REBUILD the library
+and ALL consumers of that API. SystemSnapshot and LinuxProcessNetworkSnapshot
+layouts do not change. The installed consumer tests overloads, the envelope
+with provenance, and the planner symbol with denied consent and no capture.
 
-Fixtures:64/65verificados,67filas/64verificados/3excluidos, todos excluidos,
-strict/partial/enum invalido,20 corrupciones de inventario (no se esconden),
-refresh mixed/unknown/PIDreuse, cambio de motivos con mismo epoch, sample con
-procedencia, default estricto no hereda partial; fallos/excepciones del controlador.
+Fixtures cover 64 and 65 verified processes, 67 rows with 64 verified and
+three excluded, all excluded, strict/partial/invalid enum, and 20 corrupt
+inventories that are not hidden. They cover mixed/unknown/PID-reuse refreshes,
+changed exclusion reasons with the same epoch, samples with provenance,
+strict default not inheriting partial mode, and controller failures and exceptions.
 
-Nativo SOLO2hijos privados y una fila sintetica desaparecida: procfs/pidfds/BPF
-publicos nativos para los hijos; el marcador no consulta PID ajeno. Refresh parcial
-conserva epoch/tasas/censo26FDs propios y el sobre contiene visible3/verified2/
-excluded1 y SOLO2actores de red. Datos UDP reales conservan origen y no incluyen
-gap del actor reincorporado. Default estricto posterior rechaza esa misma fila
-y cierra TODO. Censos previos18->16->26, fork/padre intacto, restart/vacio/FDs e
-hijos limpios. Enumerador deliberadamente restringido; NO prueba/permiso de
-captura completa de /proc ni de usuarios ajenos. Un netns real, no cobertura64real.
+Native testing uses ONLY two private children and a synthetic disappeared
+row. The children use native procfs/pidfds and public BPF; the marker does not
+query an unrelated PID. Partial refresh preserves epoch, rates, and the count
+of 26 owned FDs. The envelope reports three visible, two verified, one excluded,
+and ONLY two network actors. Real UDP data retain their origin and omit gap
+bytes for the readmitted actor. A later default strict refresh rejects the same
+row and closes EVERYTHING. Earlier counts were 18 → 16 → 26. Fork leaves the
+parent intact; restart, empty results, FD cleanup, and child cleanup are checked.
+The deliberately restricted enumerator is NOT proof or authorization of full
+/proc capture or capture of other users. One real namespace was tested, not
+coverage of 64 real actors.
 
-Logs `work/network-policy-*`: Linux Release132/132 sin skips, cinco focales20veces
-(100ejecuciones), consumidor nuevoAPI/header instalado-relinkado exit0. MSVC
-dos focales20veces(40ejecuciones), no soporte Windows total/N03 resuelto.
-Builds finales sin nuevos warnings C++/D9025 esperado. Espejo95 confirmado:
-comentario90140272317289; SEGUIMIENTO.txt conserva autoridad permanente.
-Warnings iniciales por campos nuevos sin default explicito se corrigieron;
-se preserva primer build. No nuevos paquetes, CLI, daemon, configuracion ni GUI.
+Logs: `work/network-policy-*`. Linux Release 132/132 without skips, five
+focused tests repeated 20 times each (100 runs), and the installed consumer
+relinked with the new API/header and exiting 0. Two focused MSVC tests ran
+20 times each (40 runs); no full Windows support or N03 resolution is claimed.
+Final builds had no new C++ warnings; D9025 is expected. Revision 95 mirror
+confirmed: comment 90140272317289; SEGUIMIENTO.txt remains authoritative.
+Initial warnings about new fields without explicit defaults were fixed and
+the first build was preserved. No new packages, CLI, daemon, configuration,
+or GUI.
 
-Pendiente: integrar admision/procedencia en Monitor/Sampler y resolver escala
-de mas64elegibles (esta unidad la diagnostica, NO la elimina). Validacion de
-vista real bajo autorizacion apropiada y cobertura fisica/cross-distro pendientes;
-historia/app y usuarios H04/J04 conservan sus criterios separados.
+At this checkpoint, the next work is Monitor/Sampler admission and provenance
+integration and scaling past 64 eligible processes. This unit diagnoses the
+limit but does NOT remove it. Authorized real-view validation and physical
+and cross-distribution coverage remain pending. H04/J04 retain separate
+app-history and user criteria.

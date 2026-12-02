@@ -1,18 +1,19 @@
-# Clasificación de motores DRM por driver
+# DRM engine classification by driver
 
-classify_linux_drm_engine(driver, engine) devuelve Metric<LinuxDrmEngineClass>.
-Es una consulta pura incluida en linux_drm.hpp: no requiere Linux para usar la
-tabla, no carga drivers, no hace IO y no descubre hardware. Las lecturas raw y
-los agregados incorporan engine_class, también visible en snapshot.linux_drm
-cuando se activa la integración de Monitor. El nombre nativo no se cambia.
+classify_linux_drm_engine(driver, engine) returns Metric<LinuxDrmEngineClass>.
+It is a pure query in linux_drm.hpp. The table can be used without Linux
+and does not load drivers, perform I/O, or discover hardware. Raw reads
+and aggregates include engine_class, also visible in snapshot.linux_drm
+when Monitor integration is enabled. The native name is unchanged.
 
-La categoría describe una clase/capacidad del motor, NO el tipo de trabajo que
-está ejecutando ni una medición 3D exclusiva. El porcentaje sigue teniendo la
-semántica observada por cliente; la categoría no lo vuelve GPU-global.
+The category describes an engine class or capability, **not** the type
+of work it is executing or an exclusive 3D measurement. The percentage
+still represents observed client activity; classification does not make
+it global GPU utilization.
 
-## Mapeos exactos
+## Exact mappings
 
-| Driver | Nombre nativo | LinuxDrmEngineClass |
+| Driver | Native name | LinuxDrmEngineClass |
 |---|---|---|
 | amdgpu | gfx | graphics_compute |
 | amdgpu | compute | compute |
@@ -32,41 +33,47 @@ semántica observada por cliente; la categoría no lo vuelve GPU-global.
 | xe | vcs | video_codec |
 | xe | vecs | video_processing |
 
-Coincidencia exacta y sensible a mayúsculas, sin prefijos, sufijos, números
-inferidos ni normalización de espacios. Inputs vacíos o mayores de128 bytes,
-drivers desconocidos, variantes no documentadas y Xe other quedan sin value,
-Support::unsupported. No se inventan aliases como sdma/dma0/compute0 ni se
-descartan sus contadores raw si el parser los admite. NVIDIA/nouveau no heredan
-categorías de Intel/AMD solo por compartir un nombre.
+Matching is exact and case-sensitive. It does not infer prefixes, suffixes,
+or numbers, or normalize whitespace. Empty inputs or inputs over 128
+bytes, unknown drivers, undocumented variants, and Xe other yield no
+value with Support::unsupported. Aliases such as sdma, dma0, or compute0
+are not invented, and raw counters are not discarded if the parser
+accepts them. NVIDIA and nouveau do not inherit Intel or AMD categories
+merely because names match.
 
-Un mapeo conocido tiene Support::available y note con procedencia y alcance:
-es la taxonomía disponible, no evidencia de que exista ese motor en la máquina.
-Los agregados recalculan la clase desde driver/nombre y no confían en categorías
-que el consumidor haya colocado manualmente en sus observaciones.
+A known mapping has Support::available and a provenance and scope note.
+That is availability of the taxonomy, not evidence that the machine
+has the engine. Aggregates recalculate the class from driver and name
+instead of trusting categories manually supplied by consumers.
 
-Xe publica normalmente ciclos/total-ciclos. LINUX_DRM_CYCLES.md implementa esa
-base sin convertirla a ns; la clasificación permanece independiente de las tasas.
+Xe normally reports busy and total cycles. The [cycle provider](LINUX_DRM_CYCLES.md) implements
+that basis without converting to nanoseconds. Classification remains
+independent of rates.
 
-## Verificación y límites
+## Verification and limits
 
-18 pares exactos: clasificación, parser ns sintético, agregación en primera y
-segunda muestra, preservación de nombre/tasa y rechazo de clase adulterada.
-Negativos: drivers/nombres similares, espacios, mayúsculas, NUL, límites, nombres
-desconocidos y registro Xe solo-ciclos. Fixture Monitor confirma graphics_compute
-sin tocar GpuInfo.utilization_percent ni sus motores globales.
+The tests cover 18 exact pairs, including classification, synthetic
+nanosecond parsing, aggregation on first and second samples, preservation
+of name and rate, and rejection of tampered classes. Negative cases
+cover similar names or drivers, spaces, case, NUL, limits, unknown names,
+and a cycles-only Xe record. A Monitor fixture verifies graphics_compute
+without touching GpuInfo.utilization_percent or its global engines.
 
-No instala ni descarga bases de datos/SDK en runtime. La investigación se contrastó
-con fuentes del kernel; no se redistribuye código del driver. API0.x ampliada:
-recompilar librería y consumidores juntos. Positivo físico Linux AMD/Intel y
-NVIDIA, taxonomías nuevas y cobertura hardware global siguen pendientes.
-LINUX_DRM_MAXFREQ.md añade la alternativa de ciclos/frecuencia máxima.
-Resultado Release: Linux47/47 y Windows60/60; paquetes instalados y consumidores
-externos reconstruidos/ejecutados con la API pública de clasificación.
+There is no runtime database or SDK installation or download. Research
+was checked against kernel sources, and driver code is not redistributed.
+The expanded 0.x API requires rebuilding the library and consumers
+together. Positive physical AMD/Intel and NVIDIA validation, new
+taxonomies, and global hardware coverage remain pending.
+The [maximum-frequency provider](LINUX_DRM_MAXFREQ.md) adds the cycles
+and maximum-frequency alternative.
+Linux Release passed 47/47 and Windows Release passed 60/60. Packages
+were installed and rebuilt external consumers ran against the public
+classification API.
 
-Fuentes:
+Sources:
 
 - [AMDGPU fdinfo, Linux v6.12](https://raw.githubusercontent.com/torvalds/linux/v6.12/drivers/gpu/drm/amd/amdgpu/amdgpu_fdinfo.c).
-- [Semántica de bloques AMDGPU](https://www.kernel.org/doc/html/v6.10/gpu/amdgpu/driver-core.html).
-- [Clases Intel y fdinfo i915](https://www.kernel.org/doc/html/latest/gpu/i915.html).
-- [Tabla i915 uabi_class_names](https://kernel.googlesource.com/pub/scm/linux/kernel/git/torvalds/linux/+/69050f8d6d075dc01af7a5f2f550a8067510366f/drivers/gpu/drm/i915/i915_drm_client.c).
-- [Nombres de estadísticas Xe](https://www.kernel.org/doc/html/latest/gpu/xe/xe-drm-usage-stats.html).
+- [AMDGPU block semantics](https://www.kernel.org/doc/html/v6.10/gpu/amdgpu/driver-core.html).
+- [Intel classes and i915 fdinfo](https://www.kernel.org/doc/html/latest/gpu/i915.html).
+- [i915 uabi_class_names table](https://kernel.googlesource.com/pub/scm/linux/kernel/git/torvalds/linux/+/69050f8d6d075dc01af7a5f2f550a8067510366f/drivers/gpu/drm/i915/i915_drm_client.c).
+- [Xe statistics names](https://www.kernel.org/doc/html/latest/gpu/xe/xe-drm-usage-stats.html).

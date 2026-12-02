@@ -1,117 +1,136 @@
-# G06: auditoría de telemetría GPU Linux por proveedor
+# G06: Linux GPU telemetry audit by provider
 
-El lector DRM/sysfs reemplaza las conversiones std::stod/stoull sin validación
-del inventario anterior. Una cifra vacía, negativa donde no corresponde,
-truncada, con sufijo u overflow deja ese campo ausente: no aborta el resto del
-snapshot ni se convierte en cero. Las lecturas nativas son acotadas4KiB, sin
-seguir symlinks de atributos y con hasta3 reintentos de EINTR. No abre nodos DRM,
-cambia políticas, ejecuta comandos, instala paquetes ni requiere root.
+The DRM/sysfs reader replaces the prior inventory's unchecked
+std::stod/stoull conversions. Empty, unexpectedly negative, truncated,
+suffixed, or overflowing numbers leave the field absent. They do not
+abort the rest of the snapshot or turn into zero. Native reads are
+bounded to 4 KiB, do not follow attribute symlinks, and retry EINTR
+at most three times. The reader does not open DRM nodes, change
+policies, run commands, install packages, or require root.
 
-## Campos y fuentes
+## Fields and sources
 
-| Campo | DRM/sysfs | NVML |
+| Field | DRM/sysfs | NVML |
 | --- | --- | --- |
-| utilization_percent | gpu_busy_percent entero0..100, utilización general declarada | Ventana de kernels activos reportada por NVML |
-| dedicated_memory_bytes | mem_info_vram_total | Framebuffer total reportado |
-| memory_used_bytes / dedicated_memory_used_bytes | mem_info_vram_used, alias explícito entre ambos campos | Framebuffer usado v1, incluye reserva del driver |
-| memory_available_bytes | total-used, **estimated**, margen no atómico | Free reportado del mismo tuple NVML válido |
-| shared_memory_bytes / shared_memory_used_bytes | Ausentes: no se renombran contadores GTT | Ausentes: estas consultas no proporcionan los pools compartidos de Windows |
-| temperature_celsius | Solo un candidato edge/core/GPU identificable, no primer sensor arbitrario | Consulta NVML de temperatura GPU |
-| driver_version | Atributo version del módulo realmente vinculado | Versión de sistema NVML |
-| physical_location | Ubicación PCI del dispositivo, comprobaciones de directorio/binding | Identidad PCI del proveedor; asociación solo única/available |
+| utilization_percent | Integer gpu_busy_percent from 0 to 100; reported overall utilization | Active-kernel window reported by NVML |
+| dedicated_memory_bytes | mem_info_vram_total | Reported total framebuffer |
+| memory_used_bytes / dedicated_memory_used_bytes | mem_info_vram_used; explicit alias between the fields | Used framebuffer v1, including driver reservation |
+| memory_available_bytes | Total minus used, **estimated**, non-atomic headroom | Free memory reported in the same valid NVML tuple |
+| shared_memory_bytes / shared_memory_used_bytes | Absent; GTT counters are not renamed | Absent; these queries do not provide Windows shared pools |
+| temperature_celsius | One identifiable edge/core/GPU candidate, not the first arbitrary sensor | NVML GPU temperature query |
+| driver_version | version attribute of the actual bound module | NVML system driver version |
+| physical_location | Device PCI location, with directory and binding checks | Provider PCI identity; association only when unique and available |
 
-No se presenta utilización overall como un motor 3D/copy/compute específico.
-Los engines de DRM fdinfo son otro proveedor/alcance; no se suman aquí. Un cero
-correctamente leído es conocido (0% busy,0bytes usados,0C); ausencia no es cero.
-Un total conocido sin uso conserva total y deja margen desconocido. Si used
-supera total, se rechazan uso/margen pero se conserva la capacidad leída. El
-muestreo es secuencial; no una transacción frente a cambios del driver.
+Overall utilization is not presented as a specific 3D, copy, or compute
+engine. DRM fdinfo engines are a different provider and scope; they are
+not summed here. A correctly read zero is known (0% busy, 0 bytes used,
+or 0 °C); absence is not zero. A known total without usage retains the
+total and leaves headroom unknown. If used exceeds total, usage and
+headroom are rejected but the read capacity is retained. Sampling is
+sequential, not a transaction with respect to driver changes.
 
-Fuentes: [AMDGPU interfaces de memoria/utilización](https://docs.kernel.org/gpu/amdgpu/driver-misc.html),
-[hwmon AMDGPU](https://kernel.org/doc/html/latest/gpu/amdgpu/thermal.html),
-[NVML queries](https://docs.nvidia.com/deploy/nvml-api/latest/api/group__nvmlDeviceQueries.html).
+Sources: [AMDGPU memory and utilization interfaces](https://docs.kernel.org/gpu/amdgpu/driver-misc.html),
+[AMDGPU hwmon](https://kernel.org/doc/html/latest/gpu/amdgpu/thermal.html),
+and [NVML queries](https://docs.nvidia.com/deploy/nvml-api/latest/api/group__nvmlDeviceQueries.html).
 
-## Detalles Linux sin equivalencias inventadas
+## Linux details without fabricated equivalents
 
-`GpuInfo.linux_sysfs_details` expone por Metric el nombre del driver vinculado,
-nombre del módulo y su versión, VRAM total/usada/margen, GTT total/usada/margen
-y una lista de sensores con ID/etiqueta/Celsius. Nombres de driver/módulo NO son
-versiones. No se busca /sys/module/<nombre-driver> suponiendo que ambos nombres
-coincidan: se sigue la vinculación driver/module. Módulo builtin o sin atributo
-version produce ausencia, no fallback al nombre ni a uname.
+`GpuInfo.linux_sysfs_details` exposes Metrics for the bound driver name,
+module name and version, VRAM total/used/headroom, GTT total/used/headroom,
+and a sensor list with ID, label, and Celsius value. Driver and module
+names are not versions. The provider does not look up a driver-named
+directory in /sys/module assuming the names match; it follows the
+driver/module binding. A built-in module or one without a version
+attribute yields absence, not the name or uname output as fallback.
 
-GTT representa contabilidad del gestor Linux (capacidad/uso/margen de ese
-gestor), no RAM libre, memoria físicamente dedicada ni la reserva shared de
-Windows. El GUI puede mostrarlo como GTT con su nombre y nota. No se mezcla con
-VRAM ni se fabrica shared_memory_bytes a partir de él. Los detalles conservan
-la observación DRM aunque NVML aporte los campos generales por separado.
+GTT is Linux manager accounting for its capacity, usage, and headroom.
+It is not free RAM, physically dedicated memory, or Windows shared
+reservation. The GUI can display it as GTT with its name and note.
+GTT is not mixed with VRAM or used to fabricate shared_memory_bytes.
+The details retain the DRM observation even when NVML separately
+supplies the general fields.
 
-Todos los márgenes por resta son estimated; no prometen que una asignación de
-ese tamaño tendrá éxito. No usa presupuesto de proceso, tamaño de heaps Vulkan
-ni límite de asignación OpenCL como memoria global libre. Presupuestos LOCAL/
-NON_LOCAL del API Windows permanecen separados y sin datos Linux fabricados.
+All headroom values derived by subtraction are estimated. They do not
+guarantee that an allocation of that size will succeed. Per-process
+budgets, Vulkan heap sizes, and OpenCL allocation limits are not used
+as global free memory. The Windows API's LOCAL/NON_LOCAL budgets stay
+separate, without invented Linux values.
 
-Los sensores conservan etiqueta (edge/junction/mem/etc.) e identidad, hasta128
-canales,32por hwmon. Se rechazan duplicados/IDs inválidos. El campo genérico
-requiere un solo canal con etiqueta edge/GPU/gpu/core, o temp1 sin etiqueta del
-driver amdgpu según su contrato. No se usa junction/mem como edge ni se elige
-arbitrariamente entre dos candidatos. Etiqueta desconocida no impide exponer
-la lectura en la lista. Temperaturas firmadas en miligrados se convierten a
-Celsius; rango de cordura -273.15..1000C, no clamp de lecturas inválidas.
+Sensors retain their label (edge, junction, mem, and others) and
+identity, up to 128 channels and 32 per hwmon. Duplicate and invalid
+IDs are rejected. The generic field requires one channel labeled
+edge, GPU, gpu, or core, or unlabeled temp1 from the amdgpu driver
+under its contract. Junction and mem are not treated as edge, and
+two candidates are not resolved arbitrarily. An unknown label does
+not prevent a reading from appearing in the list. Signed
+millidegrees are converted to Celsius. The sanity range is −273.15
+to 1,000 °C; invalid readings are not clamped.
 
-## Identidad y combinación
+## Identity and merging
 
-Inventario solo card+índice decimal, no conectores ni nombres card arbitrarios.
-Directorio de tarjeta/device fijado con fd; verifica identidad de ambos por
-dev/inode, ruta, vendor/device, binding driver/module y módulo/version antes/
-después. No reutiliza caché global de otra tarjeta. Cambios observados descartan
-la fila; otros atributos defectuosos son fallos por campo. Las comprobaciones
-no bloquean hotplug ni garantizan snapshot atómico. Inventario acotado1024
-entradas, con diagnóstico parcial si rechaza filas o excede límites.
+Inventory accepts only card followed by a decimal index, not
+connectors or arbitrary card names. The card and device directories
+are pinned by fd. The reader checks their identities by dev/inode,
+path, vendor/device, driver/module binding, and module/version
+before and after. It does not reuse a global cache from another
+card. Observed changes discard the row; other faulty attributes
+fail individually. These checks do not block hotplug or guarantee
+an atomic snapshot. Inventory is bounded to 1,024 entries and
+reports partial coverage if rows are rejected or limits exceeded.
 
-NVML solo se asocia a DRM con BDF normalizada única en ambos y support available,
-nunca ubicación estimated, nombre o índice. Su tuple total/used/free sustituye
-el de DRM únicamente completo/available y coherente sin overflow: no toma
-capacidad de un proveedor con uso/libre del otro. Errores/símbolos ausentes
-conservan el fallback DRM; memory_used y dedicated_memory_used se actualizan
-juntos. Shared no se inventa. Fechas siguen la política separada de G08.
+The [NVML provider](GPU_NVML.md) is associated with DRM only when both have an available,
+normalized BDF unique on each side. An estimated location, name,
+or index is never used. Its total/used/free tuple replaces DRM only
+when complete, available, and consistent without overflow. Capacity
+from one provider is not mixed with usage or free memory from the
+other. Errors or missing symbols retain the DRM fallback.
+memory_used and dedicated_memory_used update together. Shared memory
+is not fabricated. Dates follow the separate G08 policy.
 
-`SystemSnapshot.linux_gpu_inventory_source` distingue opt-out, fuente inaccesible,
-enumeración vacía completada y cobertura parcial DRM/NVML. Una fuente completada
-sin su compañera es estimated; ambas completas available. No equivale a que se
-hayan descubierto todas las GPUs del host, en contenedores o sin estos drivers.
+`SystemSnapshot.linux_gpu_inventory_source` distinguishes opt-out,
+inaccessible sources, completed empty enumeration, and partial
+DRM/NVML coverage. One complete source without the other is
+estimated; both complete is available. This does not establish that
+all GPUs were discovered on the host, in containers, or without
+these drivers.
 
-## Alcance del cierre
+## Scope of completion
 
-Esta auditoría cubre los campos/proveedores DRM/sysfs y NVML implementados,
-incluyendo ausencias reales y semántica compartida/disponible. No equivale a
-telemetría universal de cualquier Intel/AMD/NVIDIA, memoria de cada proceso,
-MIG/vGPU, pools Windows en Linux ni todas las fuentes alternativas de cada
-driver. OpenGL/Vulkan/OpenCL, nombres PCI y fecha están documentados por separado.
-G07/N02 conservan validación física/driver/distribuciones y M04 Windows su área.
-Ausencias por falta de fuente no se convierten en valores estimados ficticios.
-Nuevo layout GpuInfo/SystemSnapshot0.x: recompilar TODOS los consumidores.
+This audit covers implemented DRM/sysfs and NVML fields and providers,
+including actual absences and shared/available memory semantics.
+It is not universal Intel/AMD/NVIDIA telemetry, per-process memory,
+MIG/vGPU, Windows pools on Linux, or every alternative driver source.
+OpenGL, Vulkan, OpenCL, PCI names, and driver date are documented
+separately. Physical hardware, driver, and distro validation remain
+under G07/N02; Windows remains under M04. Missing sources are not
+turned into fabricated estimates. The new 0.x GpuInfo/SystemSnapshot
+layout requires rebuilding **all** consumers.
 
-## Verificación de cierre, revisión21 (2026-10-17)
+## Closure verification, revision 21 (2026-10-17)
 
-Linux Release89/89, Windows107/107; paquetes reinstalados y consumidores externos
-recompilados/relinkados/ejecutados exit0. Pruebas portables de parseo/cero/
-overflow/sufijos/signos/permisos, temperatura negativa y selección/ambigüedad de
-sensores, GTT separado, módulo sin versión y coherencia del merge NVML. Lector
-nativo probado en árbol privado tipo sysfs: módulo con nombre distinto,
-atributos inválidos/truncados/symlinks, cambio de identidad/vendor/version y
-directorio durante lectura, inventario vacío/ausente. Un directorio con forma
-BDF sin subsystem PCI probado NO recibe physical_location.
+Linux Release passed 89/89 and Windows Release passed 107/107.
+Packages were reinstalled, and rebuilt, relinked external consumers
+exited 0. Portable tests cover parsing, zero, overflow, suffixes,
+signs, permissions, negative temperatures, sensor selection and
+ambiguity, separate GTT, a module without version, and NVML merge
+consistency. The native reader was tested on a private sysfs-like tree:
+a differently named module, invalid or truncated attributes and
+symlinks, changes to identity/vendor/version or directory during
+reads, and empty or absent inventory. A BDF-shaped directory without
+a verified PCI subsystem does **not** get physical_location.
 
-Primer test falló en ambos OS por una expectativa incorrecta nueva: -1 no es
-válido para bytes o porcentaje, pero SI para miligrados Celsius. Se corrigió el
-assert para exigir -0.001C sin alterar el parser de temperaturas para ocultarlo.
-Registros iniciales preservados en work/gpu-sysfs-first-test-{linux,windows}.log.
-Build final de esta unidad sin warnings (unused inicial Windows corregido).
-Nativo WSL:0filas GPU, DRM enumerado vacío y NVML no disponible; fuente DRM/sysfs
-estimated, no conclusión de ausencia física de GPU. G07/N02 no se cierran.
+The first test failed on both OSes because of a new, incorrect
+expectation. −1 is invalid for bytes or a percentage, but valid in
+millidegrees Celsius. The assertion was fixed to require −0.001 °C
+without changing the temperature parser to hide the issue. Initial
+logs were preserved in work/gpu-sysfs-first-test-{linux,windows}.log.
+The final build had no warnings after correcting the initial Windows
+unused warning. Native WSL returned zero GPU rows, a completed empty
+DRM enumeration, and unavailable NVML. Its DRM/sysfs source was
+estimated; this does not establish absence of physical GPU hardware.
+G07 and N02 remain open.
 
 Logs: work/gpu-sysfs-build-{linux,windows}.log,
-work/gpu-sysfs-suite-{linux,windows}.log y work/gpu-sysfs-native-linux.log.
-Los riesgos CPU/historial anteriores de N03 no se declaran resueltos por estas
-suites aprobadas. No se ejecutaron acciones de configuración/control de GPU.
+work/gpu-sysfs-suite-{linux,windows}.log, and work/gpu-sysfs-native-linux.log.
+Passing suites do not establish fixes for the prior N03 CPU or history
+risks. No GPU configuration or control actions were performed.

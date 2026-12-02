@@ -1,92 +1,107 @@
-# s6: inventario explícito de un scan tree
+# s6: explicit scan tree inventory
 
-Revisión135, unidad de K03. API pública en `pcinsight/linux_s6.hpp`:
+Revision 135, part of K03. Public API in `pcinsight/linux_s6.hpp`:
 
 ```cpp
 auto inventory = pcinsight::query_linux_s6_inventory("/service");
-// Comprobar value/support, complete/diagnostics y cada Metric de cada fila.
+// Check value/support, complete/diagnostics, and each Metric in each row.
 ```
 
-El caller selecciona un árbol de confianza: no autodetecta el manager ni recorre
-todos los servicios instalados, repositorios s6-rc, dependencias, namespaces o
-runlevels del sistema. La [documentación oficial de scan directories](https://skarnet.org/software/s6/scandir.html)
-distingue el árbol escaneado del repositorio de servicios. La API NO replica
-el estado interno ni la activación efectiva de s6-svscan.
+The caller selects a trusted tree. The API does not autodetect the manager
+or scan every installed service, s6-rc repository, dependency, namespace,
+or system runlevel. The [official scan-directory documentation](https://skarnet.org/software/s6/scandir.html)
+distinguishes the scanned tree from the service repository. The API does
+NOT reproduce s6-svscan's internal state or which services it has activated.
 
-## Filas y disponibilidad
+## Rows and availability
 
-- Directorios directos visibles y aliases ordinarios a directorios. Nombres
-  que empiezan por punto, incluida `.s6-svscan`, y nodos no-directorio se omiten.
-  Links rotos/candidatos no resolubles o inaccesibles se conservan como filas
-  UNKNOWN y hacen incompleto el inventario, no se presentan como stopped.
-- Un único nivel de logger `servicio/log` si se resuelve como directorio. Tiene
-  `logger=true` y `parent_name`; no recorre `log/log` ni expande otros hijos.
-  Cada path visible conserva su fila aunque varios aliases apunten al mismo
-  objeto. No se infiere número de procesos o instancias distintas por filas.
-- `name` es relativo, `directory` un path imprimible. No son identidad persistente,
-  token para controlar ni prueba de que el path aún apunte al mismo objeto.
-- `status_record` es el [registro raw35](LINUX_S6.md), leído desde el directorio
-  ya fijado, NO reabriendo el path absoluto de cada fila. Available NO significa
-  supervisor/proceso vivo, running o readiness efectiva; puede estar obsoleto.
-- `real_control_fifo` describe presencia/tipo de un FIFO real en el path control.
-  True NO significa permiso de escritura, reader, capacidad de entregar, peer
-  s6 autenticado, versión compatible ni daemon vivo. No se abre para escritura,
-  se sondea reader o se adquieren locks. Missing/ENOTDIR da false conocido para
-  ese predicado estructural; error de acceso/resolución da UNKNOWN. Symlink
-  control no es un FIFO real, aunque pudiera apuntar a uno.
+- Direct visible directories and ordinary directory aliases are included.
+  Dot-prefixed names, including `.s6-svscan`, and non-directory nodes are
+  skipped. Broken links and unresolvable or inaccessible candidates remain
+  UNKNOWN rows and make the inventory incomplete; they are not reported
+  as stopped.
+- One level of logger, `service/log`, is included if it resolves to a
+  directory. It has `logger=true` and `parent_name`. The inventory does not
+  recurse into `log/log` or expand other children. Each visible path retains
+  its own row even if several aliases point to the same object. Rows do not
+  establish the number of distinct processes or instances.
+- `name` is relative and `directory` is a displayable path. Neither is a
+  persistent identity, a control token, or proof that the path still names
+  the same object.
+- `status_record` is the [raw 35-byte record](LINUX_S6.md), read from
+  the pinned directory, NOT by reopening each row's absolute path.
+  Available does NOT mean the supervisor or process is alive, running,
+  or effectively ready. The record can be stale.
+- `real_control_fifo` reports the presence and type of a real FIFO at the
+  control path. True does NOT imply write permission, a reader, successful
+  delivery, an authenticated s6 peer, a compatible version, or a live daemon.
+  The query does not open it for writing, probe for a reader, or take locks.
+  Missing/ENOTDIR gives known false for this structural predicate; access
+  or resolution errors give UNKNOWN. A control symlink is not a real FIFO
+  even if it points to one.
 
-Unmanaged puede aparecer con registro UNKNOWN y control false; ello no equivale
-a servicio detenido. Registro faltante/inválido no vuelve incompleto el censo de
-nombres: disponibilidad por campo es independiente. Empty es árbol observado
-vacío, no cero servicios instalados ni prueba de s6 instalado/activo.
+An unmanaged row can have an UNKNOWN record and false control; that does not
+mean the service is stopped. A missing or invalid record does not make the
+name inventory incomplete: field availability is independent. An empty
+result means the observed tree is empty, not that zero services are installed
+or that s6 is installed and active.
 
-## Selección, consistencia y límites
+## Selection, consistency, and limits
 
-Root absoluto/sin NUL/máximo32768 bytes; máximo total de filas 1..4096, default1024,
-contando loggers. Hasta16384 visitas incluyendo dot/ocultos y probes log; 8MiB de
-nombres/paths y diagnósticos hasta64. Bounds/error se informan, nunca truncado
-silencioso. Orden final por nombre; al llegar al límite no promete ser el primer
-subconjunto alfabético. Se abre una descripción independiente para enumeración.
+The root must be absolute, contain no NUL, and be at most 32,768 bytes.
+The total row limit is 1–4,096 (default 1,024), including loggers. Limits
+are 16,384 visits including dot/hidden entries and logger probes, 8 MiB
+of names and paths, and up to 64 diagnostics. Bounds and errors are reported,
+never silently truncated. Results are sorted by name; reaching the limit
+does not guarantee the first alphabetical subset. Enumeration opens an
+independent file description.
 
-openat2 NO_MAGICLINKS fija root y candidatos. Servicio y logger parten del mismo
-pin de padre; se revalida selección por dispositivo/inodo. Registro usa dos
-lecturas/type-size-metadata guards y contexto existentes. Control se inspecciona
-por O_PATH/NOFOLLOW/fstat, sin abrir FIFO/device para I/O. Root binding/mtime/
-ctime y contexto boot/procfs/PID/inicio/UID/namespaces/eUID se comprueban al final.
-Contexto cambiado descarta la consulta; cambios de binding conocidos invalidan
-observaciones relacionadas y hacen parcial el censo. Otros campos raw observados
-pueden permanecer aun con complete=false: no tratarlos como estado actual ni
-como autoridad sobre el path final. No hay snapshot atómico, garantía contra
-todo ABA, censo estable frente a cambios externos o deadline duro de I/O.
+openat2 with NO_MAGICLINKS pins the root and candidates. The service and its
+logger resolve from the same pinned parent, and selection is revalidated by
+device/inode. Record reading reuses the two-read, type/size/metadata, and
+context guards. Control is inspected through O_PATH/NOFOLLOW/fstat without
+opening a FIFO or device for I/O. Root binding/mtime/ctime and the boot/procfs/
+PID/start/UID/namespaces/eUID context are checked at the end. A changed context
+discards the query. Known binding changes invalidate related observations and
+make the inventory partial. Other observed raw fields can remain even with
+complete=false. Do not treat them as current state or authority over the
+final path. There is no atomic snapshot, guarantee against all ABA changes,
+stable inventory during external changes, or hard I/O deadline.
 
-Host serializa fork/setns/credenciales/FD contexto. No caché/worker/poll implícito.
-La consulta no ejecuta s6-svscan/svstat/svc/lib externa, scripts, señales ni
-órdenes; no crea supervise/event/control/status/lock/down y no cambia árbol.
-No infiere descripción/grupo Windows/PID kernel a partir de nombres/jerarquía.
+The host serializes fork/setns/credentials/FD-context changes. There is no
+cache, worker, or implicit polling. The query does not run s6-svscan, svstat,
+svc, external libraries, or scripts, and sends no signals or requests.
+It does not create supervise/event/control/status/lock/down or modify the
+tree. It does not infer a Windows description/group or kernel PID from
+names or hierarchy.
 
-## Evidencia y pendientes
+## Evidence and remaining work
 
-Fixture privada `/tmp`: root ausente sin crear/vacío, alias de servicio y root,
-unmanaged, ocultos/configdir, archivo/FIFO raíz ignorados, logger único con
-parent y rechazo de recursión, raw35/ausencia/status FIFO sin bloqueo, control
-FIFO real/symlink/ausente y lector sin recibir bytes, broken link parcial,
-incluyendo log roto distinguido de log ausente,
-bounds visibles, repeticiones y FD sin fuga. Sin supervisor/programas/servicios
-reales. MSVC solo argumentos/fallback no-Linux; SDK consume nuevo símbolo.
-Guardas de carreras están implementadas, no se afirman fixtures deterministas
-para cada intercalado posible. No es aceptación s6 real ni comprobación de vida.
+Private `/tmp` fixture: missing root not created, empty root, service and
+root aliases, unmanaged entries, hidden entries and configuration directory,
+root files/FIFOs ignored, a single logger with its parent and no recursion,
+raw 35-byte record/absence/status FIFO without blocking, real control FIFO/
+symlink/absence and a reader receiving no bytes, a broken link making the
+inventory partial (including broken log distinguished from absent log),
+reported bounds, repetitions, and no FD leaks. No real supervisors,
+programs, or services are used. MSVC covers arguments and non-Linux fallback
+only; the SDK consumer uses the new symbol. Race guards are implemented,
+but no deterministic fixture is claimed for every possible interleaving.
+This is not real s6 acceptance or a liveness check.
 
-K03 sigue abierta por observación/integración/aceptación real y otros init.
-El [control FIFO](LINUX_S6_CONTROL.md) permanece separado: el inventario no
-entrega handles accionables ni confirma jobs. Revisión136 añade [observación
-fijada al target de control](LINUX_S6_OBSERVATION.md), conservando UNKNOWN
-cuando no exista evidencia de vida o causa.
-OpenRCscripts132 sigue aplazado sin autorización explícita, I07 observador intacto.
+At this revision, K03 remains open for observation, integration, real
+acceptance, and other init systems. [FIFO control](LINUX_S6_CONTROL.md)
+remains separate: the inventory exposes no actionable handles and does not
+confirm jobs. Revision 136 adds [observation pinned to the control target](LINUX_S6_OBSERVATION.md),
+retaining UNKNOWN without evidence of liveness or causation. OpenRC scripts
+remained deferred under revision 132 without explicit authorization; the I07
+observer is unchanged.
 
-Revisión142 añade [consulta explícita ServiceInfo](LINUX_S6_SERVICES.md) con
-etiquetas record-*, PID común desconocido y logger/record originales conservados.
-No transforma tipo de FIFO/archivo persistente en vida/capacidad de control.
+Revision 142 adds an [explicit ServiceInfo query](LINUX_S6_SERVICES.md) with
+record-* labels, unknown common PID, and original logger and record evidence
+retained. It does not turn a FIFO type or persistent file into proof of
+liveness or control capability.
 
-Referencia primaria para directorios y logger:
-[s6-svscan](https://skarnet.org/software/s6/s6-svscan.html). La API describe un
-censo filesystem propio, no equivalencia con la lista interna del scanner.
+Primary reference for directories and loggers:
+[s6-svscan](https://skarnet.org/software/s6/s6-svscan.html). The API reports
+its own filesystem inventory, not an equivalent of the scanner's internal list.

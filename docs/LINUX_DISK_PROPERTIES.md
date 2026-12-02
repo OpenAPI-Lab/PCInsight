@@ -1,87 +1,96 @@
-# Capacidad visible y pista de rotación de discos Linux
+# Linux disk capacity and the rotation hint
 
-Corrige capacity_bytes y evita una clasificación física ficticia HDD/SSD/NVMe
-SSD. Solo lecturas nativas en include_disks de Monitor, sin subprocess, utilidades
-instaladas, elevación ni writes sysfs. No cambia cálculo de volúmenes formateados,
-system_disk o page file; esos campos no quedan revalidados por esta unidad.
-Actualización posterior: LINUX_FORMATTED_CAPACITY.md corrige la suma de sistemas
-de archivos montados con alcance estimated, sin afirmar cobertura desmontada.
+This work corrects capacity_bytes and avoids fabricated HDD, SSD, or NVMe
+SSD classifications. Monitor's include_disks uses native reads only, with
+no subprocesses, installed utilities, elevation, or sysfs writes. It does
+not change formatted volume calculations, system_disk, or page file
+reporting; those fields were not revalidated here.
+A later [formatted capacity change](LINUX_FORMATTED_CAPACITY.md) corrects the
+sum of mounted filesystems and marks it estimated, without claiming coverage
+of unmounted filesystems.
 
-## Capacidad
+## Capacity
 
-capacity_bytes es el tamaño del dispositivo de bloques visible al SO: size en
-sectores de512B convertido a bytes. No es capacidad bruta de fabricación, espacio
-libre ni suma de sistemas de archivos. Incluye dispositivos virtuales, sin afirmar
-que se haya descubierto su medio físico subyacente.
+capacity_bytes is the size of the block device visible to the OS: size in
+512-byte sectors converted to bytes. It is not the raw manufacturing
+capacity, free space, or the sum of filesystems. Virtual devices are included
+without claiming that their underlying physical medium was identified.
 
-Antes se usaba stoull sin comprobar consumo completo y se multiplicaba por512
-sin verificar overflow. Ahora se exige un uint64 decimal completo sin signo,
-con whitespace final opcional y hasta128B. Entrada vacía, NUL, signo, texto extra,
-overflow o tamaño mayor falla con Metric ausente/unsupported y nota. Se comprueba
-sectors<=UINT64_MAX/512 antes de multiplicar. Un size válido0 es cero publicado,
-no ausencia. Tamaño válido available significa publicado por el dispositivo
-visible, no prueba de capacidad física exacta. Una fila inválida no aborta por
-conversión de capacidad el inventario de otros discos.
+The old reader used stoull without checking complete consumption and
+multiplied by 512 without checking for overflow. The reader now requires a
+complete unsigned decimal uint64, with optional trailing whitespace and
+at most 128 B. Empty input, NUL, a sign, trailing text, overflow, or excess
+size yields an absent/unsupported Metric with a note. It checks
+sectors<=UINT64_MAX/512 before multiplying. A valid size of zero is reported
+as zero, not absence. Available means the visible device published the
+size, not that the exact physical capacity was established. An invalid
+capacity conversion for one row does not abort inventory of other disks.
 
-## Rotación y medio físico
+## Rotation and physical media
 
-Nuevo DiskInfo.rotational, Metric<bool>, al final del struct: true para
-queue/rotational=1 y false para0, con Support::available como lectura de la pista
-del kernel. Solo acepta literales0/1 y whitespace final, hasta128B. Ausente o
-inválido produce Metric sin valor y nota. Es un atributo de cola modificable,
-no una certificación de tecnología física.
-[ABI oficial queue/rotational](https://www.kernel.org/doc/Documentation/ABI/stable/sysfs-block).
+The new DiskInfo.rotational, a Metric<bool> at the end of the struct, is true
+for queue/rotational=1 and false for 0, with Support::available for a read
+of the kernel hint. It accepts only literals 0 and 1, optional trailing
+whitespace, and up to 128 B. Missing or invalid input yields a Metric
+without a value and with a note. This is a configurable queue attribute,
+not proof of physical technology.
+[Official queue/rotational ABI](https://www.kernel.org/doc/Documentation/ABI/stable/sysfs-block).
 
-| Fuente | media_type Linux | rotational |
+| Source | Linux media_type | rotational |
 |---|---|---|
 | queue/rotational=0 | non-rotational | false, available |
 | queue/rotational=1 | rotational | true, available |
-| ausente/inválida | unknown | sin valor, unsupported |
+| missing or invalid | unknown | no value, unsupported |
 
-Actualización E06: LINUX_DISK_IDENTITY.md añade un proveedor independiente de
-identificación SAT/SCSI/NVMe. reported_media_type puede reflejar ese proveedor,
-no este cálculo de pista. No se convierte la pista en HDD/SSD/SCM: RAM, loop,
-dispositivos virtuales/apilados o fallos de lectura no se etiquetan como SSD.
-El GUI puede mostrar la pista con su nota, no «SSD confirmado».
+E06 update: [disk identification](LINUX_DISK_IDENTITY.md) adds an
+independent SAT/SCSI/NVMe provider. reported_media_type can reflect that
+provider, not this hint. The hint is not converted into HDD, SSD, or SCM:
+RAM, loop, virtual and stacked devices, and read failures are not labeled
+SSD. The GUI can show the hint and its note, not “confirmed SSD.”
 
-bus_type procede del nombre nativo de device/subsystem: nvme se presenta como
-NVMe, otros identificadores se conservan, y ausencia/formato inválido da unknown.
-Ya no se deduce NVMe por un prefijo del nombre del disco. Se aceptan identificadores
-ASCII alfanuméricos con _ y -, hasta128B. scsi no prueba transporte SATA ni SAS;
-la identificación reportada se consulta separadamente en linux_details, con
-fuentes/límites documentados en LINUX_DISK_IDENTITY.md.
+bus_type comes from the native device/subsystem name. nvme is displayed
+as NVMe, other identifiers are retained, and missing or invalid input
+yields unknown. The bus is no longer inferred from a disk name prefix.
+Accepted identifiers contain ASCII letters, digits, underscores, and
+hyphens, up to 128 B. scsi does not establish SATA or SAS transport.
+Reported identification is queried separately in linux_details; its
+sources and limits are documented in [disk identification](LINUX_DISK_IDENTITY.md).
 
-## Compatibilidad y límites
+## Compatibility and limits
 
-API0.x ampliada: recompilar biblioteca y consumidores porque DiskInfo creció.
-Campo nuevo al final, sin reordenar los existentes. Windows conserva proveedores
-de medio/bus/capacidad y rotational ausente, sin deducirlo automáticamente de
-HDD/SSD. El consumidor instalado comprueba las nuevas etiquetas Linux.
+The 0.x API expanded DiskInfo. Rebuild the library and consumers. The
+new field is at the end; existing members were not reordered. Windows
+retains its medium, bus, and capacity providers and leaves rotational
+absent rather than inferring it from HDD/SSD. The installed consumer
+checks the new Linux labels.
 
-Callers que comparaban media_type con HDD/SSD/NVMe SSD deben adaptar su GUI.
-Donde antes se infería un medio ahora puede aparecer unknown: corrección de
-semántica, no pérdida de un dato físico previamente confirmado. Comprobar
-has_value para distinguir false de ausencia. No se adivinan permisos específicos
-a partir de una lectura vacía.
+Callers that compared media_type with HDD, SSD, or NVMe SSD must update
+their GUI. A previously inferred medium may now be unknown. This corrects
+semantics; it does not remove a previously confirmed physical fact. Check
+has_value to distinguish false from absence. An empty read is not used to
+infer specific permissions.
 
-El lector genérico carga texto antes de validarlo;128B es límite de aceptación,
-no presupuesto de lectura frente a archivos arbitrarios. Modelo, size, pista y
-subsistema no son un snapshot atómico ni identidad persistente. Volver a muestrear
-ante cambios/hotplug. No promete SATA/SAS/SSD universal ni acceso directo al BIOS.
+The generic reader loads text before validating it. The 128 B limit is an
+acceptance limit, not a read budget for arbitrary files. Model, size, hint,
+and subsystem are neither an atomic snapshot nor persistent identity.
+Resample after changes or hotplug. This does not promise universal
+SATA/SAS/SSD identification or direct BIOS access.
 
-## Verificación
+## Verification
 
-2026-10-15: Release Linux61/61 y Windows81/81; instalación y consumidores externos
-reconstruidos/ejecutados exit0. Assertions activas en Release. Nuevo test portable:
-capacidad0/normal/máximo permitido/primer overflow, signo/NUL/texto residual/
-entradas sobredimensionadas, rotación0/1/ausente/inválida, filas reutilizadas sin
-valores retenidos, subsistemas válidos/inválidos, nombre nvme-fake sin inferencia
-de bus y pistas contradictorias sin inventar medio físico.
+On 2026-10-15, Linux Release passed 61/61 and Windows Release passed 81/81.
+Installation and rebuilt external consumers exited 0. Assertions remain
+enabled in Release. The new portable test covers zero, normal, maximum
+allowed and first overflowing capacities; signs, NUL, trailing text, and
+oversized input; rotation 0, 1, missing, or invalid; reused rows without
+stale values; valid and invalid subsystems; an nvme-fake name that does
+not imply a bus; and contradictory hints without fabricated media.
 
-Prueba nativa Ubuntu WSL:28 filas estables contrastadas con lecturas sysfs antes
-y después de Monitor; capacidad y pista/etiqueta coinciden, sin writes. Consumidor
-Linux instalado verifica etiquetas y disponibilidad del campo público nuevo.
-Windows ejecuta fixtures portables y sus regresiones de almacenamiento; no se
-afirma captura sysfs nativa desde Windows. No se validaron medios físicos de
-otras máquinas, hotplug ni archivos sysfs con permisos denegados reales; entradas
-vacías/inválidas se cubren con fixtures, sin inventar permission_required.
+Native Ubuntu WSL: 28 stable rows were checked against sysfs reads before
+and after Monitor. Capacity, rotation hint, and label matched, with no
+writes. The installed Linux consumer checks the new field's labels and
+availability. Windows runs portable fixtures and its own storage regressions;
+this does not validate native sysfs capture on Windows. Physical media on
+other machines, hotplug, and actual sysfs permission denials were not
+validated. Empty and invalid inputs are covered by fixtures, without
+inventing permission_required.

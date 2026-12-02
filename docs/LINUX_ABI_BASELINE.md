@@ -1,98 +1,105 @@
-# A05: línea base de compatibilidad del SDK Linux
+# A05: Linux SDK compatibility baseline
 
-**Idioma:** Español · [English](LINUX_ABI_BASELINE.en.md)
+**Language:** [Español](LINUX_ABI_BASELINE.es.md) · English
 
-Revisión 168, 2026-11-06. El SDK se mantiene en 0.2.0. Esta línea base
-permite revisar cambios en tipos públicos de uso habitual sin afirmar que
-el ABI esté congelado ni que una comparación positiva baste para declararlo.
+Revision 168, November 6, 2026. The SDK remains at 0.2.0. This baseline
+helps review changes to commonly used public types. It does not claim that
+the ABI is frozen or that a matching comparison is sufficient to freeze it.
 
-## Qué controla
+## What it checks
 
-- La [sonda del SDK instalado](../tests/linux_abi/probe.cpp) comprueba firmas
-  seleccionadas y tipos de campos de unidades/identidad al compilar. Incluye
-  muestreo, historial, acciones, detalles de servicio y propiedades de inicio.
-  No invoca esas acciones. Al enlazar también exige el [marcador de headers](SDK_HEADER_COMPATIBILITY.md).
-- Registra `sizeof` y `alignof` de 28 tipos seleccionados. Compara el perfil
-  antes de comparar filas: Linux x86_64, GCC o Clang, fecha de headers libstdc++, ABI
-  de `std::string`, modo de lenguaje, tamaño de puntero y flags debug/assertions
-  de libstdc++. Un perfil no coincidente no se califica como pase.
-- Un cambio de tamaño/alineación falla e indica la primera fila distinta.
-  Dos fixtures verifican el rechazo de un tamaño alterado y de un perfil
-  distinto, con códigos y diagnósticos separados.
+- The [installed SDK probe](../tests/linux_abi/probe.cpp) checks selected
+  signatures and unit and identity field types at compile time. It covers
+  sampling, history, actions, service details, and startup properties.
+  It does not invoke those actions. Linking also requires the
+  [header marker](SDK_HEADER_COMPATIBILITY.md).
+- It records `sizeof` and `alignof` for 28 selected types in the original
+  baseline. It compares the profile before comparing rows: Linux x86_64,
+  GCC or Clang, libstdc++ header date, `std::string` ABI, language mode,
+  pointer size, and libstdc++ debug and assertion flags. A mismatched
+  profile does not count as a pass.
+- A size or alignment change fails the check and identifies the first
+  differing row. Two fixtures check rejection of a changed size and of
+  a different profile, with separate codes and diagnostics.
 
-Desde la revisión 204, también se comparan ocho offsets de `ActionResult` y
-`LaunchRequest` en los perfiles libstdc++ sin modo debug. Un fixture modifica
-solo un offset, dejando tamaño y alineación intactos, y exige el rechazo.
+Since revision 204, the baseline also compares eight offsets in
+`ActionResult` and `LaunchRequest` on libstdc++ profiles without debug
+mode. A fixture changes one offset without changing size or alignment
+and requires rejection.
 
-Esto no inspecciona todos los offsets, vtables, convenciones de llamada,
-símbolos completos, ni todos los flags o semánticas que pueden
-cambiar ABI. Dos layouts distintos pueden tener el mismo tamaño y alineación.
-La comparación caracteriza al consumidor compilado en el perfil registrado,
-no demuestra la equivalencia de todos los objetos de la biblioteca ni de
-plugins de terceros. No usar el archivo como norma portable para otro GCC,
-otra libstdc++, otra arquitectura o MSVC.
+This does not inspect every offset, vtable, calling convention, symbol,
+flag, or semantic change that can affect ABI. Different layouts can share
+the same size and alignment. The comparison characterizes the consumer
+compiled under the recorded profile; it does not establish equivalence
+for all library objects or third-party plugins. Do not use this file as
+a portable baseline for another GCC version, libstdc++ version,
+architecture, or MSVC.
 
-## Revisión de cambios 0.x
+## Reviewing 0.x changes
 
-Cuando cambia un header público, revisar la huella y recompilar consumidores
-con el mismo SDK. Cuando cambia una firma, un campo, su unidad o significado,
-anotar la ruptura o cambio de contrato incluso si los tamaños no cambiaron.
-Mantener incompatibilidades de archivos persistidos como una revisión aparte;
-esta sonda no lee ni migra esos formatos. No actualizar la línea base para
-hacer pasar un test sin revisar y registrar primero la diferencia. Para un
-perfil nuevo, conservar evidencia aparte; no sustituir el perfil existente
-por uno distinto y llamarlo compatible.
+When a public header changes, review its fingerprint and rebuild consumers
+against the same SDK. If a signature, field, unit, or meaning changes,
+record the break or contract change even if sizes are unchanged. Track
+incompatible persisted formats separately: this probe does not read or
+migrate them. Do not update the baseline just to pass a test without
+reviewing and recording the difference. For a new profile, keep separate
+evidence instead of replacing the existing profile and calling it compatible.
 
-Revisión 201: [Clang 18.1.3 con libstdc++](../tests/linux_abi/baseline-linux-x86_64-clang18.txt)
-tiene su propio archivo. Los 28 tamaños y alineaciones observados coinciden
-con las filas de GCC 13.3 en este entorno, pero los perfiles no son
-intercambiables. Para reproducir con el SDK Clang, añade
-`-DCMAKE_CXX_COMPILER=clang++` y selecciona el archivo Clang en
-`PCINSIGHT_ABI_BASELINE`. Esto no añade un perfil libc++ ni congela ABI 1.0.
+Revision 201: [Clang 18.1.3 with libstdc++](../tests/linux_abi/baseline-linux-x86_64-clang18.txt)
+has its own baseline. The 28 observed sizes and alignments match the GCC
+13.3 rows in this environment, but the profiles are not interchangeable.
+To reproduce with the Clang SDK, add `-DCMAKE_CXX_COMPILER=clang++` and
+select the Clang file in `PCINSIGHT_ABI_BASELINE`. This does not add a
+libc++ profile or freeze the 1.0 ABI.
 
-Revisión 229: ambas líneas base incorporan `LinuxInterfaceAddressList` (56 bytes,
-alineación 8 en estos perfiles) y la sonda comprueba la firma de la consulta.
-Son 29 tipos medidos; las filas de los tipos existentes no cambiaron.
+Revision 229: both baselines add `LinuxInterfaceAddressList` (56 bytes,
+alignment 8 on these profiles), and the probe checks the query signature.
+There are now 29 measured types; the existing rows did not change.
 
-Revisión 202: prueba independiente de reenlace. Por perfil, se compilaron una
-sola vez los objetos de `gui_read_consumer` y `result_contract` usando los
-headers de un SDK anterior. Cada objeto se enlazó y ejecutó con su biblioteca
-original y con la actualizada: GCC 13.3 (185 → 194) y Clang 18.1.3 (197 → 200),
-ocho ejecuciones exitosas. Solo cubre esas interfaces, perfiles y pares de
-revisiones; no sustituye la recomendación de recompilar al actualizar el SDK.
+Revision 202: separate relinking test. For each profile, the
+`gui_read_consumer` and `result_contract` objects were compiled once
+against older SDK headers. Each object was linked and run against both
+its original library and the updated library: GCC 13.3 (185 → 194) and
+Clang 18.1.3 (197 → 200), eight successful runs. This covers only those
+interfaces, profiles, and revision pairs. Rebuilding after an SDK upgrade
+is still recommended.
 
-Para repetir la prueba desde la raíz de PCInsight, usa el mismo compilador
-que se usó para ambas bibliotecas y una carpeta de evidencia nueva:
+To repeat the test from the PCInsight root, use the compiler that built
+both libraries and a new evidence directory:
 
 ```sh
-bash scripts/check-linux-sdk-upgrade.sh g++ /ruta/sdk-anterior /ruta/sdk-nuevo /ruta/evidencia-nueva
+bash scripts/check-linux-sdk-upgrade.sh g++ /path/old-sdk /path/new-sdk /path/new-evidence
 ```
 
-El script conserva el objeto compilado con los headers anteriores, los dos
-ejecutables por consumidor, la versión del compilador y los hashes de ambas
-bibliotecas. Rechaza usar el mismo prefijo dos veces y no sobreescribe evidencia.
-Si el SDK anterior ya incluye `linux_network_addresses.hpp`, también verifica
-su consumidor; si no, indica que esa API queda fuera de la comparación. Un
-consumidor que no puede consultar direcciones devuelve77 y no cuenta como pase.
+The script preserves the object compiled with older headers, both executables
+per consumer, the compiler version, and both library hashes. It rejects
+reuse of the same prefix and does not overwrite evidence. If the old SDK
+includes `linux_network_addresses.hpp`, it also checks that consumer;
+otherwise it reports that API outside the comparison. A consumer unable to
+query addresses returns 77 and does not count as a pass.
 
-## Reproducción
+## Reproducing the baseline check
 
-Desde la raíz del proyecto, después de instalar el SDK Release en un prefijo
-local, configurar el verificador externo. Esto no impone CMake al GUI.
+From the standalone repository root, after installing the Release SDK in a
+local prefix, configure the external verifier. This does not require the GUI
+to use CMake.
 
 ```sh
-cmake -S outputs/pcinsight/tests/linux_abi -B work/build-linux-abi-168 \
+cmake -S tests/linux_abi -B work/build-linux-abi-168 \
   -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$PWD/work/sdk-headers-167-linux" \
-  -DPCINSIGHT_ABI_BASELINE="$PWD/outputs/pcinsight/tests/linux_abi/baseline-linux-x86_64-gcc13.txt"
+  -DPCINSIGHT_ABI_BASELINE="$PWD/tests/linux_abi/baseline-linux-x86_64-gcc13.txt"
 cmake --build work/build-linux-abi-168
 ctest --test-dir work/build-linux-abi-168 --output-on-failure
 ```
 
-`linux-abi-probe --dump` imprime el perfil y los valores para revisión; no
-reescribe la línea base. No se ejecutan servicios, acciones ni captura. A05
-queda en curso; esto no es una declaración de ABI 1.0 ni CI remota.
+The original workspace commands used `outputs/pcinsight/tests/linux_abi`.
+`linux-abi-probe --dump` prints the profile and values for review without
+rewriting the baseline. The checks do not run services, actions, or capture.
+A05 remains open; this is not a 1.0 ABI declaration or a remote CI result.
 
-Verificación: SDK instalado 0.2.0, GCC 13.3.0, libstdc++ 20240904 y 15
-comprobaciones de firma/tipo compiladas. La [línea base registrada](../tests/linux_abi/baseline-linux-x86_64-gcc13.txt)
-contiene 28 filas. Pasaron las tres pruebas repetidas diez veces y la suite
-Linux 200/200. Logs `work/linux-abi-*`. Oficial 60/75=80%.
+Verification at revision 168: installed SDK 0.2.0, GCC 13.3.0, libstdc++
+20240904, and 15 signature and type checks compiled. The
+[recorded GCC baseline](../tests/linux_abi/baseline-linux-x86_64-gcc13.txt)
+had 28 rows at that revision. The three tests passed ten consecutive runs,
+and the Linux suite passed 200/200. Logs: `work/linux-abi-*`.
+The official count at that checkpoint was 60/75 (80%).

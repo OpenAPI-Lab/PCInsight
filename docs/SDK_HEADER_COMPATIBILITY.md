@@ -1,72 +1,74 @@
-# A05: comprobar la pareja de headers y biblioteca del SDK
+# A05: Verify that SDK headers and the library match
 
-**Idioma:** Español · [English](SDK_HEADER_COMPATIBILITY.en.md)
+**Language:** [Español](SDK_HEADER_COMPATIBILITY.es.md) · English
 
-Revisión 167, 2026-11-06. El SDK sigue en 0.2.0. El número de paquete y
-`find_package(... EXACT)` no distinguen dos builds 0.x que hayan cambiado un
-tipo público sin cambiar ese número. El header generado `pcinsight/sdk_headers.hpp`
-añade una comprobación de enlace explícita y opcional, sin cambiar layouts,
-vtable, semántica de las APIs existentes ni formatos persistidos.
+Revision 167, November 6, 2026. The SDK is still at 0.2.0. The package version
+and `find_package(... EXACT)` do not distinguish two 0.x builds that differ in
+a public type but share that version. The generated `pcinsight/sdk_headers.hpp`
+header adds an explicit, optional link-time check without changing layouts,
+vtables, existing API semantics, or persisted formats.
 
 ```cpp
 #include <pcinsight/sdk_headers.hpp>
 
 int main() {
     pcinsight::require_matching_sdk_headers();
-    // A continuación, crear Monitor y el resto de los objetos del SDK.
+    // Create the Monitor and other SDK objects next.
 }
 ```
 
-Compilar con el include del SDK instalado y enlazar su archivo estático.
-El header no es un archivo del árbol fuente: usa los headers del prefijo
-instalado. En el árbol de build, el header también está disponible bajo
-`generated/include`, como include explícito para quien quiera usar el marcador
-antes de instalar. No se requiere CMake para tu GUI. El código existente
-que no incluye ni usa el marcador sigue sin ese requisito.
+Compile with the installed SDK include directory and link its static archive.
+The header is not in the source tree: use the headers in the installed prefix.
+The build tree also exposes it under `generated/include` as an explicit include
+directory for consumers that need the marker before installation. Your GUI does
+not need CMake. Existing code that does not include or call the marker does not
+gain this requirement.
 
-La huella SHA-256 combina nombres relativos ordenados y bytes de los `.hpp`
-públicos más el template del marcador. La generación registra los archivos
-como dependencias de configuración. La función referencia un símbolo C
-específico de esa huella. Un archivo estático sin ese símbolo produce un
-error de enlace; si coincide, la llamada no hace I/O ni acciones. La función
-envolvente tiene linkage interno para que otro TU no sustituya su marcador.
-Colocar la llamada en código alcanzable que realmente se enlace. No es una
-comprobación global automática de todos los objetos y plugins de un proceso.
+The SHA-256 fingerprint covers the sorted relative names and bytes of the
+public `.hpp` files, plus the marker template. Generation registers these files
+as configuration dependencies. The function references a C symbol specific
+to that fingerprint. An archive lacking the symbol fails at link time. When
+the symbol matches, the call performs no I/O or actions. The wrapper has
+internal linkage so another translation unit cannot substitute its marker.
+Put the call in reachable code that is actually linked. This is not an
+automatic check of every object or plugin in a process.
 
-## Límites
+## Limitations
 
-- Compara el marcador de un **conjunto empaquetado**, no relee los headers
-  en el consumidor. Copiar solo el marcador correcto sobre headers ajenos,
-  o mezclar objetos sin comprobación, puede ocultar una mezcla.
-- Es conservadora: un cambio de comentario o final de línea puede cambiar
-  la huella sin cambiar ABI. No sirve de firma ni autenticación del paquete.
-- No detecta opciones de packing, ABI de la biblioteca estándar, flags,
-  toolchains, arquitecturas o dependencias distintas con los mismos bytes.
-  Seguir usando toolchain/configuración compatibles y recompilar al cambiar
-  el SDK. No sustituye un análisis de ABI ni declara estabilidad 1.0.
-- Un SDK anterior sin el marcador no se puede comprobar con esta llamada;
-  al adoptar el header nuevo, reinstalar/enlazar también la biblioteca nueva.
+- The check compares the marker for a **packaged set**; it does not reread
+  the consumer's headers. Copying just the right marker over unrelated headers
+  or mixing in unchecked objects can hide a mismatch.
+- The check is conservative: a comment or line-ending change can alter the
+  fingerprint without changing the ABI. It is not a signature and does not
+  authenticate a package.
+- It does not detect different packing options, standard-library ABIs, flags,
+  toolchains, architectures, or dependencies when the input bytes are the
+  same. Use compatible toolchains and configurations and rebuild when changing
+  the SDK. This does not replace ABI analysis or declare 1.0 stability.
+- An older SDK without the marker cannot be checked with this call. When
+  adopting the new header, also reinstall and link the new library.
 
-El [consumidor de prueba](../tests/sdk_headers_consumer/CMakeLists.txt) usa
-solo el SDK instalado. Prueba compilación/enlace del marcador real, compila
-un marcador sintético distinto y exige rechazo de **enlace** en ese símbolo.
-No confunde un fallo de compilación con un rechazo ABI ni afirma haber
-validado todas las revisiones históricas. A05 sigue abierto.
+The [test consumer](../tests/sdk_headers_consumer/CMakeLists.txt) uses only
+the installed SDK. It compiles and links the real marker, compiles a different
+synthetic marker, and requires rejection **at link time** on that symbol.
+It does not treat a compilation error as ABI rejection or claim validation of
+every historical revision. A05 remains open.
 
-La prueba también enlaza dos unidades de traducción con marcadores correctos y
-repite con un marcador sintético distinto en la segunda. Ambas llamadas son
-alcanzables. El caso mixto debe fallar por el símbolo de la segunda unidad:
-una comprobación correcta en `main` no debe ocultar la huella del otro objeto.
-Esto no detecta objetos que no incluyan y llamen a su propia comprobación.
+The test also links two translation units with matching markers, then repeats
+with a different synthetic marker in the second unit. Both calls are reachable.
+The mixed case must fail on the symbol in the second unit: a correct check
+in `main` must not hide the other object's fingerprint. This does not detect
+objects that omit their own include and check.
 
-Verificación: SDK instalado en Linux y MSVC Release, ambos consumidores
-positivos ejecutaron exit0 y ambos alternativos compilaron pero fallaron en
-el símbolo esperado al enlazar. En Linux, el archivo anterior de la auditoría
-166 también rechazó el marcador nuevo, el enlace directo con g++ funcionó y
-la suite pasó 200/200. Se conservaron avisos de clock skew del montaje WSL,
-sin cambiar el reloj. Logs `work/sdk-headers-*`. A05 en curso; oficial 60/75=80%.
+Verification: with the SDK installed on Linux and in MSVC Release, both
+positive consumers exited with status 0. Both alternatives compiled but failed
+to link on the expected symbol. On Linux, the older archive from audit 166 also
+rejected the new marker; direct linking with g++ worked, and the suite passed
+200 of 200 tests. WSL mount clock-skew warnings were retained without changing
+the clock. Logs: `work/sdk-headers-*`. A05 was in progress; the official count
+at this checkpoint was 60/75 (80%).
 
-Como comprobación complementaria, la [línea base Linux](LINUX_ABI_BASELINE.md)
-registra firmas seleccionadas y tamaños/alineación en un perfil concreto.
-La [política de versiones](SDK_VERSION_POLICY.md) distingue ambas comprobaciones
-del manifiesto de bytes de una entrega y de una garantía ABI 1.0.
+As a complementary check, the [Linux baseline](LINUX_ABI_BASELINE.md) records
+selected signatures, sizes, and alignment for one profile. The
+[version policy](SDK_VERSION_POLICY.md) distinguishes both checks from
+a release byte manifest and a 1.0 ABI guarantee.

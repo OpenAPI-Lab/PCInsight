@@ -1,131 +1,146 @@
-# Memoria framebuffer libre NVIDIA en Windows
+# Free NVIDIA framebuffer memory on Windows
 
-Actualizacion revision55: [loader System32/legacy](WINDOWS_NVML_LOADER.md)
-anade la ubicacion fija NVSMI mediante ProgramFilesX64 de Windows, sin PATH ni
-entorno. Solo ausencia habilita fallback, nunca denegacion/binario invalido.
-Windows130/130 ambas toolchains y Linux111/111 Release; aun sin positivo fisico
-NVIDIA. El contrato de memoria/identidad siguiente no cambia.
+Revision 55 update: the [System32/legacy loader](WINDOWS_NVML_LOADER.md)
+adds the fixed NVSMI location through Windows ProgramFilesX64 without using
+PATH or environment variables. Only absence permits fallback, never access
+denial or an invalid binary. Windows Release 130/130 on both toolchains and
+Linux 111/111; still no positive physical NVIDIA result. The memory and
+identity contract below is unchanged.
 
-Revision54, M04. `Monitor.sample(include_gpus=true)` puede completar el campo
-existente `GpuInfo.memory_available_bytes` con los bytes **sin asignar reportados
-por NVML v1** para una GPU NVIDIA inequívoca. No se calcula capacidad DXGI menos
-uso PDH. No es presupuesto del llamador, headroom DXGI, capacidad compartida,
-memoria BAR1, ni garantía de que una nueva asignación de ese tamaño vaya a funcionar.
+Revision 54, M04. `Monitor.sample(include_gpus=true)` can fill the existing
+`GpuInfo.memory_available_bytes` field with **unallocated bytes reported by
+NVML v1** for an unambiguously identified NVIDIA GPU. It does not subtract
+PDH usage from DXGI capacity. This is not the caller's budget, DXGI
+headroom, shared capacity, BAR1 memory, or a guarantee that a new allocation
+of that size will succeed.
 
-## Fuente y alcance
+## Source and scope
 
-Se usa `nvmlDeviceGetMemoryInfo` con el layout v1: tres enteros64 (total, free,
-used). Se conserva free como entero64, incluso por encima de2^53. Se rechazan
-sentinels de indisponibilidad, éxito sin salida, free/used mayores que total y
-una terna que no cumpla free = total - used. Cero reportado correctamente,
-también total/free/used cero, es conocido; los fallos no se convierten en cero.
+`nvmlDeviceGetMemoryInfo` uses the v1 layout: three 64-bit integers (total,
+free, used). Free is preserved as a 64-bit integer, even above 2^53.
+Unavailable sentinels, success without output, free or used greater than
+total, and triples that violate free = total - used are rejected. A correctly
+reported zero is known, even when total/free/used are all zero. Failures are
+not converted to zero.
 
-El resultado es `Support::available` como lectura reportada por esa API, no una
-certificación del asignador. Bajo WDDM Windows administra gran parte de la
-memoria: el ámbito NVML no equivale a una promesa de asignación ni al uso PDH.
-No se cambian `dedicated_memory_bytes`, `dedicated_memory_used_bytes`, el alias
-`memory_used_bytes`, shared, engines, temperaturas, presupuestos ni versión de
-driver. No sumar/comparar esos proveedores como una instantánea contable única.
+The result is `Support::available` as a reading reported by that API, not
+allocator certification. Under WDDM, Windows manages much of the memory:
+NVML's scope is not a promise of allocation or equivalent to PDH usage.
+`dedicated_memory_bytes`, `dedicated_memory_used_bytes`, the
+`memory_used_bytes` alias, shared memory, engines, temperatures, budgets,
+and driver version are unchanged. Do not add or compare readings from
+these providers as though they were one accounting snapshot.
 
-Cada muestra vuelve a consultar. El proveedor se ejecuta DESPUÉS del reset de
-memoria libre del proveedor PDH. Las filas NVIDIA se reinician a desconocido
-antes de intentar la lectura; un error posterior no conserva su valor anterior.
-Las filas de otros vendors, o sin vendor ID disponible, no se modifican. Monitor
-crea inventario DXGI nuevo en cada muestra; `include_gpus=false` no llama aquí.
+Every sample queries again. This provider runs AFTER the PDH provider
+resets free memory. NVIDIA rows are reset to unknown before reading;
+later errors do not retain previous values. Rows for other vendors or
+without a known vendor ID are untouched. Monitor creates a new DXGI
+inventory on each sample. `include_gpus=false` skips this provider.
 
-## Correspondencia, no por modelo ni orden
+## Matching, not by model or order
 
-Solo filas con hardware_vendor_id disponible e igual a0x10de son candidatas.
-La cadena es DXGI LUID -> CUDA LUID/UUID -> NVML root GPU UUID:
+Only rows with hardware_vendor_id available and equal to 0x10de are
+candidates. The chain is DXGI LUID -> CUDA LUID/UUID -> NVML root GPU UUID:
 
-1. CUDA enumera dispositivos (máximo256). `cuDeviceGetLuid` y
-   `cuDeviceGetUuid_v2` se leen dos veces con semillas distintas para detectar
-   salida ausente/parcial y cambios. Se exige máscara de nodo de un solo bit.
-2. LUID destino, LUID fuente y UUID CUDA deben ser únicos. No se asignan IDs
-   vacíos/malformados o duplicados, incluso en otra capitalización hex o si
-   una fila duplicada pertenece a otro vendor. No se elige el primero/máximo.
-3. KMT abre ese LUID exacto y comprueba PHYSICALADAPTERCOUNT=1 antes/después
-   de la lectura. Adaptadores físicos enlazados o topología desconocida no se
-   publican, aunque CUDA solo muestre un nodo por sus filtros de visibilidad.
-4. El UUID de16 bytes se presenta en formato GPU-8-4-4-4-12 para
-   `nvmlDeviceGetHandleByUUID`. Se exige roundtrip exacto con
-   `nvmlDeviceGetUUID`, sin aceptar MIG-/sufijos/truncados. Se detecta el alias
-   de un handle NVML entre UUIDs diferentes.
-5. Tras obtener memoria se revalidan LUID/máscara/UUID CUDA, UUID NVML y count
-   físico KMT; al final se revalida también el count CUDA. Solo entonces se
-   publican los resultados preparados. Cambios de identidad/inventario pueden
-   invalidar toda la consulta; un fallo aislado de memoria no borra otra GPU válida.
+1. CUDA enumerates up to 256 devices. `cuDeviceGetLuid` and
+   `cuDeviceGetUuid_v2` are read twice with different seeds to detect
+   missing or partial output and changes. A one-bit node mask is required.
+2. The destination LUID, source LUID, and CUDA UUID must each be unique.
+   Empty, malformed, or duplicate IDs are not assigned, even with different
+   hex capitalization or a duplicate row for a different vendor. The
+   first or maximum result is not selected.
+3. KMT opens the exact LUID and checks PHYSICALADAPTERCOUNT=1 before and
+   after the read. Linked physical adapters or unknown topology are not
+   published, even if CUDA's visibility filters expose only one node.
+4. The 16-byte UUID is formatted as GPU-8-4-4-4-12 for
+   `nvmlDeviceGetHandleByUUID`. An exact round trip with `nvmlDeviceGetUUID`
+   is required. MIG prefixes, suffixes, and truncated values are rejected.
+   Aliasing the same NVML handle across different UUIDs is detected.
+5. After reading memory, the CUDA LUID, mask, and UUID, the NVML UUID, and
+   the KMT physical count are revalidated. The CUDA count is rechecked
+   at the end. Only then are staged results published. Identity or
+   inventory changes can invalidate the whole query; an isolated memory
+   failure does not erase another GPU's valid result.
 
-Los enteros de dispositivo CUDA son handles locales de enumeración, nunca IDs
-públicos. LUID/UUID cero no se rechazan por ser cero si ambas lecturas lo
-escriben y la correspondencia es válida. Un UUID MIG no se presenta como memoria
-de todo el adaptador. CUDA oculto/incompatible, TCC sin LUID útil o APIs antiguas
-pueden dejar el campo desconocido. Las relecturas no son una transacción contra
-hotplug/ABA ni garantizan una topología que el driver no reporte correctamente.
+CUDA device integers are local enumeration handles, never public IDs.
+Zero LUIDs or UUIDs are not rejected for being zero if both reads write
+them and the mapping is valid. A MIG UUID does not represent memory for
+the whole adapter. Hidden or incompatible CUDA, TCC without a usable
+LUID, or old APIs can leave the field unknown. Repeated reads are not
+transactional against hotplug or ABA changes and do not guarantee a topology
+the driver reports incorrectly.
 
-## Dependencias, estado del proceso y recursos
+## Dependencies, process state, and resources
 
-No hay headers CUDA/NVML, import libs, CLI, toolkit, instalador, descarga,
-servicio o helper obligatorio. ABI C interna: CUDA WINAPI, NVML cdecl, UUID16B
-y memoria v1 de24B. El wrapper nativo se limita a callers Windows64 bits.
+No CUDA/NVML headers, import libraries, CLI, toolkit, installer, download,
+service, or helper is required. Internal C ABI: CUDA WINAPI, NVML cdecl,
+16-byte UUID, and 24-byte v1 memory structure. The native wrapper is limited
+to 64-bit Windows callers.
 
-nvcuda.dll y gdi32.dll se solicitan con LOAD_LIBRARY_SEARCH_SYSTEM32. NVML
-prioriza esa busqueda y, desde revision55, admite la ubicacion legacy fija
-ProgramFilesX64/NVIDIA Corporation/NVSMI solo ante ausencia, con ruta validada
-y flags DLL_LOAD_DIR|SYSTEM32. Se verifican los13 entrypoints antes de inicializar.
-No se busca por cwd/PATH ni entorno. Ver los limites de confianza/diagnostico
-del [loader](WINDOWS_NVML_LOADER.md): no certifica firmas/ACL/modulos previos.
-No se instala ni cambia PATH. Tener una NVIDIA no garantiza soporte NVML o los
-simbolos requeridos; la compatibilidad del driver no se deduce de su ubicacion.
+nvcuda.dll and gdi32.dll use LOAD_LIBRARY_SEARCH_SYSTEM32. NVML prioritizes
+that search and, since revision 55, accepts the fixed legacy location
+ProgramFilesX64/NVIDIA Corporation/NVSMI only on absence, with a validated
+path and DLL_LOAD_DIR|SYSTEM32 flags. All 13 entry points are checked before
+initialization. The working directory, PATH, and environment are not
+searched. See the [loader](WINDOWS_NVML_LOADER.md) for trust limits and
+diagnostics: it does not certify signatures, ACLs, or preloaded modules.
+Nothing is installed and PATH is not changed. NVIDIA hardware does not
+guarantee NVML support or the required symbols; driver compatibility
+cannot be inferred from the DLL location.
 
-Se llama `cuInit(0)` y se balancea cada `nvmlInit_v2` exitoso con un intento de
-`nvmlShutdown`, también al salir por error/excepción. No hay API cuShutdown:
-no se intenta destruir el estado global CUDA que podría usar el host. La
-inicialización de esos drivers puede cargar componentes/preparar hardware y
-tener estado/hilos internos propios; no se promete impacto cero ni restauración
-del estado interno del driver. PCInsight no crea contextos CUDA, no retiene el
-primary context, no asigna buffers, no lanza kernels ni modifica contexto actual,
-afinidad, variables de entorno, clocks o configuración. Tampoco crea workers
-propios. Las referencias de módulos y handles KMT propios se liberan por RAII;
-los handles NVML de consulta son prestados. Shutdown fallido no se reintenta ni
-se eleva; no se promete que el proceso quede globalmente sin inicializar.
+The provider calls `cuInit(0)` and pairs every successful `nvmlInit_v2`
+with an `nvmlShutdown` attempt, including on errors and exceptions. There
+is no cuShutdown API; the provider does not try to destroy global CUDA
+state the host may use. Initialization can load driver components,
+prepare hardware, and create internal state or threads. Zero impact or
+restoration of driver internals is not promised. PCInsight does not create
+CUDA contexts, retain the primary context, allocate buffers, launch kernels,
+or change the current context, affinity, environment, clocks, or configuration.
+It creates no workers of its own. Owned module references and KMT handles
+are released through RAII; NVML query handles are borrowed. Failed shutdown
+is neither retried nor escalated. The process is not guaranteed to end up
+globally uninitialized.
 
-NVML_NO_PERMISSION y KMT STATUS_ACCESS_DENIED se distinguen como
-permission_required. Un código CUDA numéricamente igual NO se interpreta como
-un código NVML. Otros fallos/ABI incompleta/topología ambigua dan unsupported
-con razón. Monitor se debe serializar como antes. No hay timeout que pueda
-interrumpir un driver bloqueado.
+NVML_NO_PERMISSION and KMT STATUS_ACCESS_DENIED map to permission_required.
+A numerically equal CUDA code is NOT treated as an NVML code. Other
+failures, incomplete ABI, and ambiguous topology yield unsupported with a
+reason. Calls to Monitor must still be serialized. There is no timeout
+that can interrupt a blocked driver.
 
-## Verificación revision54 y límite físico
+## Revision 54 verification and physical limits
 
-Release: Windows MinGW129/129, MSVC129/129 y Linux111/111. Veinte repeticiones
-del nuevo test por compilador Windows. Tres consumidores instalados externos
-reconstruidos/relinkados/ejecutados, sin incluir headers NVIDIA ni nuevos enlaces
-del paquete. Fuente: `src/windows_nvml_memory.cpp`; pruebas:
-`tests/windows_nvml_memory.cpp`. Registros iniciales/prototipo conservados en
-`work/nvml-free-*`; finales `nvml-free-final-*`, repeticiones `nvml-free-release-repeat-*`.
+Release: Windows MinGW 129/129, MSVC 129/129, and Linux 111/111. Twenty
+repetitions of the new test per Windows compiler. Three installed external
+consumers rebuilt, relinked, and run without NVIDIA headers or new package
+link dependencies. Source: `src/windows_nvml_memory.cpp`; tests:
+`tests/windows_nvml_memory.cpp`. Initial and prototype logs are retained in
+`work/nvml-free-*`; final logs are `nvml-free-final-*` and repetitions
+are `nvml-free-release-repeat-*`.
 
-La API inyectada comprueba asociación de dos GPUs/LUID high negativo, cifras
-dinámicas/recuperación/cero/2^53, no-write/parcial, cardinalidades/límites,
-identidades/máscaras/UUID mutados, root/MIG/alias, topología enlazada/cambiante,
-permisos, símbolos faltantes, fallos independientes, limpieza KMT y balance
-init/shutdown. Los tests anteriores de Monitor/presupuesto/consumidor ya no
-exigen incorrectamente que TODOS los Windows carezcan de memoria libre: solo
-aceptan un valor nuevo con vendor0x10de/procedencia NVML y soporte disponible.
-Sus comprobaciones directas de PDH/DXGI siguen exigiendo que no inventen free.
+Injected API tests cover matching two GPUs and negative LUID high halves,
+dynamic values, recovery, zero, values above 2^53, missing or partial
+writes, counts and limits, changed identities/masks/UUIDs, root/MIG/alias
+cases, linked or changed topology, permissions, missing symbols, independent
+failures, KMT cleanup, and init/shutdown balance. Existing Monitor, budget,
+and consumer tests no longer incorrectly require every Windows system
+to lack free memory. They accept a new value only for vendor 0x10de with
+NVML provenance and available support. Direct PDH/DXGI checks still require
+that those sources do not invent free memory.
 
-Host físico actual: AMD RX7900XT. Se comprueba que se conserva su ausencia
-de lectura NVIDIA, el probe opcional de loader/ID inválido queda desconocido
-por DLLs ausentes en System32, y Monitor off/on/off no inventa datos. **No hay
-positivo físico NVIDIA, WDDM/TCC, multigpu, MIG, linked adapters ni hotplug**;
-la prueba inyectada no los certifica. No se cierra M04 por este bloque. AMD/Intel
-global free y la cobertura física restante siguen pendientes. Linux mantiene
-su proveedor NVML previo, sin cambios de semántica. Sin API/layout/vtable ni
-formatos nuevos; comportamiento adicional opcional bajo include_gpus existente.
+Current physical host: AMD RX 7900 XT. Checks confirm that no NVIDIA
+reading is assigned to it, that the optional loader/invalid-ID probe stays
+unknown with DLLs absent from System32, and that Monitor off/on/off does
+not fabricate data. **No positive physical NVIDIA result or validation
+of WDDM/TCC, multi-GPU, MIG, linked adapters, or hotplug.** Injected tests
+do not certify those cases. This block does not close M04. AMD/Intel global
+free memory and remaining physical coverage are still pending. Linux
+retains its existing NVML provider and semantics. No new API, layout,
+vtable, or formats; optional additional behavior under the existing
+include_gpus option.
 
-Fuentes primarias: [consultas NVML y alcance WDDM](https://docs.nvidia.com/deploy/nvml-api/latest/api/group__nvmlDeviceQueries.html),
-[layout/unidades v1](https://docs.nvidia.com/deploy/nvml-api/latest/api/structnvmlMemory__t.html),
-[identidades CUDA](https://docs.nvidia.com/cuda/cuda-driver-api/cuda_driver_api/group__CUDA__DEVICE.html),
-[ejemplo NVIDIA de correspondencia UUID](https://github.com/NVIDIA/nvbandwidth/blob/main/inline_common.h),
-[ubicaciones NVML Windows](https://docs.nvidia.com/deploy/nvml-api/nvml-api-reference.html),
-[count físico KMT](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/d3dkmthk/ne-d3dkmthk-_kmtqueryadapterinfotype).
+Primary sources: [NVML queries and WDDM scope](https://docs.nvidia.com/deploy/nvml-api/latest/api/group__nvmlDeviceQueries.html),
+[v1 layout and units](https://docs.nvidia.com/deploy/nvml-api/latest/api/structnvmlMemory__t.html),
+[CUDA identities](https://docs.nvidia.com/cuda/cuda-driver-api/cuda_driver_api/group__CUDA__DEVICE.html),
+[NVIDIA UUID matching example](https://github.com/NVIDIA/nvbandwidth/blob/main/inline_common.h),
+[Windows NVML locations](https://docs.nvidia.com/deploy/nvml-api/nvml-api-reference.html),
+[KMT physical count](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/d3dkmthk/ne-d3dkmthk-_kmtqueryadapterinfotype).

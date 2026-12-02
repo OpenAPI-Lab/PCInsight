@@ -1,75 +1,80 @@
-# Windows: inventario de dispositivos de disco
+# Windows: disk device inventory
 
-Implementado 2026-10-13. SetupAPI enumera GUID_DEVINTERFACE_DISK presente;
-las rutas se abren mediante CreateFileW con acceso solicitado cero y sharing
-de lectura/escritura. Solo se realizan consultas de propiedades/geometry.
-No se monta, formatea, particiona ni escribe en discos.
+Implemented on 2026-10-13. SetupAPI enumerates present
+GUID_DEVINTERFACE_DISK interfaces. Their paths are opened through
+CreateFileW with zero requested access and read/write sharing. Only
+property and geometry queries are performed. Disks are not mounted,
+formatted, partitioned, or written to.
 
-`SampleOptions::include_disks=true` activa el inventario; false evita todas
-estas consultas. Por ahora se vuelve a enumerar en cada muestra, para reflejar
-dispositivos presentes. No es un snapshot atómico frente a hotplug.
+`SampleOptions::include_disks=true` enables inventory; false skips all
+these queries. The provider currently enumerates on every sample to
+reflect the devices present. This is not an atomic snapshot during hotplug.
 
-## Datos disponibles
+## Available data
 
-- id: ruta de interfaz de dispositivo devuelta por Windows, sin interpretarla
-  ni sustituirla por un índice PhysicalDrive potencialmente reutilizado.
-- model: VendorId/ProductId del STORAGE_DEVICE_DESCRIPTOR, cuando están
-  presentes y son cadenas ASCII válidas. No se verifican fabricante o firma.
-- bus_type: SATA, SAS, SCSI, ATA, NVMe, USB, RAID, Virtual, File-backed virtual
-  o Storage Spaces según el descriptor. Valores no reconocidos quedan vacíos.
-- capacity_bytes: tamaño OS-reportado del dispositivo mediante
-  IOCTL_DISK_GET_DRIVE_GEOMETRY_EX. No es capacidad formateada de volúmenes
-  ni capacidad física bruta de los chips de un SSD.
-- media_type: `seek-penalty` o `no-seek-penalty` cuando el controlador publica
-  la propiedad IncursSeekPenalty. Son etiquetas literales de esa propiedad;
-  no se presentan como clasificación garantizada HDD/SSD. Un bus NVMe o soporte
-  de TRIM por sí solo no se usa para inventar el medio físico.
+- id: the device interface path returned by Windows, without interpreting
+  it or replacing it with a potentially reused PhysicalDrive index.
+- model: VendorId/ProductId from STORAGE_DEVICE_DESCRIPTOR, when present
+  as valid ASCII strings. The manufacturer or signature is not verified.
+- bus_type: SATA, SAS, SCSI, ATA, NVMe, USB, RAID, Virtual, File-backed
+  virtual, or Storage Spaces, according to the descriptor. Unrecognized
+  values are left empty.
+- capacity_bytes: OS-reported device size from
+  IOCTL_DISK_GET_DRIVE_GEOMETRY_EX. It is not formatted volume capacity or
+  the raw physical capacity of the chips in an SSD.
+- media_type: `seek-penalty` or `no-seek-penalty` when the driver exposes
+  IncursSeekPenalty. These are literal labels for that property, not
+  guaranteed HDD/SSD classifications. An NVMe bus or TRIM support alone
+  is not used to infer physical media.
 
-Monitor añade la clasificación reportada HDD/SSD/SCM mediante el proveedor
-descrito en WINDOWS_DISK_MEDIA.md. Cuando se obtiene, media_type refleja ese
-tipo; reported_media_type añade soporte y diagnóstico por permisos/ausencia.
+Monitor adds the reported HDD/SSD/SCM classification through the [media
+provider](WINDOWS_DISK_MEDIA.md). When available, media_type reflects
+that type; reported_media_type adds availability and diagnostics for
+permission issues or missing data.
 
-La enumeración representa endpoints de disco del OS; RAID, virtualización o
-controladores pueden ocultar discos integrantes. Un dispositivo inaccesible
-conserva su id con métricas ausentes; capacidad muestra permission_required
-si la apertura/consulta falla por acceso denegado. Modelo/bus/medio vacíos
-no distinguen ausencia de configuración de un fallo de lectura.
+Enumeration represents OS disk endpoints; RAID, virtualization, or drivers
+can hide member disks. An inaccessible device retains its ID with missing
+metrics. Capacity reports permission_required if opening or querying it
+fails with access denied. Empty model, bus, or media fields do not
+distinguish missing configuration from a read failure.
 
-## Integridad y recursos
+## Integrity and resources
 
-Fallo global de enumeración/detalle o registro inválido lanza system_error
-sin publicar inventario parcial. Máximo 4096 interfaces; detalle hasta 64 KiB;
-descriptor hasta 1 MiB. Se validan conteos/tamaños retornados, terminación de
-cadenas y offsets; no se lee fuera de los buffers proporcionados. Handles
-de disco y conjunto SetupAPI se cierran en todas las rutas. No se ejecutan
-utilidades externas ni se solicitan privilegios adicionales.
+A global enumeration or detail query failure, or an invalid record,
+throws system_error without publishing a partial inventory. Limits:
+4,096 interfaces, details up to 64 KiB, and descriptors up to 1 MiB.
+Returned counts and sizes, string termination, and offsets are checked;
+reads do not go beyond the supplied buffers. Disk handles and the SetupAPI
+device information set are closed on all paths. No external utilities are
+run and no additional privileges are requested.
 
-La consulta de geometry usa un buffer de 4096 bytes; si un controlador exige
-más o no acepta la consulta, capacidad queda ausente. Los IOCTL individuales
-fallidos dejan sus campos sin dato sin eliminar el dispositivo. No se promete
-un timeout propio para llamadas síncronas de drivers.
+The geometry query uses a 4,096-byte buffer. If a driver requires a larger
+buffer or rejects the query, capacity stays unavailable. Failed individual
+IOCTLs leave their fields unavailable without removing the device.
+Synchronous driver calls have no provider-imposed timeout guarantee.
 
-## Verificación y pendientes
+## Verification and remaining work
 
-Fixtures inyectados: propiedades y capacidad, tamaño/path inválido, descriptor
-con offset fuera de rango, apertura denegada, geometry denegada/negativa,
-fallo de enumeración posterior y cierre de recursos. Lectura nativa local:
-5 dispositivos, tres SATA y dos NVMe, capacidades de aproximadamente
-500 GB, 500 GB, 4 TB, 1 TB y 1 TB. No se alteró ningún disco.
-Windows Release 19/19 y Ubuntu WSL 6/6. Rendimiento dinámico ya implementado
-mediante proveedor PDH separado; ver WINDOWS_DISK_PERFORMANCE.md.
+Injected fixtures cover properties and capacity, invalid size or path,
+out-of-range descriptor offsets, denied opens, denied or negative geometry,
+later enumeration failures, and resource cleanup. Local native read:
+5 devices, three SATA and two NVMe, with capacities of approximately
+500 GB, 500 GB, 4 TB, 1 TB, and 1 TB. No disk was altered.
+Windows Release: 19/19; Ubuntu WSL: 6/6. Dynamic performance is implemented
+by a separate [PDH provider](WINDOWS_DISK_PERFORMANCE.md).
 
-La asociación de volúmenes, capacidad de filesystem y system disk/page file
-están implementadas en WINDOWS_VOLUMES.md, con soporte/ausencia explícitos.
-Clasificación WMI implementada; actualización2026-10-19: positiva5/5discos
-(2HDD/3SSD,SATA/NVMe) sin UAC/cambios de permisos. El acceso denegado previo
-es evidencia histórica, no estado actual. Ver WINDOWS_DISK_MEDIA.md y
-WINDOWS_NETWORK_IDENTITY.md para cierre M03 y límites/topologías no verificadas.
-No se usa IOCTL_DISK_PERFORMANCE:
-el proveedor dinámico consulta PDH y documenta sus límites. M03 cierra los
-proveedores soportados, no una garantía de todas las topologías físicas.
+Volume mapping, filesystem capacity, and system disk/page file flags are
+implemented in the [volume guide](WINDOWS_VOLUMES.md), with explicit
+support and availability. WMI classification is implemented. On 2026-10-19
+it returned positive results on 5/5 disks (2 HDDs and 3 SSDs, SATA/NVMe)
+without UAC or permission changes. The earlier access denial is historical
+evidence, not the current state. See the [media guide](WINDOWS_DISK_MEDIA.md) and the
+[network identity guide](WINDOWS_NETWORK_IDENTITY.md) for M03 completion
+and limits or unverified topologies. IOCTL_DISK_PERFORMANCE is not used:
+the dynamic provider queries PDH and documents its limits. M03 completes
+the supported providers; it does not guarantee all physical topologies.
 
-Referencias: [SetupDiGetDeviceInterfaceDetailW](https://learn.microsoft.com/en-us/windows/win32/api/setupapi/nf-setupapi-setupdigetdeviceinterfacedetailw),
-[descriptor de almacenamiento](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ns-winioctl-storage_device_descriptor),
-[IOCTL de propiedades](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ni-winioctl-ioctl_storage_query_property),
+References: [SetupDiGetDeviceInterfaceDetailW](https://learn.microsoft.com/en-us/windows/win32/api/setupapi/nf-setupapi-setupdigetdeviceinterfacedetailw),
+[storage descriptor](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ns-winioctl-storage_device_descriptor),
+[property IOCTL](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ni-winioctl-ioctl_storage_query_property),
 [geometry](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ni-winioctl-ioctl_disk_get_drive_geometry_ex).

@@ -1,105 +1,117 @@
-# Capacidad de sistemas de archivos montados en Linux
+# Capacity of mounted filesystems on Linux
 
-Unidad: corrección del proveedor de DiskInfo.formatted_capacity_bytes. El campo
-se conserva por compatibilidad, pero en Linux su valor es **una estimación de la
-suma de sistemas de archivos montados, visibles y asociables**, no una lectura
-universal de toda la capacidad formateada. El caller debe mostrar ese alcance.
-No se inspeccionan sistemas de archivos desmontados ni se leen dispositivos raw.
+This work corrects the DiskInfo.formatted_capacity_bytes provider. The field
+remains for compatibility, but on Linux its value is **an estimate of the
+sum of mounted, visible, attributable filesystems**, not a universal read
+of all formatted capacity. The caller should display that scope. The
+provider does not inspect unmounted filesystems or read raw devices.
 
-Actualizacion2026-10-19: la API explicita separada de E07 lee metadata primaria
-de regiones ext2/3/4 seleccionadas, montadas o no; ver LINUX_FILESYSTEM_CAPACITY.md.
-NO cambia el campo/proveedor montado descrito aqui, ni suma capas/aliases como
-un total fisico universal. Capacidad declarada incluyendo metadata y statvfs
-visible no son conceptos intercambiables.
+2026-10-19 update: the separate explicit E07 API reads primary metadata
+from selected ext2/3/4 regions, mounted or not. See
+[filesystem capacity](LINUX_FILESYSTEM_CAPACITY.md). It does not change
+the mounted-filesystem field or provider described here, or add layers or
+aliases into a universal physical total. Declared capacity including
+metadata and visible statvfs capacity are not interchangeable.
 
-Antes, un disco sin volumen asociado publicaba0 available, indistinguible de una
-capacidad realmente medida como cero. Se sumaban productos sin comprobar overflow
-y se descartaba un alias antes de saber si su statvfs había funcionado. Ahora:
+Previously, a disk without an associated volume published an available
+zero, indistinguishable from a measured zero. Products were added without
+overflow checks, and an alias could be discarded before its statvfs result
+was known. Now:
 
-- Sin medición asociable, formatted_capacity_bytes está ausente con nota, no0.
-- f_blocks*f_frsize y la suma por disco tienen comprobaciones uint64; f_frsize0
-  es inválido. Un producto válido0 conserva su valor opcional0.
-- Se agrupa por dispositivo de filesystem major:minor, sin sumar de nuevo bind
-  mounts/alias de ese mismo dispositivo. Se normalizan major/minor decimales.
-- Se intenta otro alias si una ruta falla. Dos alias que dan capacidades distintas
-  o tipos de filesystem incompatibles invalidan ese dispositivo.
-- Si un dispositivo de filesystem ya asociado al disco no se puede medir, no se
-  publica como total la suma de sus otros dispositivos asociados accesibles.
+- With no attributable measurement, formatted_capacity_bytes is absent
+  with a note, not zero.
+- Both f_blocks*f_frsize and the per-disk sum are checked against uint64.
+  A zero f_frsize is invalid. A valid zero product retains its optional zero.
+- Filesystems are grouped by their device major:minor, without adding bind
+  mounts or aliases of that device again. Decimal major/minor values are normalized.
+- If a path fails, another alias is tried. Two aliases that return different
+  capacities or incompatible filesystem types invalidate that device.
+- If an already associated filesystem device cannot be measured, the sum
+  of the disk's other accessible devices is not published as a total.
 
-El resultado correcto tiene Support::estimated y nota de alcance. Fallos de
-acceso nativos EACCES/EPERM se conservan como permission_required; otros fallos
-de lectura, conflicto, rango o topología no soportada quedan unsupported.
-No se publica un vector/mapa parcial por un error de parseo de mountinfo.
+A valid result has Support::estimated and a scope note. Native EACCES or
+EPERM is preserved as permission_required. Other read failures, conflicts,
+range errors, or unsupported topology yield unsupported. A mountinfo
+parse error does not publish a partial vector or map.
 
-## Fuente, asociación y lectura nativa
+## Source, association, and native reads
 
-La lista viene de /proc/self/mountinfo, en la vista del proceso llamador. Se
-validan los campos obligatorios, el separador y sus campos finales; los opcionales
-desconocidos no se interpretan. Rutas absolutas decodifican040/011/012/134 en una
-pasada: un backslash decodificado no inicia otra sustitución. NUL, escapes no
-reconocidos o estructura inválida se rechazan.
-[Formato oficial mountinfo](https://man7.org/linux/man-pages/man5/proc_pid_mountinfo.5.html).
+The list comes from /proc/self/mountinfo in the calling process's view.
+Mandatory fields, the separator, and trailing fields are validated.
+Unknown optional fields are not interpreted. Absolute paths decode
+040/011/012/134 in one pass. A decoded backslash does not start another
+substitution. NUL, unknown escapes, and invalid structure are rejected.
+[Official mountinfo format](https://man7.org/linux/man-pages/man5/proc_pid_mountinfo.5.html).
 
-La asociación sigue /sys/dev/block/major:minor. Una partición se asocia a su
-padre mediante la presencia de partition; se exige que el padre coincida con
-un elemento de /sys/block. No depende de encontrar un componente literal block
-en la ruta canónica: esa suposición no cubre todos los diseños sysfs. No distribuye
-capacidad de device-mapper/RAID entre discos físicos ni suma capas subyacentes.
-Dispositivos no asociables se omiten del mapa; eso no demuestra que el disco
-físico no tenga otros sistemas de archivos ni que esté sin formatear.
+Association follows /sys/dev/block/major:minor. A partition is associated
+with its parent through the presence of partition, and that parent must
+match an entry in /sys/block. This does not depend on a literal block path
+component, which is not present in every sysfs layout. The provider does
+not distribute device-mapper or RAID capacity across physical disks or
+sum underlying layers. Unattributable devices are omitted from the map;
+this does not establish that the physical disk has no other filesystem
+or is unformatted.
 
-Cada consulta abre la ruta con O_PATH|O_CLOEXEC (sin lectura de contenido ni
-creación), comprueba st_dev con fstat frente a mountinfo y calcula capacidad
-con fstatvfs del mismo descriptor. Un overmount visible con otro dispositivo se
-rechaza; el descriptor se cierra por RAII también ante errores. No hay una llamada
-statvfs por ruta después de validar otro objeto distinto.
-[Referencias de open/O_PATH](https://man7.org/linux/man-pages/man2/open.2.html),
-[fstatvfs y unidades de capacidad](https://man7.org/linux/man-pages/man3/statvfs.3.html).
+Each query opens the path with O_PATH|O_CLOEXEC, without reading file
+contents or creating anything. It checks st_dev with fstat against
+mountinfo and computes capacity with fstatvfs on the same descriptor.
+A visible overmount on a different device is rejected. RAII closes
+the descriptor on errors as well. The provider does not run a path-based
+statvfs after validating a different object.
+[open/O_PATH reference](https://man7.org/linux/man-pages/man2/open.2.html),
+[fstatvfs and capacity units](https://man7.org/linux/man-pages/man3/statvfs.3.html).
 
-Tipos admitidos inicialmente:ext2/ext3/ext4, vfat/msdos/exfat, ntfs/ntfs3,
-iso9660/udf y squashfs. Es una política conservadora del proveedor, no una
-afirmación de que otros sistemas no publiquen statvfs. XFS, Btrfs, F2FS, EROFS,
-bcachefs y tipos desconocidos necesitan cobertura/proveedor de topología propio;
-si están asociados a un disco se deja su agregado ausente. tmpfs/overlay y otros
-mounts sin asociación de bloque no se convierten en capacidad del disco raíz.
-No se requiere instalar aplicaciones para ninguno de estos caminos.
+Initially supported types are ext2/ext3/ext4, vfat/msdos/exfat, ntfs/ntfs3,
+iso9660/udf, and squashfs. This is a conservative provider policy, not a
+claim that other filesystems cannot report statvfs. XFS, Btrfs, F2FS, EROFS,
+bcachefs, and unknown types require their own topology coverage or
+provider. When such a filesystem is associated with a disk, its aggregate
+is absent. tmpfs, overlay, and other mounts without a block-device
+association do not become capacity on the root disk. None of these paths
+requires installing applications.
 
-## Límites y compatibilidad
+## Limits and compatibility
 
-Hasta16MiB de mountinfo,100000filas,65536B por fila,1024campos por fila y16384B
-por ruta codificada. Lector nativo acotado antes de acumular más de16MiB. Límite
-de identidad de disco4096B sin slash/backslash/NUL. No es límite de RAM total:
-se conservan copias, mapas y filas; consultas síncronas no tienen deadline global.
-Un filesystem no responde dentro de un plazo garantizado solo por usar O_PATH.
+Limits: 16 MiB of mountinfo, 100,000 rows, 65,536 B per row, 1,024 fields
+per row, and 16,384 B per encoded path. The native reader is bounded
+before accumulating more than 16 MiB. Disk identities are limited to
+4,096 B and exclude slash, backslash, and NUL. This is not a total RAM
+limit: copies, maps, and rows are retained. Synchronous queries have
+no overall deadline. O_PATH does not guarantee that a filesystem
+responds within a fixed time.
 
-Sin nueva API pública ni cambio de formato persistente. Windows conserva su
-proveedor de volúmenes. Callers Linux deben comprobar valor/Support/nota: ausencia
-ya no significa0B. La prueba de coincidencia de dispositivo no es identidad
-duradera ni snapshot atómico de mountinfo, sysfs y todas las capacidades. Resize,
-reuso de dispositivos o cambios concurrentes pueden obligar a volver a muestrear.
+No new public API or persistent format is introduced. Windows keeps its
+volume provider. Linux callers must check value, Support, and note:
+absence no longer means 0 B. Matching a device does not establish durable
+identity or an atomic snapshot of mountinfo, sysfs, and all capacities.
+Resizes, device reuse, or concurrent changes may require another sample.
 
-Se estima capacidad total del filesystem visible, no espacio libre ni capacidad
-bruta/BIOS. Cuotas y vistas de montaje pueden influir en lo publicado. No se
-reconstruyen volúmenes ocultos/desmontados ni capacidades de todos los soportes
-físicos. La suma puede diferir del tamaño de particiones. system_disk y page file
-mantienen aquí el código legacy: su seguridad semántica sigue pendiente aparte.
-Actualización posterior: LINUX_SYSTEM_DISK.md corrige la asociación directa de /;
-page file y topologías adicionales conservan pendientes separados.
+The estimate is total visible filesystem capacity, not free space or
+raw or BIOS capacity. Quotas and mount views can affect reported values.
+Hidden or unmounted volumes and the capacity of all physical media are
+not reconstructed. The sum can differ from partition sizes. system_disk
+and page file retain legacy code in this work; their semantics were
+tracked separately. The later [system disk change](LINUX_SYSTEM_DISK.md)
+corrects direct association of /. Page file and additional topologies
+retain separate work items.
 
-## Verificación
+## Verification
 
-2026-10-15: Release Linux62/62 y Windows82/82; paquetes reinstalados y consumidores
-externos reconstruidos/ejecutados exit0. Nuevo test linux-formatted-capacity con
-assertions activas: estructura/escapes y normalización, deduplicación de aliases,
-reintento tras denegación, capacidades conflictivas/tipos discordantes, rechazo
-de suma parcial, cero medido frente a ausencia, overflow de producto/suma,
-fragmento0, proveedores incompletos, topologías no cubiertas y límites de
-texto/filas e identidades inválidas. Input inválido falla antes de consultar filesystems.
+On 2026-10-15, Linux Release passed 62/62 and Windows Release passed 82/82.
+Packages were reinstalled, and rebuilt external consumers exited 0. The
+new linux-formatted-capacity test keeps assertions enabled. It covers
+structure, escapes and normalization, alias deduplication, retry after
+denial, conflicting capacities and types, rejection of partial sums,
+measured zero versus absence, product and sum overflow, zero fragment
+size, incomplete providers, unsupported topologies, text and row limits,
+and invalid identities. Invalid input fails before filesystem queries.
 
-Nativo Ubuntu WSL: lectura fstatvfs de referencia O_PATH de / contrastada contra
-statvfs, rechazo deliberado de dispositivo incorrecto y ruta relativa. Monitor
-publicó1fila de disco medida estimated y27ausentes con nota (no27ceros). Sin mounts,
-umounts, lecturas raw, cargas de disco ni elevación. Windows ejecuta fixtures
-portables y regresiones de su backend, no captura mountinfo nativa. Denegaciones,
-conflictos y topologías múltiples son fixtures, no cambios en montajes reales.
-Otros kernels/libcs y asociación física NVMe/RAID adicional requieren cobertura.
+Native Ubuntu WSL: an O_PATH fstatvfs reference read for / was checked
+against statvfs; a wrong device and a relative path were deliberately
+rejected. Monitor published one estimated disk row and 27 absent rows
+with notes, not 27 zeros. There were no mounts, unmounts, raw reads,
+disk workloads, or elevation. Windows runs portable fixtures and its
+backend regressions, not native mountinfo collection. Denials, conflicts,
+and multiple topologies are fixtures, not changes to real mounts.
+Other kernels and C libraries and additional physical NVMe/RAID
+association need more coverage.

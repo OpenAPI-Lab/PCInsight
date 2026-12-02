@@ -1,73 +1,78 @@
-# Windows: rendimiento dinámico de discos
+# Windows: dynamic disk performance
 
-Implementado 2026-10-13 mediante PDH y contadores ingleses PhysicalDisk.
-Cada Monitor posee su query. Se consulta el número de dispositivo mediante
-IOCTL_STORAGE_GET_DEVICE_NUMBER, usando el handle de la interfaz de disco.
-El prefijo numérico de la instancia PhysicalDisk se asocia a esa ruta del
-inventario. No se usa `_Total` como si fuera un disco individual.
+Implemented on 2026-10-13 using PDH and the English PhysicalDisk counters.
+Each Monitor owns its query. The device number is obtained with
+IOCTL_STORAGE_GET_DEVICE_NUMBER using the disk interface handle. The numeric
+prefix of the PhysicalDisk instance is matched to that inventory path.
+`_Total` is not used as if it were an individual disk.
 
-## Métricas
+## Metrics
 
 - read_bytes_per_second: Disk Read Bytes/sec.
 - write_bytes_per_second: Disk Write Bytes/sec.
-- transfer_bytes_per_second: suma de tasas de lectura/escritura publicadas,
-  con verificación de overflow. Los enteros bytes/s se redondean hacia abajo.
-- active_percent: 100 menos % Idle Time; fuera de 0..100 queda sin dato.
-- average_response_ms: Avg. Disk sec/Transfer multiplicado por 1000.
+- transfer_bytes_per_second: sum of the published read and write rates,
+  with an overflow check. Integer bytes/s values are rounded down.
+- active_percent: 100 minus % Idle Time; values outside 0..100 are unavailable.
+- average_response_ms: Avg. Disk sec/Transfer multiplied by 1,000.
 
-Las cifras cubren el intervalo entre muestras, no un pico instantáneo. La
-latencia es la media del contador de transferencias, no latencia de cada
-operación ni promesa de que coincida exactamente con cualquier otro GUI.
-Un cero válido se conserva; no se confunde con ausencia de soporte.
+The figures cover the interval between samples, not an instantaneous peak.
+Latency is the average reported by the transfer counter, not the latency of
+each operation or a promise that it matches another GUI exactly. A valid
+zero is preserved and is not treated as lack of support.
 
-La primera muestra solo establece la base. Se requieren dos recolecciones
-exitosas y datos PDH válidos. Cambiar cualquier relación número/ruta, vaciar
-el inventario, desactivar discos o sufrir un fallo global de recolección
-reinicia la query y exige una base nueva. Un error de enumeración también
-invalida el proveedor dinámico.
+The first sample only establishes the baseline. Two successful collections
+and valid PDH data are required. Any change to a number/path mapping, an
+empty inventory, disabling disk collection, or a global collection failure
+resets the query and requires a new baseline. An enumeration error also
+invalidates the dynamic provider.
 
-## Asociación, errores y límites
+## Mapping, errors, and limits
 
-Un número no disponible o compartido por varios endpoints no se asocia a
-ninguno. Instancias duplicadas para el mismo número se consideran ambiguas.
-La enumeración y PDH no forman una transacción atómica: hotplug puede cambiar
-las relaciones entre llamadas. La invalidación de cambios observados reduce
-mezclas; no elimina toda carrera ni garantiza identidad física permanente
-en RAID/MPIO/virtualización que el controlador no publique correctamente.
+An unavailable number or one shared by multiple endpoints is not matched to
+any of them. Duplicate instances for the same number are considered ambiguous.
+Enumeration and PDH do not form an atomic transaction: hotplug can change
+the mappings between calls. Invalidating observed changes reduces mismatches
+but does not eliminate every race or guarantee permanent physical identity
+in RAID, MPIO, or virtualization setups where drivers do not report it correctly.
 
-Se validan los tamaños/conteos, punteros y NUL de los nombres en buffers PDH
-(hasta 4 MiB/10000 entradas), CStatus y valores finitos/no negativos. Errores
-de formato pueden afectar un contador o una instancia; quedan sin dato y no
-se presentan como cero. Si falla abrir/agregar/recolectar la query, se cierra
-y se intenta una query nueva en una muestra posterior. Acceso denegado se
-etiqueta permission_required. Si falta uno de los cuatro contadores al crear
-la query, este proveedor no publica las métricas dinámicas en esa muestra.
+Sizes, counts, pointers, and NUL termination of names in PDH buffers (up to
+4 MiB or 10,000 entries), CStatus, and finite nonnegative values are checked.
+Format errors can affect a counter or an instance; the affected data is left
+unavailable, not reported as zero. If opening the query, adding counters,
+or collecting data fails, the query is closed and a new one is attempted
+on a later sample. Access denied is marked permission_required. If any of
+the four counters is missing when creating the query, this provider publishes
+no dynamic metrics for that sample.
 
-No se utiliza IOCTL_DISK_PERFORMANCE ni se ejecuta diskperf u otra utilidad
-para habilitar contadores. Se consulta la infraestructura PDH disponible;
-la configuración/proveedor del OS puede impedir obtener datos. La apertura
-de query puede incrementar el coste de la primera muestra. No hay plazo
-máximo propio para llamadas síncronas del proveedor del sistema.
+The provider does not use IOCTL_DISK_PERFORMANCE or run diskperf or another
+utility to enable counters. It queries the available PDH infrastructure;
+OS configuration or the system provider can prevent data collection. Opening
+the query can make the first sample more expensive. The provider imposes no
+deadline of its own on synchronous system-provider calls.
 
-## Verificación
+## Verification
 
-Fixtures de base/deltas, métricas y conversión de unidades, cero, NaN/negativos,
-overflow, porcentajes inválidos, CStatus inválido, buffers/nombres malformados,
-duplicados, permisos, errores, cierre y recuperación, y reemplazo de relación
-número/ruta. La integración real consultó tasas en 5/5 discos sin generar E/S
-de prueba ni modificar discos; comprueba también desactivación/reactivación.
-Windows Release 19/19 y Ubuntu WSL 6/6. Pruebas adicionales de hotplug/MPIO,
-versiones de Windows y compiladores siguen pendientes.
+Fixtures cover baselines and deltas, metrics and unit conversion, zero,
+NaN and negative values, overflow, invalid percentages and CStatus,
+malformed buffers and names, duplicates, permissions, errors, cleanup
+and recovery, and replacement of a number/path mapping. Live integration
+queried rates on 5/5 disks without generating test I/O or changing disks.
+It also checks disabling and re-enabling collection. Windows Release:
+19/19; Ubuntu WSL: 6/6. Additional hotplug, MPIO, Windows-version, and
+compiler tests remain pending.
 
-Volúmenes/capacidad de filesystem, disco del sistema y page file ya tienen
-proveedor en WINDOWS_VOLUMES.md. El medio reportado tiene proveedor en
-WINDOWS_DISK_MEDIA.md, con respuesta positiva5/5 en actualización2026-10-19.
-M03 cierra proveedores soportados con evidencia en WINDOWS_NETWORK_IDENTITY.md:
-lectura/escritura/latencia5/5 y active_percent válido1/5 en muestra detallada.
-Diagnóstico posterior:active5/5 sin cambio del proveedor; ambas muestras conservadas.
-Disponibilidad de %IdleTime varía; valores fuera de rango siguen ausentes,
-sin clamp/cero inventado. Otras topologías físicas no se anuncian probadas.
+The [volumes provider](WINDOWS_VOLUMES.md) covers volumes, filesystem
+capacity, system disks, and page files. The [reported media
+provider](WINDOWS_DISK_MEDIA.md) returned positive results on 5/5 disks
+in the 2026-10-19 update. M03 closes the supported providers with evidence
+in the [network identity guide](WINDOWS_NETWORK_IDENTITY.md): read/write
+rates and latency on 5/5 disks, and valid active_percent on 1/5 in the detailed
+sample. A later diagnostic showed active_percent on 5/5 with no provider
+changes; both samples were retained. %IdleTime availability varies.
+Out-of-range values remain unavailable; they are neither clamped nor
+replaced with a fabricated zero. Other physical topologies are not claimed
+to have been tested.
 
-Referencias: [arrays de contadores PDH](https://learn.microsoft.com/en-us/windows/win32/api/pdh/nf-pdh-pdhgetformattedcounterarrayw),
-[número de dispositivo](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ns-winioctl-storage_device_number),
-[rendimiento y latencia de discos](https://learn.microsoft.com/en-us/windows-server/storage/storage-spaces/performance-history-for-drives).
+References: [PDH counter arrays](https://learn.microsoft.com/en-us/windows/win32/api/pdh/nf-pdh-pdhgetformattedcounterarrayw),
+[device number](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ns-winioctl-storage_device_number),
+[disk performance and latency](https://learn.microsoft.com/en-us/windows-server/storage/storage-spaces/performance-history-for-drives).

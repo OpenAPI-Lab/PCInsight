@@ -1,101 +1,109 @@
-# Sesion privada Linux de contadores SELF
+# Private Linux SELF counter session
 
-Revision68 agrega [actor seleccionado](LINUX_NETWORK_SELECTED.md) como metodo
-interno separado, con token declarado y tipo explicito; no convierte SELF en
-descubrimiento/atestacion de procesos externos. Lo siguiente conserva SELF.
+Revision 68 adds a separate internal [selected-actor method](LINUX_NETWORK_SELECTED.md)
+with a declared token and explicit type. It does not turn SELF into discovery
+or attestation of external processes. The SELF contract below is unchanged.
 
-Revision64 extrae la captura clasificada/guardada del ejecutable de prueba a
-`src/linux_network_session.{hpp,cpp}`. Es un componente **interno**, no una API
-instalada ni un proveedor activado desde Monitor. F03 sigue en curso.
+Revision 64 extracts the classified, guarded capture from the test executable
+into `src/linux_network_session.{hpp,cpp}`. This is an **internal** component,
+not an installed API or a provider enabled from Monitor. F03 is still in progress
+at this checkpoint.
 
-Revision65 incorpora un [modo acotado al cookie del socket](LINUX_NETWORK_NAMESPACE.md),
-con BTF opcional y rechazo sticky de mezclas. El contrato revision64 siguiente
-describe el modo sin esa restriccion; no constituye un proveedor multiactor.
-Revision66 conecta esta captura con [ventanas/tasas SELF](LINUX_NETWORK_WINDOW.md),
-sin publicar totales globales ni convertir IDs a procfs.
+Revision 65 adds a [mode scoped to the socket cookie](LINUX_NETWORK_NAMESPACE.md),
+with optional BTF and sticky rejection of mixed namespaces. The revision 64
+contract below describes the mode without that restriction; it is not a
+multi-actor provider. Revision 66 connects the capture to [SELF windows and
+rates](LINUX_NETWORK_WINDOW.md) without publishing global totals or converting
+IDs to procfs.
 
-## Alcance y autorizacion
+## Scope and authorization
 
-Sin argumento de autorizacion, `start(false)` no consulta BTF ni llama a BPF.
-`start(true)` solo descubre la identidad del proceso llamante: no acepta PID
-externo, cambio de UID ni filtro global. Usa BTF del kernel y syscalls BPF,
-sin ejecutar utilidades ni cargar una biblioteca de telemetria externa.
-Requiere soporte del kernel y permisos de carga/attach; EPERM/EACCES producen
-`permission_required`, no un contador cero. No instala paquetes, cambia sysctl,
-crea daemon ni fija objetos en bpffs. La autorizacion humana para la prueba
-WSL temporal y acotada sigue siendo la recibida el2026-10-18.
+Without authorization, `start(false)` neither queries BTF nor calls BPF.
+`start(true)` discovers only the calling process's identity: it accepts no
+external PID, UID change, or global filter. It uses kernel BTF and BPF syscalls
+without executing utilities or loading an external telemetry library. It
+requires kernel support and load/attach permissions. EPERM/EACCES yield
+`permission_required`, not a zero counter. It does not install packages, change
+sysctl, create a daemon, or pin objects in bpffs. The temporary, bounded WSL
+test remains covered by the human authorization received on 2026-10-18.
 
-El descubrimiento usa un programa RAW_TRACEPOINT no adjuntado y TEST_RUN local,
-mapa3 propio. TGID del kernel, UID inicial y start_boottime del lider deben ser
-exactos/validos antes de crear la captura. No se convierte getpid/start_ticks
-en identidad del kernel ni se acepta un BTF/contador estimado como exacto.
+Discovery uses an unattached RAW_TRACEPOINT program, local TEST_RUN, and its
+own three-entry map. The kernel TGID, initial-domain UID, and leader's
+start_boottime must be exact and valid before creating a capture. It does
+not turn getpid/start_ticks into kernel identity or accept estimated BTF or
+counters as exact.
 
-## Propiedad y estados
+## Ownership and states
 
-`stopped -> active -> detached -> stopped`; tambien `active -> stopped`.
-La sesion no se copia ni mueve. El API inyectable tiene contexto prestado que
-debe sobrevivirla. Sus operaciones de estado/lectura se serializan por el
-caller; no se ofrece acceso simultaneo seguro al mismo objeto.
+`stopped -> active -> detached -> stopped`; also `active -> stopped`.
+The session cannot be copied or moved. The injectable API borrows context
+that must outlive it. The caller serializes state and read operations;
+concurrent access to the same object is not guaranteed safe.
 
-Antes de adjuntar, carga todos los programas clasificados inet_sendmsg,
-sock_recvmsg e inet6_sendmsg contra un mapa9 nuevo y la identidad SELF fija.
-Fallo o excepcion durante inicio revierte todos los recursos ya adquiridos.
-El mapa/programa temporales de identidad se cierran antes de adjuntar. fd0 es
-valido y tambien se cierra. Cada descriptor se retira de propiedad antes de
-cerrarlo; no se reintenta close ante EINTR ni se cierra dos veces.
+Before attaching, it loads all classified inet_sendmsg, sock_recvmsg, and
+inet6_sendmsg programs against a fresh nine-entry map and the fixed SELF
+identity. A failure or exception during startup releases all resources already
+acquired. The temporary identity map and program close before attachment.
+FD 0 is valid and is also closed. Ownership is cleared before closing each
+descriptor; close is neither retried after EINTR nor called twice on the
+same descriptor.
 
-`detach()` cierra enlaces en orden inverso y despues programas; retiene el mapa
-para inspeccion. No promete drenaje portable de escritores arbitrarios que ya
-estuvieran ejecutandose; el lector conserva la guarda de calidad. La prueba
-de mapa congelado usa trafico terminado antes de detach, seguido de trafico
-nuevo. `stop()` cierra tambien el mapa, borra identidad y es idempotente.
-Destructor hace stop. No hay objetos persistentes tras terminar el proceso.
-No se reinicia mientras se posee mapa, ni siquiera detached: primero stop.
-Despues de fork el hijo debe cerrar su copia con stop; la identidad heredada
-sigue siendo del creador, **no** se reetiqueta como trafico SELF del hijo.
+`detach()` closes links in reverse order and then programs, retaining the
+map for inspection. It does not promise portable draining of arbitrary writers
+already executing; the reader retains the quality guard. The frozen-map test
+uses traffic completed before detach, followed by new traffic. `stop()`
+also closes the map, clears identity, and is idempotent. The destructor calls
+stop. No objects persist after the process exits. A session cannot restart
+while it owns a map, even when detached; stop first. After fork the child
+must close its copy with stop. The inherited identity remains the creator's
+and is **not** relabeled as the child's SELF traffic.
 
-## Lectura y limites
+## Reads and limits
 
-Cuatro acumulados uint64 de payload instrumentado: TCP envio/recepcion y UDP
-envio/recepcion. No son tasas, bytes de interfaz, ACK ni cobertura total de red.
-PEEK/TRUNC/ERRQUEUE positivos quedan excluidos y contados por separado. Se
-conservan identidad, calidad sticky, overflow y secuencia del
-[productor anterior](LINUX_NETWORK_QUALITY.md). Lectura con fences seq_cst y
-doble guarda escritor/secuencia, hasta8intentos; ocupado, movimiento, fallo de
-calidad, overflow o lookup denegado devuelven ausencia, no0 inventado. Cero
-conocido solo se devuelve de un mapa leido coherentemente. Una lectura ausente
-no desmonta la captura: caller/destructor siguen siendo responsables.
+Four uint64 cumulative counters report instrumented payload: TCP send/receive
+and UDP send/receive. They are not rates, interface bytes, ACKs, or complete
+network coverage. Positive PEEK/TRUNC/ERRQUEUE results remain excluded and
+are counted separately. The [earlier producer's](LINUX_NETWORK_QUALITY.md)
+identity, sticky quality, overflow, and sequence checks are retained. Reads
+use seq_cst fences and writer/sequence checks at both ends, with up to eight
+attempts. Contention, counter movement, quality failures, overflow, or denied
+lookup yield absence, not invented zero. A known zero is returned only from
+a coherently read map. An absent read does not tear down capture; the caller
+and destructor remain responsible.
 
-El soporte available de una lectura significa coherencia de esos contadores
-instrumentados, **no** captura completa de toda la red. Revision64 no resolvia
-socket netns cookie; revision65 anade restriccion declarada de un namespace,
-no buckets dinamicos. Siguen pendientes join exacto procfs/apps/usuarios, multiactor, sendfile/splice/
-io_uring y otros caminos no certificados, integracion con reductor/Monitor ni
-ventanas/historial. No publica red total en ProcessInfo/UserSession. No se
-inventa cookie a partir del inode del namespace. H04/J04 siguen pendientes.
-La coherencia nativa se valida en WSL x86_64, no en todos los kernels/arquitecturas.
+An available read means those instrumented counters are coherent, **not**
+that the entire network is captured. Revision 64 did not resolve the socket
+netns cookie. Revision 65 adds a declared single-namespace restriction, not
+dynamic buckets. Exact joins to procfs/apps/users, multiple actors, unverified
+paths such as sendfile/splice/io_uring, reducer/Monitor integration, and
+windows/history remained pending at this checkpoint. The session does not
+publish total network usage in ProcessInfo/UserSession or invent a cookie
+from a namespace inode. H04/J04 remain pending here. Native coherence is
+validated on WSL x86_64, not every kernel or architecture.
 
-## Pruebas
+## Tests
 
-`tests/linux_network_session.cpp` usa API inyectada sin privilegios/captura:
-14 puntos de fallo y excepcion, identidad invalida, permiso, fd0, estimados,
-lecturas ocupadas/movidas/overflow, orden de cierre, destructor y reinicio.
-CTest mantiene asserts activos en Release y timeout20s.
+`tests/linux_network_session.cpp` uses an injected API with no privileges or
+capture. It covers 14 failure and exception points, invalid identity, permission,
+FD 0, estimated values, busy/moving/overflow reads, close order, destruction,
+and restart. CTest keeps Release assertions enabled and uses a 20-second timeout.
 
-`pcinsight-linux-network-session-native --authorized-self-session` es manual,
-**no CTest**. Sin bandera retorna77 sin cargar sondas. El modo autorizado usa
-solo loopback propio IPv4/IPv6 TCP/UDP con send/sendto/sendmsg, peeks excluidos,
-hijo privado excluido y threads propios; verifica detach/stop/reinicio y cuenta
-descriptores antes/despues. Watchdog20s y timeouts de sockets2s acotan el ensayo.
-Unavailable/exit77 nunca se cuenta como positivo.
+`pcinsight-linux-network-session-native --authorized-self-session` is manual,
+**not CTest**. Without the flag it returns 77 without loading probes. The
+authorized mode uses only its own IPv4/IPv6 TCP/UDP loopback with
+send/sendto/sendmsg, excluded peeks, an excluded private child, and its own
+threads. It verifies detach, stop, restart, and descriptor counts before and
+after. A 20-second watchdog and 2-second socket timeouts bound the run.
+Unavailable or exit 77 never counts as a positive result.
 
-Verificacion2026-10-21: Linux Release116/116, prueba inyectada20/20 repeticiones,
-consumidor instalado reconstruido y ejecutado exit0. Prueba nativa autorizada
-exit0: TCP6144/6144B,UDP384/384B,12peeks excluidos, hijo excluido, mapa sin cambios
-por trafico posterior a detach, stop/reinicio y sin fuga de FD. Sin bandera,
-retorno77 confirmado directamente. Windows no se compilo ni ejecuto en esta unidad.
-Logs `work/network-session-{suite,repeat,native,no-optin,install,consumer}-linux.log`.
-Build inicial aviso clock-skew de0.0062s en dependencia startup-reset ajena al
-componente; build verificado posterior sin warnings. El primer envoltorio de
-comprobacion de exit77 fallo por quoting de shell, no por activar captura;
-ejecucion directa y lectura de LASTEXITCODE confirmaron77. No se oculto el fallo.
+Verification on 2026-10-21: Linux Release 116/116, injected test repeated
+20/20 times, and an installed consumer rebuilt and exiting 0. The authorized
+native test exited 0: TCP 6,144/6,144 B, UDP 384/384 B, 12 excluded peeks,
+the child excluded, the map unchanged by traffic after detach, verified
+stop/restart, and no FD leaks. Exit 77 was confirmed directly without the
+flag. Windows was neither built nor run for this unit. Logs:
+`work/network-session-{suite,repeat,native,no-optin,install,consumer}-linux.log`.
+The initial build warned of 0.0062 s clock skew in an unrelated startup-reset
+dependency. The verified later build had no warnings. The first wrapper
+checking exit 77 failed because of shell quoting, not because capture was
+enabled; a direct run and LASTEXITCODE confirmed 77. That failure was retained.

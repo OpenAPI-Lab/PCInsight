@@ -1,7 +1,8 @@
 # Optional selected exit disk recovery in the Linux recorder
 
 Update108: the same optional path now recovers CPU when a compatible scheduler
-baseline succeeds; see STARTUP_SCHEDULER_CPU.md. Legacy procfs fallback still
+baseline succeeds; see [scheduler CPU accounting](STARTUP_SCHEDULER_CPU.md).
+The legacy procfs fallback still
 retains CPU as a lower bound. The106 disk integration described below remains
 valid; it is no longer a universal statement that CPU final is unused.
 
@@ -40,7 +41,7 @@ kernel/procfs pidfd joins and attachment. The reader then inherits105's target
 identity, observer/boot/euid/fork guards, one-shot publication and coverage limits.
 It checks read_bytes+write_bytes overflow before exposing a total.
 
-On poll, a retained final record supplies cumulative DISK only. The recorder
+In revision 106, on poll, a retained final record supplies cumulative DISK only. The recorder
 uses the latest observed procfs CPU as a LOWER BOUND, not scheduler-runtime ns.
 It calls `StartupImpactObserver::finish_partial_process`, which always closes
 with sampling_gap=true/window_complete=false, even after a full elapsed window.
@@ -83,8 +84,9 @@ unlinked and private archives/directories removed by the test.
 
 No permanent startup entries or real apps/services are activated. Diagnostic
 counters exit_disk_* are serialized since107 in optional archive v2 metadata
-(STARTUP_DIAGNOSTICS.md); v1 metadata remains unknown. I07 still
-needs compatible CPU baseline/final integration, never-preselected short lifetimes,
-reliable automatic-startup origin. Aggregate durable diagnostics are now included,
+([startup diagnostics](STARTUP_DIAGNOSTICS.md)); v1 metadata remains unknown.
+At this checkpoint, I07 still needed compatible CPU baseline/final integration
+(added in update 108), coverage of never-preselected short lifetimes, and reliable
+automatic-startup origin. Aggregate durable diagnostics are now included,
 not proof of complete discovery. Existing
 untrusted GIO hints do not become reliable merely because final disk was recovered.

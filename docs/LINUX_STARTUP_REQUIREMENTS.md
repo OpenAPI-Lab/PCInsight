@@ -1,65 +1,68 @@
-# N03: Startup Apps Linux para el GUI
+# N03: Linux startup apps for the GUI
 
-**Idioma:** Español · [English](LINUX_STARTUP_REQUIREMENTS.en.md)
+**Language:** [Español](LINUX_STARTUP_REQUIREMENTS.es.md) · English
 
-Revisión 163, 2026-11-06. Traza R15 y Run new task a I01–I07/L01. Separar
-configuración, elegibilidad en el contexto observado e impacto observado:
-una entrada habilitada puede no ser elegible; una elegible puede no arrancar;
-un impacto histórico no prueba que el login actual la haya iniciado.
+Revision 163, 2026-11-06. Maps R15 and Run new task to I01–I07/L01.
+Keep configuration, eligibility in the observed context, and observed impact
+separate. An enabled entry may not be eligible; an eligible entry may not
+launch. Historical impact does not prove the current login launched it.
 
-## Inventario y campos
+## Inventory and fields
 
-Leer `Monitor::sample` o `Sampler` con `include_startup_entries=true`. El
-inventario XDG conserva el archivo efectivo por nombre y precedencia: una
-copia personal que enmascara la del sistema no autoriza a saltar a esta última.
-Se usa el contexto del caller; no es censo de otros usuarios ni de todos los
-mecanismos de inicio. El vector no trae un Metric de completitud: vacío no
-certifica que no exista autostart. [Precedencia](XDG_PRECEDENCE.md),
-[pruebas](../tests/linux_startup_inventory.cpp).
+Read through `Monitor::sample` or `Sampler` with
+`include_startup_entries=true`. XDG inventory preserves the effective file
+by name and precedence. A personal copy that masks the system copy does
+not authorize falling back to the system copy. The inventory uses the
+caller's context and does not cover other users or all startup mechanisms.
+The vector has no completeness Metric; an empty vector does not prove
+there is no autostart. [Precedence](XDG_PRECEDENCE.md),
+[tests](../tests/linux_startup_inventory.cpp).
 
-| Dato | API / unidad | Alcance y evidencia |
+| Data | API / unit | Scope and evidence |
 | --- | --- | --- |
-| Name / ID / fuente | `StartupEntry.name/id/source`, texto | Etiqueta de inventario e ID de la fuente `.desktop` efectiva. No usar nombre comercial como clave ni tomar un ID viejo como autorización. `command` es metadata, no `argv`. [Precedencia](XDG_PRECEDENCE.md). |
-| Enabled / disabled | `status`, enum | Flags de configuración; `unknown` no equivale a disabled. No muestra procesos running ni certifica el comportamiento del escritorio. [Flags](LINUX_STARTUP.md), [pruebas](../tests/linux_startup.cpp). |
-| Elegibilidad | `xdg_standard_eligible`, Metric bool | Hidden, Type, OnlyShowIn/NotShowIn y TryExec en contexto del caller, entre comprobaciones estándar. No ejecuta TryExec/Exec. Distinguir false conocido de ausencia. [Contrato](XDG_ELIGIBILITY.md), [pruebas](../tests/linux_startup_eligibility.cpp). |
-| Condición adicional | `autostart_condition_satisfied`, Metric bool | Predicado separado, no prueba de soporte del gestor o lanzamiento. Sin clave: true; sintaxis/fuente sin soporte: desconocido. [Archivo](XDG_FILE_CONDITION.md), [GSettings](XDG_GSETTINGS.md), [sesión](XDG_SESSION_CONDITION.md), [pruebas](../tests/linux_startup_condition.cpp). |
-| Publisher | `publisher_label`, texto | Editor/desarrollador declarado de AppStream, no firmante verificado. Opt-in `include_linux_startup_publisher` junto al inventario; metadatos locales/libxml2 opcionales. No rellenar a partir de UID o `publisher` legacy. [Contrato](LINUX_STARTUP_PUBLISHER.md), [pruebas](../tests/linux_startup_publisher.cpp). |
-| Startup impact | `observed_startup_impact`, categoría; `impact_scope`, texto | Mostrar soporte y alcance; el shorthand `impact` no sustituye el Metric. Not measured no significa none; una medición none no demuestra impacto cero en todo el login. [Medición](STARTUP_IMPACT.md), [pruebas](../tests/startup_impact.cpp). |
-| Recursos de impacto | `observed_startup_cpu_time` ns, `observed_startup_disk_bytes` B, `observed_startup_interval` duración monotónica | Deltas de ventana observada; CPU no es porcentaje, disco no es velocidad física, intervalo no es fecha. Un overlay histórico puede dejarlo ausente. No sumar múltiples grupos para fabricar un total. [Overlay](STARTUP_OVERLAY.md), [overlay histórico](STARTUP_BIRTH_OVERLAY.md), [pruebas](../tests/startup_birth_overlay.cpp). |
+| Name / ID / source | `StartupEntry.name/id/source`, text | Inventory label and ID of the effective `.desktop` source. Do not use a commercial name as a key or treat an old ID as authorization. `command` is metadata, not `argv`. [Precedence](XDG_PRECEDENCE.md). |
+| Enabled / disabled | `status`, enum | Configuration flags; `unknown` is not disabled. This does not show running processes or certify desktop behavior. [Flags](LINUX_STARTUP.md), [tests](../tests/linux_startup.cpp). |
+| Eligibility | `xdg_standard_eligible`, bool Metric | Hidden, Type, OnlyShowIn/NotShowIn, and TryExec in the caller's context, among the standard checks. It does not execute TryExec or Exec. Distinguish known false from absence. [Contract](XDG_ELIGIBILITY.md), [tests](../tests/linux_startup_eligibility.cpp). |
+| Additional condition | `autostart_condition_satisfied`, bool Metric | Separate predicate, not proof that the manager supports it or launched the entry. Missing key means true; unsupported syntax or source means unknown. [File](XDG_FILE_CONDITION.md), [GSettings](XDG_GSETTINGS.md), [session](XDG_SESSION_CONDITION.md), [tests](../tests/linux_startup_condition.cpp). |
+| Publisher | `publisher_label`, text | AppStream-declared publisher or developer, not a verified signer. Opt in with `include_linux_startup_publisher` alongside inventory; local metadata and libxml2 are optional. Do not substitute UID or the legacy `publisher`. [Contract](LINUX_STARTUP_PUBLISHER.md), [tests](../tests/linux_startup_publisher.cpp). |
+| Startup impact | `observed_startup_impact`, category; `impact_scope`, text | Show support and scope. The `impact` shorthand does not replace the Metric. Not measured is not none; measured none does not prove zero impact across the login. [Measurement](STARTUP_IMPACT.md), [tests](../tests/startup_impact.cpp). |
+| Impact resources | `observed_startup_cpu_time` in ns, `observed_startup_disk_bytes` in B, `observed_startup_interval` as a monotonic duration | Deltas for an observed window. CPU is not a percentage, disk is not physical throughput, and the interval is not a date. A historical overlay may leave these absent. Do not add groups to manufacture a total. [Overlay](STARTUP_OVERLAY.md), [historical overlay](STARTUP_BIRTH_OVERLAY.md), [tests](../tests/startup_birth_overlay.cpp). |
 
-La biblioteca conserva el papel de observadora. Las APIs explícitas de
-medición y overlay requieren asociaciones y contextos aceptados; no inferir
-causalidad de inicio por nombre, PID, ruta, proximidad al login o coincidencia
-de ID histórico. La captura temprana automática con causa no verificable
-permanece abierta en I07. No se instala ni activa un iniciador/recorder desde
-el ejemplo ni desde una lectura de inventario. [Decisión I07](STARTUP_EARLY_DECISION.md).
+The library remains an observer. Explicit measurement and overlay APIs
+require accepted associations and contexts. Do not infer launch causation
+from name, PID, path, proximity to login, or a matching historical ID.
+Automatic early capture without verifiable causation remains open in I07.
+Neither the example nor reading inventory installs or activates a launcher
+or recorder. [I07 decision](STARTUP_EARLY_DECISION.md).
 
-## Acciones y Properties
+## Actions and Properties
 
-| Acción | API | Qué comunicar al usuario |
+| Action | API | What to tell the user |
 | --- | --- | --- |
-| Properties | `get_startup_properties(entry.id)` | Solo consulta la fuente efectiva, no el ejecutable ni un diálogo del SO. `source_file_size_bytes` mide el `.desktop`; `fields` conserva orden, duplicados, grupo y valores raw. No interpretar esos valores como shell ni registrarlos por defecto. Tratar `stale_target` recargando inventario, no escogiendo otro destino. [Contrato](XDG_PROPERTIES.md), [pruebas](../tests/linux_startup_properties.cpp). |
-| Enable / Disable personal | `set_startup_enabled_for_current_user(id, enabled)` | Acción explícita: crea o edita el override personal, no el origen system. Un override ya existente conserva su personalización; recargar inventario porque el ID efectivo puede cambiar. No lanza, detiene ni vuelve elegible la aplicación por sí mismo. [Contrato](XDG_OVERRIDE.md), [pruebas](../tests/linux_startup_override.cpp). |
-| Edición directa | `set_startup_enabled(path, enabled)` | Edita precisamente el archivo indicado; con permisos sobre system puede afectar varios usuarios. No usar como fallback automático del toggle personal. [Contrato](LINUX_STARTUP.md). |
-| Restablecer a system | `reset_startup_for_current_user(personal_id)` | Acción explícita distinta de habilitar; requiere contraparte system válida, retira la copia personal de futuros logins y conserva respaldo en `startup_backup_path`. No restablece una entrada exclusivamente personal ni fuerza enabled. [Contrato](XDG_RESET.md), [pruebas](../tests/linux_startup_reset.cpp). |
-| Run new task | `launch_process(LaunchRequest)` | Acción separada y confirmada; no pasar `command` o `raw_value` directamente como shell/argv. Lanzar manualmente no demuestra origen de autostart. [Contrato](LINUX_LAUNCH.md). |
+| Properties | `get_startup_properties(entry.id)` | Queries only the effective source, not the executable or an OS dialog. `source_file_size_bytes` measures the `.desktop` file; `fields` preserves order, duplicates, groups, and raw values. Do not interpret the values as shell or log them by default. On `stale_target`, reload inventory rather than selecting another target. [Contract](XDG_PROPERTIES.md), [tests](../tests/linux_startup_properties.cpp). |
+| Enable / Disable for the current user | `set_startup_enabled_for_current_user(id, enabled)` | An explicit action that creates or edits the personal override, not the system source. An existing override keeps its customizations. Reload inventory because the effective ID may change. This action does not itself launch, stop, or make the application eligible. [Contract](XDG_OVERRIDE.md), [tests](../tests/linux_startup_override.cpp). |
+| Direct edit | `set_startup_enabled(path, enabled)` | Edits exactly the named file. With permission to edit a system file, it can affect several users. Do not use it as an automatic fallback for the personal toggle. [Contract](LINUX_STARTUP.md). |
+| Reset to system | `reset_startup_for_current_user(personal_id)` | Explicit action distinct from enabling. Requires a valid system counterpart, withdraws the personal copy from future logins, and preserves a backup in `startup_backup_path`. It does not reset a personal-only entry or force enabled. [Contract](XDG_RESET.md), [tests](../tests/linux_startup_reset.cpp). |
+| Run new task | `launch_process(LaunchRequest)` | Separate, confirmed action. Do not pass `command` or `raw_value` directly as shell input or `argv`. A manual launch does not prove an autostart origin. [Contract](LINUX_LAUNCH.md). |
 
-En mutaciones, un error posterior al cambio no siempre significa que no se
-aplicó: respetar diagnósticos y respaldo, recargar y no reintentar a ciegas.
-Ninguna acción se ejecuta por consultar o renderizar estas filas.
+For mutations, an error after the change does not always mean it was not
+applied. Respect diagnostics and backups, reload inventory, and do not
+retry blindly. Reading or rendering these rows does not perform actions.
 
-## Ejemplo SDK
+## SDK example
 
-[linux_startup.cpp](../examples/linux_startup.cpp) usa el SDK público. Sin
-argumentos muestra ayuda. `--sample` lee inventario Linux sin activar publisher
-opcional ni medición; `--properties ID` consulta de solo lectura un ID efectivo
-e imprime claves y grupos, sin valores raw ni comando. `--self-test` verifica
-desconocido, enabled pero no elegible, impacto none y CPU cero conocidos,
-tamaño legacy no promovido, claves duplicadas y redacción. El
-[consumidor externo](../tests/startup_consumer/CMakeLists.txt) usa el SDK instalado;
-su CMake no impone el del GUI. No hay cambios de ABI ni de biblioteca productiva.
+[linux_startup.cpp](../examples/linux_startup.cpp) uses the public SDK.
+Without arguments it shows help. `--sample` reads Linux inventory without
+enabling optional publisher lookup or measurement. `--properties ID` reads
+an effective ID and prints keys and groups, without raw values or the command.
+`--self-test` covers unknown, enabled but ineligible, known none impact
+and zero CPU, legacy size not promoted, duplicate keys, and redaction.
+The [external consumer](../tests/startup_consumer/CMakeLists.txt) uses the
+installed SDK. Its use of CMake does not require CMake in the GUI.
+No ABI or production-library changes.
 
-Verificación: Linux Release 196/196, dos pruebas del ejemplo repetidas diez
-veces, diez recorridos MSVC portables, 29 enlaces locales comprobados y
-consumidor del SDK instalado con self-test y muestra exit0. Logs
-`work/startup-contract-*`. Esto no valida un nuevo inicio gráfico ni cierra I07.
+Verification: Linux Release passed 196/196 tests. Both example tests were
+repeated ten times, ten portable MSVC runs passed, and 29 local links were
+checked. The installed SDK consumer exited 0 in self-test and sample modes.
+Logs: `work/startup-contract-*`. This does not validate a new graphical
+login or close I07.

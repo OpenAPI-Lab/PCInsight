@@ -1,91 +1,101 @@
-# Identidad temporal de procesos e hilos de una traza
+# Temporal identity of processes and threads in a trace
 
-Revision62 agrega [correlacion por IRP](WINDOWS_DISK_CORRELATION.md) con pruebas
-inyectadas y guarda la identidad al iniciar I/O. Sigue sin productor ETW de
-ciclos/inicio ni adaptador de Monitor; el pendiente de correlacion de este
-documento describe el estado historico de revision61.
+Revision 62 adds [IRP correlation](WINDOWS_DISK_CORRELATION.md) with
+injected tests and captures identity at I/O initiation. There is still no
+ETW producer for lifecycle or initiation events and no Monitor adapter.
+The pending correlation work below describes the historical revision 61 state.
 
-Revision61, M02, 2026-10-21. src/windows_trace_identity.hpp/.cpp implementa el
-indice temporal privado WindowsTraceIdentity, portable y probado sin capturar
-ETW ni solicitar UAC. NO es aun un productor de eventos, mapa vivo del sistema,
-metrica de Monitor o solucion completa de disco/red por proceso.
+Revision 61, M02, 2026-10-21. src/windows_trace_identity.hpp/.cpp implements
+the private WindowsTraceIdentity temporal index. It is portable and was
+tested without capturing ETW or requesting UAC. It is not yet an event
+producer, a live system map, a Monitor metric, or a complete per-process
+disk/network solution.
 
-## Identidad y cobertura
+## Identity and coverage
 
-Entrada: vidas de procesos PID/inicio/fin y vidas de hilos TID/PID/inicio de
-generacion del proceso/inicio/fin, en un solo reloj QPC y epoca de captura.
-Fin0 representa vivo hasta el watermark que garantiza el caller, no infinito.
-La identidad devuelta contiene epoca, PID, TID y ambos inicios. Estos numeros
-NO son FILETIME de Windows, ni tokens para terminate_process_checked ni otras
-acciones. No convertir ticks QPC a una identidad de accion por redondeo.
+Inputs are process lifetimes (PID/start/end) and thread lifetimes
+(TID/PID/process-generation start/start/end), on one QPC clock and capture
+epoch. End 0 means alive through the caller-guaranteed watermark, not
+indefinitely. Returned identity includes epoch, PID, TID, and both start
+times. These numbers are not Windows FILETIME values or tokens for
+terminate_process_checked or other actions. Do not convert QPC ticks into
+an action identity by rounding.
 
-replace requiere complete=true solo cuando el futuro productor ya haya
-reconciliado cobertura de ciclos de vida y perdida/desorden hasta el watermark.
-El indice no establece esa propiedad; un contador ETW de perdida0 por si solo
-no la demuestra. complete=false borra respuestas anteriores y deja unavailable.
-Tras una perdida el caller debe reconstruir cobertura/epoca apropiada, nunca
-seguir usando el mapa previo como si fuera completo. La epoca la administra
-el caller; no es un identificador global autenticado ni persistente.
+Set complete=true for replace only when the future producer has reconciled
+lifecycle coverage, loss, and out-of-order events through the watermark.
+The index does not establish this condition, and a zero ETW loss count
+alone does not prove it. complete=false clears prior answers and leaves
+the index unavailable. After a loss, the caller must rebuild coverage
+with the appropriate epoch instead of treating the previous map as
+complete. The caller manages the epoch; it is not a globally authenticated
+or persistent identifier.
 
-Cada reemplazo admite hasta100000 registros totales proceso+hilo. Construye
-tablas temporales, ordena por inicio y publica solo tras validar todo. Entrada
-invalida/exceso o excepcion de asignacion no conserva respuestas anteriores.
-No mezcla capturas parciales ni recorta los registros excedidos silenciosamente.
-Conjuntos completos vacios son ready sin respuestas, no captura completa del SO
-inferida por ausencia de procesos. El objeto no es thread-safe: usarlo en el
-hilo recolector o con sincronizacion externa durante reemplazo/consulta.
+Each replacement accepts up to 100,000 combined process and thread records.
+It builds temporary tables, sorts by start time, and publishes only after
+validating everything. Invalid or oversized input and allocation exceptions
+clear prior answers. The index does not mix partial captures or silently
+truncate excess records. Empty complete sets are ready with no answers;
+the absence of processes does not imply a complete OS capture. The object
+is not thread-safe: use it on the collection thread or synchronize
+replacement and queries externally.
 
-Valida IDs, intervalos positivos/ordenados, fin no posterior al watermark,
-generacion de proceso existente y contencion de cada hilo en su proceso.
-Duplicados exactos y solapamientos de generaciones de un PID/TID invalidan el
-reemplazo entero. Hilos de TIDs distintos pueden coexistir. Watermark regresivo
-en la misma epoca activa invalida; una epoca nueva es espacio separado.
-No inventa finales de hilo ausentes a partir de un proceso ya terminado.
+Validation checks IDs, positive and ordered intervals, ends no later than
+the watermark, an existing process generation, and containment of each
+thread within its process. Exact duplicates and overlapping generations
+of one PID or TID invalidate the entire replacement. Different TIDs can
+coexist. A backward watermark in the same active epoch invalidates the
+replacement; a new epoch is a separate namespace. Missing thread ends
+are not inferred from a process that has already ended.
 
-## Consulta de emisor y operaciones tardias
+## Issuer lookup and late operations
 
-owner_at_initiation(TID,issued_qpc) consulta la generacion que corresponde al
-**inicio real de la operacion**, no a la recepcion del callback ni a la
-finalizacion. No abre procesos/hilos actuales para resolver eventos anteriores.
-owner_for_interval exige que todo [inicio,fin] pertenezca a las mismas vidas.
-Es conservador: cruces de terminacion/reuso o limites exactos de inicio/fin/
-watermark quedan sin respuesta, sin elegir arbitrariamente una generacion.
+owner_at_initiation(TID,issued_qpc) looks up the generation at the
+**actual start of the operation**, not at callback delivery or completion.
+It does not open current processes or threads to resolve older events.
+owner_for_interval requires the entire [start,end] interval to belong to
+the same lifetimes. It is conservative: crossing termination or reuse, or
+landing exactly on a start, end, or watermark boundary, yields no answer
+instead of arbitrarily choosing a generation.
 
-Por ejemplo, TID7 de PID10/generacion100 emite en150 y termina en240. Luego
-TID7/PID10 se reutiliza en una generacion300, y la operacion anterior termina
-en350. Consultar solo350 seleccionaria el proceso nuevo: seria incorrecto.
-La consulta de inicio150 conserva la identidad anterior; exigir el intervalo
-150..350 devuelve unknown. Para contar una finalizacion despues de terminar
-su emisor, el futuro correlador debe guardar la identidad al inicio, asociarla
-con la operacion y controlar reuso/duplicados/perdidas antes de completarla.
+For example, TID 7 of PID 10, generation 100, issues an operation at 150
+and exits at 240. TID 7/PID 10 are then reused in generation 300, and the
+earlier operation completes at 350. Looking up only 350 would incorrectly
+select the new process. A lookup at initiation time 150 keeps the earlier
+identity; requiring the interval 150..350 yields unknown. To count a
+completion after its issuer exits, the future correlator must capture
+identity at initiation, associate it with the operation, and handle reuse,
+duplicates, and loss before completing the match.
 
-Esto NO se conecta automaticamente al [decoder de completions](WINDOWS_DISK_EVENTS.md):
-ese decoder actual no proporciona el inicio de la operacion ni correlacion IRP.
-No sustituir ese dato faltante por la hora de completion, tiempo de llegada,
-hora actual ni una resta de latencia no validada. Tampoco usar DCStart/DCEnd
-como fecha exacta de nacimiento sin reconciliar los limites de observacion.
+This does not automatically connect to the [completion
+decoder](WINDOWS_DISK_EVENTS.md). At that revision the decoder did not
+provide operation initiation or IRP correlation. Do not substitute
+completion time, arrival time, current time, or a subtraction based on
+unvalidated latency for missing initiation time. Do not treat DCStart/DCEnd
+as exact birth times without reconciling the observation boundaries.
 
-## Pruebas y siguiente integracion
+## Tests and next integration step
 
-tests/windows_trace_identity.cpp usa fixtures portables, sin APIs de captura:
-PID/TID reutilizados, proceso/hilo equivocado, lookup tardio, intervalos cruzados,
-limites coincidentes, fin abierto, desconocido/complete=false/reset, desorden de
-entrada, duplicados/solapamientos, contencion, invalidos/negativos, watermark
-regresivo, cambio de epoca, int64max sin aritmetica desbordada, conjuntos vacios,
-limite exacto100000/excedido y recuperacion. Oraculo lineal independiente para
-20000 consultas contrasta el indice por busqueda binaria.
+tests/windows_trace_identity.cpp uses portable fixtures, without capture
+APIs. They cover PID/TID reuse, the wrong process or thread, late lookups,
+crossing intervals, exact boundaries, open ends, unknown/complete=false/reset,
+unordered inputs, duplicates and overlaps, containment, invalid and negative
+values, backward watermarks, epoch changes, int64max without overflow, empty
+sets, the exact 100,000-record limit and excess, and recovery. An independent
+linear oracle checks 20,000 queries against the binary-search index.
 
-No se inicio ETW ni se reintento la elevacion MSVC cancelada en revision60.
-Falta producir/reconciliar eventos de ciclos de vida e inicio de I/O, correlacion
-de operaciones, cobertura/drenaje y adaptador publico opt-in. M02 permanece E.
-No cambia API/layout/ABI/vtable/persistencia publica ni agrega dependencias.
-Suites Release finales Windows135/135 con MinGW y MSVC, Linux114/114;
-20repeticiones del indice en cada uno de los tres entornos y tres consumidores
-instalados/reconstruidos/ejecutados exit0. Registros work/trace-identity-*.
-MSVC conserva D9025 esperado por /UNDEBUG en el build inicial del nuevo test.
+ETW was not started, and the MSVC elevation canceled in revision 60 was
+not retried. Producing and reconciling lifecycle and I/O initiation events,
+operation correlation, coverage and draining, and a public opt-in adapter
+were still pending. M02 remained E. No public API, layout, ABI, vtable, or
+persistence changes and no additional dependencies. Final Release suites:
+Windows 135/135 with MinGW and MSVC, Linux 114/114. Twenty index repetitions
+in each of the three environments and three installed external consumers
+rebuilt and run with exit code 0. Logs: work/trace-identity-*. The first MSVC
+build of the new test retained the expected D9025 warning due to /UNDEBUG.
 
-Fuentes de la decision: [Thread_TypeGroup1](https://learn.microsoft.com/en-us/windows/win32/etw/thread-typegroup1)
-documenta PID/TID del payload y diferencia Start/End de rundown;
+Decision sources: [Thread_TypeGroup1](https://learn.microsoft.com/en-us/windows/win32/etw/thread-typegroup1)
+documents payload PID/TID and distinguishes Start/End from rundown.
 [Process_TypeGroup1](https://learn.microsoft.com/en-us/windows/win32/etw/process-typegroup1)
-describe el alcance de vida de IDs; [DiskIo_TypeGroup2](https://learn.microsoft.com/en-us/windows/win32/etw/diskio-typegroup2)
-documenta inicio de I/O/IRP/hilo emisor. Este bloque no decodifica aun esas clases.
+describes ID lifetime scope. [DiskIo_TypeGroup2](https://learn.microsoft.com/en-us/windows/win32/etw/diskio-typegroup2)
+documents I/O initiation, IRPs, and issuing threads. This block does not yet
+decode those classes.

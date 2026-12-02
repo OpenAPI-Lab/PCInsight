@@ -1,102 +1,113 @@
-# L05/Linux: coordinador interno de autorización
+# L05/Linux: internal authorization coordinator
 
-Revisión146. Segunda pieza, tras preflight145. **Solo coordinación interna y
-fixtures de contrato**: no adaptador nativo, autenticación real, helper, daemon,
-socket público, regla polkit, elevación o ejecución privilegiada. No instala ni
-activa nada. No nueva API pública/layout/formato; Monitor/SystemActions intactos.
+Revision 146. The second component, after [revision 145 preflight](LINUX_PRIVILEGED_PREFLIGHT.md).
+**Internal coordination and contract fixtures only:** no native adapter, real
+authentication, helper, daemon, public socket, polkit rule, elevation, or
+privileged execution. Nothing is installed or activated. No new public API,
+layout, or format; Monitor/SystemActions are unchanged.
 
-## Flujo implementado
+## Implemented flow
 
-observe_privileged_authorization aplica preflight a la solicitud y reglas del
-mecanismo. Rechazo de scope/sintaxis/intención: cero callbacks. Faltan callbacks
-o configuración de UID de autoridad: sin consulta de autorización. No backend
-global ni predeterminado: una API vacía siempre rechaza.
+observe_privileged_authorization runs preflight on the request and mechanism
+rules. Scope, syntax, or intent rejection invokes zero callbacks. Missing
+callbacks or Authority UID configuration prevent an authorization query.
+There is no global or default backend; an empty API always rejects.
 
-Se obtiene un contexto available exacto del adaptador confiado: ID del bus,
-nombre único del solicitante/Authority, UIDs observados, generación de conexión y
-generación de política del mecanismo. Formato conservador de nombre único
-:decimal.decimal y GUID32 hex minúsculo; otros formatos se rechazan, no se adivinan.
-Nombres conocidos como org.freedesktop.PolicyKit1 no sustituyen al propietario
-único. UID desconocido/generación0/configuración ausente son rechazo.
+The trusted adapter supplies an exact available context: bus ID, unique
+requester and Authority names, observed UIDs, connection generation, and
+mechanism policy generation. Only the conservative unique-name format
+:decimal.decimal and a 32-character lowercase hexadecimal GUID are accepted.
+Other formats are rejected, not guessed. Well-known names such as
+org.freedesktop.PolicyKit1 do not replace the unique owner. An unknown UID,
+generation zero, or missing configuration causes rejection.
 
-UID de Authority debe coincidir con **expected_authority_uid del mecanismo**,
-no con UID arbitrario del cliente ni con0 hardcoded. Durante revisión se corrigió
-la primera condición root-only antes de entregar la unidad. polkitd puede operar
-como usuario de sistema sin privilegios; véase el
-[manual oficial de polkitd](https://polkit.pages.freedesktop.org/polkit/polkitd.8.html).
-Los tests cubren UID no-root y UID0 configurados explícitamente, mismatch y ausencia.
-Resolver/proteger esa configuración en el adaptador real sigue pendiente.
+The Authority UID must match the **mechanism's expected_authority_uid**, not
+an arbitrary client UID or hardcoded zero. The original root-only check was
+fixed during review before delivery. polkitd can run as an unprivileged system
+user; see the [official polkitd manual](https://polkit.pages.freedesktop.org/polkit/polkitd.8.html).
+Tests cover explicitly configured non-root UIDs and UID 0, mismatches, and
+missing values. Resolving and protecting this configuration in the real
+adapter remains pending.
 
-Solicitud/plan y contexto se copian antes del check; exactamente un check con
-subject, unidad y action_id fijos por verbo. Interacción permitida solo tras el
-preflight de intención explícita, no para muestras de datos. El adaptador DEBE
-obtener subject del transporte autenticado y vincular la respuesta a ESA llamada;
-no aceptar UID/PID/busname/cookie de payload. El coordinador no puede autenticar
-datos inventados por un adaptador malicioso o incorrecto.
+The request, plan, and context are copied before checking. Exactly one check
+uses the fixed subject, unit, and per-verb action_id. Interaction is allowed
+only after preflight confirms declared explicit intent, not for data samples.
+The adapter MUST obtain the subject from authenticated transport and bind the
+reply to THAT call. It must not accept a UID, PID, bus name, or cookie from
+the payload. The coordinator cannot authenticate data fabricated by a
+malicious or incorrect adapter.
 
-Después se reobserva el contexto. Cambio de bus/peer/UID/owner/generación de
-conexión/política, desconexión o fuente no-exacta -> resultado descartado. Para
-respuesta se requiere sender=owner fijado y serial de llamada no0 igual al
-reply-to serial. Es un contrato del adaptador, no parser D-Bus ni antirreplay
-criptográfico. El transporte deberá aportar seriales reales y correlación causal.
+The context is then observed again. Changes to bus, peer, UID, owner,
+connection generation, or policy generation, disconnection, or a non-exact
+source cause the result to be discarded. The reply sender must equal the
+pinned owner, and the nonzero call serial must match the reply-to serial.
+This is an adapter contract, not a D-Bus parser or cryptographic replay
+protection. The transport must supply real serials and causal correlation.
 
-Solo is_authorized true con is_challenge false y sin dismissed/retención/ID
-temporal produce authorization_observed. No autorizado/challenge/desestimado/
-retención -> observación false; falta de datos, binding inválido, error o excepción
--> UNKNOWN/rechazo, no false fabricado. Todas las rutas conservan check_attempted;
-sin reintentos ni caché entre solicitudes.
+Only is_authorized=true with is_challenge=false and no dismissal, retention,
+or temporary ID yields authorization_observed. Not authorized, challenge,
+dismissal, or retention yields an observed false. Missing data, invalid
+binding, errors, or exceptions yield UNKNOWN/rejection, not fabricated
+false. All paths preserve check_attempted. No retries or cross-request cache.
 
-`authorization` expresa aceptación conservadora del coordinador, NO una copia
-del booleano is_authorized de polkit: por ejemplo, true+retención en la respuesta
-se rechaza aquí y produce false. Sus notas explican esa distinción.
+`authorization` means the coordinator's conservative acceptance, NOT a copy
+of polkit's is_authorized boolean. For example, true with retention is
+rejected here and yields false. Notes explain that distinction.
 
-Polkit distingue autorización de challenge y define el subject system-bus-name y
-AllowUserInteraction por evento de usuario. Referencia primaria:
-[Authority API](https://polkit.pages.freedesktop.org/polkit/eggdbus-interface-org.freedesktop.PolicyKit1.Authority.html).
-Rechazar resultados retenidos/temporales es política conservadora de ESTE
-coordinador, no exigencia universal de polkit ni garantía de diálogo fresco.
-La política administrativa puede autorizar implícitamente sin interacción.
+Polkit distinguishes authorization from a challenge and defines the
+system-bus-name subject and AllowUserInteraction for user events. Primary
+reference: [Authority API](https://polkit.pages.freedesktop.org/polkit/eggdbus-interface-org.freedesktop.PolicyKit1.Authority.html).
+Rejecting retained or temporary results is THIS coordinator's conservative
+policy, not a universal polkit requirement or guarantee of a fresh prompt.
+Administrative policy can authorize implicitly without interaction.
 
-## Límites de seguridad y no despliegue
+## Security limits and no deployment
 
-Todos los structs/callbacks son internos y fabricables por tests C++; no son una
-frontera de privilegios. Report true es evidencia del adaptador, **no ticket**, no
-se consume por ningún ejecutor y no debe reutilizarse después. Tampoco protege
-contra desconexiones/cambios posteriores al último observe ni ABA. No autenticación
-de mensaje real, instalación de políticas, configuración root-owned cargada,
-deadline/cancelación de IPC ni resultado de acciones implementados aquí.
+All structs and callbacks are internal and can be constructed by C++ tests;
+they are not a privilege boundary. A true report is adapter evidence, **not a
+ticket**. No executor consumes it and it must not be reused. It also does
+not protect against disconnection or changes after the last observation, or
+against ABA. This unit does not implement real message authentication, policy
+installation, loading root-owned configuration, IPC deadlines or cancellation,
+or action results.
 
-El futuro adaptador debe confiar solo en conexión/bus de sistema apropiados,
-credenciales obtenidas del transporte, propietario real del nombre de Authority y
-configuración protegida; gestionar mensajes truncados/malformados, límites,
-seriales/timeouts/cancelación y cambios de owner. No completar con booleans de
-cliente o llamadas a pkexec. Los callbacks de pruebas no prueban esos requisitos.
-Acceso a request/reglas/contexto serializado por el host; snapshot no es atómico
-frente a escrituras concurrentes. Callbacks síncronos: sin deadline duro si bloquean.
+The future adapter must trust only the appropriate system connection and bus,
+credentials from the transport, the actual Authority name owner, and protected
+configuration. It must handle truncated and malformed messages, bounds,
+serials, timeouts, cancellation, and owner changes. Do not fill gaps with
+client booleans or pkexec calls. Test callbacks do not prove these requirements.
+The host serializes access to request, rules, and context. The snapshot is not
+atomic against concurrent writes. Callbacks are synchronous, with no hard
+deadline if they block.
 
-Antes de cualquier ejecutor, volver a comprobar selección/política/contexto y
-consumir autorización ligada a una sola operación en el mismo flujo. Aún falta
-ese diseño/integración; ningún objeto de esta unidad autoriza servicios reales.
-No se añaden operaciones fuera de la lista cerrada ni excepciones OpenRC/SysV.
+Before connecting any executor, revalidate selection, policy, and context
+and consume authorization bound to a single operation within the same flow.
+That design and integration remain pending; no object in this unit authorizes
+real services. No operations outside the closed list or OpenRC/SysV exceptions
+are added.
 
-## Evidencia y siguiente unidad
+## Evidence and next unit
 
-tests/linux_privileged_authorization.cpp: contexto válido simulado, no caché,
-intención/adapter/config ausentes sin check, nombres/UID/bus/generaciones inválidos,
-cambio de cada campo tras check, desconexión, sender/cookies erróneos, deny/challenge/
-dismissed/retained/temporary, respuesta estimated, excepción y mutación externa de
-request/reglas sin cambiar la copia. Positivos son fixtures, NO polkit autenticado.
+tests/linux_privileged_authorization.cpp covers valid simulated context, no
+cache, missing intent/adapter/configuration without a check, invalid names,
+UIDs, bus and generations, changes to each field after a check, disconnection,
+wrong sender or cookies, deny/challenge/dismissed/retained/temporary, estimated
+replies, exceptions, and external mutation of request/rules without changing
+the copy. Positive results are fixtures, NOT authenticated polkit.
 
-Validación146: Linux172/172 +20 repeticiones preflight/coordinador, MSVC10 puro,
-dos consumidores SDK relinkados exit0. Builds Linux inicial/final limpios. Logs
-work/privileged-authorization-*. No integración nativa con Authority ni helper.
+Revision 146 validation: Linux 172/172 plus 20 preflight/coordinator repetitions,
+ten pure MSVC runs, and two relinked SDK consumers exiting 0. Initial and final
+Linux builds were clean. Logs: work/privileged-authorization-*. No native
+Authority or helper integration.
 
-L05 sigue E, sin cerrar criterio compartido/UAC. Siguiente unidad: adaptador nativo
-de identidad y Authority sobre transporte verificado, con pruebas privadas aisladas
-y rechazos de protocolo, todavía sin instalar helper ni conectar ejecutor.
-K03 aplazada, OpenRC132 e I07 observador intactos.
+L05 remains E without closing the shared criterion or UAC. Next: a native
+identity and Authority adapter over verified transport, with isolated private
+tests and protocol rejection, still without installing a helper or connecting
+an executor. K03 remains deferred, OpenRC revision 132 is unchanged, and I07
+remains observer-only.
 
-Revisión147 añade [observación nativa de identidad](LINUX_PRIVILEGED_IDENTITY.md)
-desde un mensaje prestado del dispatch: checks nativos de socket/credenciales y
-consultas de identidad. Validación con ABI simulada/socket real privado, no un
-receptor real ni CheckAuthorization nativo; no elevar la evidencia146 retroactivamente.
+Revision 147 adds [native identity observation](LINUX_PRIVILEGED_IDENTITY.md)
+from a borrowed dispatch message, with native socket and credential checks
+and identity queries. Validation uses a simulated ABI and a real private
+socket, not a real receiver or native CheckAuthorization. Do not retroactively
+upgrade revision 146 evidence.

@@ -1,77 +1,86 @@
-# Proveedor NVIDIA NVML en Linux
+# NVIDIA NVML provider on Linux
 
-Revision21: auditoría/correcciones G06 en [LINUX_GPU_TELEMETRY.md](LINUX_GPU_TELEMETRY.md).
-La fusión exige ubicación PCI available y tuple de memoria NVML completo y
-coherente; no mezcla capacidad NVML con uso/libre DRM. Dedicated-used es alias
-explícito del used reportado; shared-used sigue ausente, no GTT renombrado.
-El diagnóstico público de inventario distingue cobertura parcial/vacía/ausente.
-Nuevo layout GpuInfo/SystemSnapshot0.x: recompilar TODOS. Verificación actual:
-Linux89/89,Windows107/107 y consumidores instalados reconstruidos exit0.
-La evidencia numérica anterior abajo es histórica, no cobertura física nueva.
+Revision 21: the G06 [GPU telemetry audit and fixes](LINUX_GPU_TELEMETRY.md)
+require an available PCI location and a complete, consistent NVML
+memory tuple for a merge. NVML capacity is not mixed with DRM used
+or free memory. Dedicated used explicitly aliases reported used;
+shared used remains absent and is not renamed GTT. The public inventory
+diagnostic distinguishes partial, empty, and unavailable coverage.
+Rebuild **all** consumers for the new 0.x GpuInfo/SystemSnapshot layout.
+Verification for this revision: Linux 89/89, Windows 107/107, and rebuilt
+installed consumers exited 0. The earlier numbers below are historical,
+not additional physical validation.
 
-## Alcance de esta unidad
+## Scope of this work
 
-Proveedor opcional integrado en `Monitor::sample` cuando `include_gpus=true`:
-inventario NVIDIA (UUID/modelo/PCI), versión del driver, utilización general,
-memoria framebuffer total/usada/libre y temperatura. No ejecuta `nvidia-smi`,
-no instala paquetes, no cambia clocks/políticas ni eleva permisos.
+An optional provider is integrated into `Monitor::sample` when
+`include_gpus=true`. It reports NVIDIA inventory (UUID, model, and PCI),
+driver version, overall utilization, total/used/free framebuffer
+memory, and temperature. It does not run `nvidia-smi`, install packages,
+change clocks or policies, or elevate privileges.
 
-La biblioteca usa `dlopen("libnvidia-ml.so.1", RTLD_NOW|RTLD_LOCAL)` y símbolos
-NVML versionados explícitamente. El driver debe proporcionar esa biblioteca:
-no hay dependencia de headers CUDA/NVML para compilar PCInsight. Se intentará
-la carga al primer muestreo GPU de cada Monitor; crear otro Monitor permite
-reintentar después de instalar/cambiar el driver. Sin NVML, el lector DRM sigue
-funcionando. Un Monitor conserva la biblioteca cargada hasta su destrucción.
+The library uses `dlopen("libnvidia-ml.so.1", RTLD_NOW|RTLD_LOCAL)` and
+explicitly versioned NVML symbols. The driver must provide that library.
+CUDA/NVML headers are not required to build PCInsight. Each Monitor
+attempts loading on its first GPU sample. Create another Monitor to
+retry after installing or changing the driver. The DRM reader continues
+to work without NVML. Monitor retains the loaded library until destruction.
 
-Cada lectura tiene init/shutdown equilibrados, incluso al fallar inventario o
-lanzarse una excepción. Las consultas no tienen timeout propio: un driver
-bloqueado puede demorar el muestreo. NVML puede compartir referencias de
-inicialización con otras bibliotecas del mismo proceso.
+Each read balances init and shutdown, including when inventory fails or
+an exception is thrown. Queries have no timeout of their own; a blocked
+driver can delay sampling. NVML can share initialization references with
+other libraries in the process.
 
-## Semántica y límites
+## Semantics and limits
 
-- Identidad por UUID; fallback PCI validado, nunca por índice efímero.
-- Asociación a DRM solo con PCI equivalente y único en ambos inventarios.
-  Se normalizan dominios de cuatro/ocho dígitos y mayúsculas/minúsculas.
-  Las asociaciones ambiguas permanecen separadas, sin sobrescribir otra GPU.
-- Memoria NVML v1: `used` incluye reserva del driver; no se confunde con consumo
-  de una app. Se exige total=free+used sin overflow ni valores sentinel.
-  El total es el framebuffer reportado, no una lectura independiente del BIOS.
-- Utilización es tiempo de kernels activos en la ventana del driver, no un
-  motor 3D/copy ni porcentaje de bytes asignados. No se inventan motores.
-- Errores por campo dejan el valor ausente; NO_PERMISSION produce
-  `permission_required`. Símbolos opcionales ausentes no destruyen inventario.
-  Un fallo de NVML no descarta un dato válido del lector DRM.
-- No ofrece reserva shared estilo Windows, fecha del driver ni contextos
-  OpenGL. Tampoco implementa enumeración MIG o telemetría de procesos GPU.
-  Productos/particiones con métricas no soportadas devuelven ausencia.
-- Inventario limitado a 4096 dispositivos; cadenas bounded con NUL obligatorio.
-  Errores/identidades ausentes permiten un inventario parcial diagnosticado
-  internamente. El API público actual no tiene un diagnóstico global de GPU
-  cuando no puede enumerarse ningún dispositivo.
+- Identity uses UUID, with validated PCI as fallback, never an ephemeral index.
+- DRM association requires equivalent, unique PCI addresses in both
+  inventories. Four- and eight-digit domains and letter case are normalized.
+  Ambiguous matches stay separate rather than overwriting another GPU.
+- NVML v1 memory: `used` includes driver reservation and is not app usage.
+  The provider requires total=free+used without overflow or sentinel
+  values. Total is reported framebuffer capacity, not an independent
+  BIOS reading.
+- Utilization is time with active kernels within the driver window,
+  not a 3D or copy engine or a percentage of allocated bytes.
+  No engines are fabricated.
+- Per-field errors leave values absent; NO_PERMISSION yields
+  `permission_required`. Missing optional symbols do not discard
+  inventory. NVML failure does not erase valid DRM data.
+- This provider offers no Windows-style shared reservation, driver date,
+  or OpenGL context. It does not implement MIG enumeration or GPU
+  process telemetry. Products or partitions without supported metrics
+  return absence.
+- Inventory is capped at 4,096 devices, and strings are bounded and must
+  be NUL-terminated. Errors or missing identity can yield partial
+  inventory with internal diagnostics. At the original checkpoint, the
+  public API had no global GPU diagnostic when it could enumerate no
+  devices; see the revision 21 update above.
 
-## Verificación y criterio de cierre
+## Verification and closure criterion
 
-2026-10-14: implementación y pruebas automáticas terminadas para el alcance
-anterior. Linux Release 9/9; Windows Release 21/21 (en Windows se prueba la lógica
-portable, no se carga un driver NVML Linux).
+On 2026-10-14, implementation and automated tests for the scope above
+were completed. Linux Release passed 9/9 and Windows Release passed 21/21.
+Windows tests portable logic and does not load a Linux NVML driver.
 
-Las pruebas cubren cero válido, límites, overflow/sentinel de memoria,
-permisos, GPU perdida, símbolos opcionales ausentes, dos GPU, identidades
-duplicadas/ambiguas, normalización PCI y balance init/shutdown. Además CTest
-carga un `.so` sintético con los nombres ABI reales y prueba `Monitor` completo
-con dos GPU. `LD_LIBRARY_PATH` se altera solo para ese proceso de prueba;
-la biblioteca sintética no se instala ni se incluye en el producto entregable.
+Tests cover valid zero, limits, memory overflow and sentinels,
+permissions, lost GPUs, missing optional symbols, two GPUs, duplicate
+or ambiguous identities, PCI normalization, and balanced init/shutdown.
+CTest also loads a synthetic `.so` with the actual ABI symbol names and
+tests the full `Monitor` with two GPUs. `LD_LIBRARY_PATH` is changed only
+for that test process. The synthetic library is neither installed nor
+included in the deliverable.
 
-**Validación física pendiente, no sección GPU completa:** el equipo disponible
-es AMD Radeon RX 7900 XT. Ubuntu WSL tiene `/dev/dxg`, pero no hay
-`libnvidia-ml.so.1` en las rutas del driver inspeccionadas ni NVML cargable.
-La ejecución nativa verificó ausencia de NVML y fallback, no métricas NVIDIA.
-Para verificar hardware se necesita Linux con NVIDIA y driver NVML disponible:
-ejecutar `pcinsight-nvml-tests` sin el entorno sintético de CTest y comprobar
-inventario y métricas reales; después comparar dos muestras de `Monitor`.
-No se cerrará por esta evidencia una subtarea que exija esa validación física.
+**Physical validation is pending; the GPU section is not complete.**
+The available system has an AMD Radeon RX 7900 XT. Ubuntu WSL exposes
+`/dev/dxg`, but `libnvidia-ml.so.1` was not present in the inspected
+driver paths and NVML could not be loaded. Native execution verified
+NVML absence and fallback, not NVIDIA metrics. Hardware verification
+requires Linux with an NVIDIA GPU and an available NVML driver. Run
+`pcinsight-nvml-tests` without CTest's synthetic environment, check
+real inventory and metrics, then compare two `Monitor` samples.
+This evidence does not close work that requires physical validation.
 
-Referencias primarias: [NVML](https://docs.nvidia.com/deploy/nvml-api/latest/index.html),
-[consultas y semántica](https://docs.nvidia.com/deploy/nvml-api/latest/api/group__nvmlDeviceQueries.html),
-[ABI publicada por NVIDIA](https://github.com/NVIDIA/go-nvml/blob/main/pkg/nvml/nvml.h).
+Primary references: [NVML](https://docs.nvidia.com/deploy/nvml-api/latest/index.html),
+[queries and semantics](https://docs.nvidia.com/deploy/nvml-api/latest/api/group__nvmlDeviceQueries.html),
+and [NVIDIA's published ABI](https://github.com/NVIDIA/go-nvml/blob/main/pkg/nvml/nvml.h).

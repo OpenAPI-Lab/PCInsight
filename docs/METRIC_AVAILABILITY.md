@@ -1,53 +1,56 @@
-# Disponibilidad, unidades e historial compatible (A01)
+# Availability, units, and compatible history (A01)
 
-Modelo para consumidores nuevos: `Metric<T>` con valor opcional, Support y nota.
-`metric_is_known(metric)` exige valor presente Y support available/estimated.
-Un0 presente cumple esa regla; un false medido también. No usar value_or(0)
-para decidir disponibilidad ni tratar permission_required como cero consumo.
+New consumers use `Metric<T>`, which has an optional value, Support, and a
+note. `metric_is_known(metric)` requires both a present value and support
+of available or estimated. A present zero qualifies, as does a measured false.
+Do not use value_or(0) to determine availability or treat permission_required
+as zero consumption.
 
-| Estado | Interpretación |
+| State | Interpretation |
 |---|---|
-| value presente + available | dato publicado por la fuente indicada |
-| value presente + estimated | dato/derivado con alcance o aproximación en note |
-| value ausente + permission_required | falta acceso; no afirma autorización para elevarse |
-| value ausente + unsupported | fuente desactivada/ausente/no implementada/inválida; leer note |
+| Present value + available | Data published by the indicated source |
+| Present value + estimated | Data or derived value with scope or approximation described in note |
+| Missing value + permission_required | Access is missing; this does not establish authorization to elevate |
+| Missing value + unsupported | Source is disabled, absent, unimplemented, or invalid; read note |
 
-available NO certifica exactitud física, autenticidad, atomicidad ni frescura.
-estimated NO significa cero ni admite ignorar límites de atribución. La ausencia
-no distingue automáticamente desactivado de error: esa razón sigue en note.
-Metric es agregado público y callers pueden construir estados incoherentes; el
-helper evita usarlos como conocidos. No modifica ni sanea todo SystemSnapshot.
-La vista de historial siguiente sí normaliza sus campos incoherentes.
+Available does not certify physical accuracy, authenticity, atomicity, or
+freshness. Estimated is not zero and does not justify ignoring attribution
+limits. Absence alone does not distinguish a disabled source from an error;
+the reason remains in note. Metric is a public aggregate, so callers can
+construct inconsistent states. The helper prevents those states from being
+treated as known; it does not modify or sanitize the entire SystemSnapshot.
+The history view below does normalize inconsistent fields within its scope.
 
-## Errores de acciones: un contrato distinto
+## Action errors follow a separate contract
 
-El resultado de una acción (`pcinsight/actions.hpp`) no es una métrica.
-Decidir por `ActionResult::error` (o `if (result)` para `ActionError::none`),
-no por el texto, el PID ni la presencia de una copia de seguridad. `message`
-y `Metric::note` son diagnósticos para mostrar o registrar, no códigos estables.
+An action result (`pcinsight/actions.hpp`) is not a metric. Check
+`ActionResult::error` (or `if (result)` for `ActionError::none`), not the
+text, PID, or presence of a backup. `message` and `Metric::note` are
+diagnostics to display or record, not stable codes.
 
-| `ActionError` | Qué hacer en el consumidor |
+| `ActionError` | What the consumer should do |
 |---|---|
-| `none` | Mostrar el éxito específico de la operación; por ejemplo, un job systemd completado no certifica que la aplicación esté lista. |
-| `not_supported` | Desactivar esa operación en ese contexto; no sustituirla automáticamente por otra más permisiva. |
-| `permission_denied` | Mostrar el rechazo. No elevar permisos automáticamente. |
-| `not_found`, `stale_target` | Refrescar el inventario. No repetir contra otro destino, ni reutilizar un PID sin verificar su identidad. |
-| `invalid_argument` | Revisar la solicitud antes de volver a enviarla. |
-| `system_error` | Consultar el estado y el diagnóstico antes de reintentar. Un error no garantiza que nada haya cambiado. |
+| `none` | Report the operation's specific success. For example, a completed systemd job does not certify that the application is ready. |
+| `not_supported` | Disable the operation in this context. Do not automatically substitute a more permissive operation. |
+| `permission_denied` | Show the denial. Do not elevate automatically. |
+| `not_found`, `stale_target` | Refresh inventory. Do not retry against a different target or reuse a PID without verifying identity. |
+| `invalid_argument` | Review the request before resubmitting it. |
+| `system_error` | Check state and diagnostics before retrying. An error does not guarantee that nothing changed. |
 
-En Linux, si el lanzamiento devuelve un PID de hijo directo, el llamador debe
-recolectarlo con `waitpid` incluso si falló el canal de error y el estado quedó
-incierto. Una copia de respaldo puede existir aunque falle la sincronización
-posterior de un cambio de inicio. Ni ese PID ni esa ruta convierten el error en
-éxito. La prueba `linux-sdk-result-contract` cubre el contrato de interpretación
-contra el SDK instalado y dos rechazos Linux sin despachar ninguna acción.
+On Linux, if launch returns a direct child PID, the caller must reap it with
+`waitpid` even if the error channel failed and the outcome is uncertain.
+A backup can exist even if synchronization after a startup change fails.
+Neither that PID nor that path turns an error into success. The
+`linux-sdk-result-contract` test checks interpretation against the installed
+SDK and covers two Linux denials without dispatching an action.
 
-## Reemplazo del historial ambiguo
+## Replacing ambiguous history
 
-Incluir `pcinsight/app_history.hpp`. `AppHistorySample` es la vista de lectura
-común, con `cpu_time`, `network_bytes` y `notifications` como Metric. Tiene
-id/name, period_start/period_end y origin (linux_observed, windows_observed,
-legacy_unverified, unspecified). Una instancia por defecto no mide tres ceros.
+Include `pcinsight/app_history.hpp`. `AppHistorySample` is the common
+read view, with `cpu_time`, `network_bytes`, and `notifications` as Metrics.
+It contains id/name, period_start/period_end, and origin (linux_observed,
+windows_observed, legacy_unverified, unspecified). A default instance
+does not measure three zeros.
 
 ```cpp
 pcinsight::SampleOptions options;
@@ -58,117 +61,130 @@ if (pcinsight::metric_is_known(view)) {
     for (const auto& app : *view.value) {
         if (pcinsight::metric_is_known(app.cpu_time)) {
             auto nanoseconds = app.cpu_time.value->count();
-            // CPU observado, no porcentaje ni tiempo retroactivo garantizado.
+            // Observed CPU time, not a percentage or guaranteed past usage.
         }
-        // Red/notificaciones ausentes: mostrar desconocido, no0.
+        // Missing network or notification data: show unknown, not zero.
     }
 }
 ```
 
-La sobrecarga de snapshot selecciona solo el informe nativo del build: Linux
-usa linux_app_history y Windows windows_app_history. Nunca combina plataformas
-ni recurre a snapshot.app_history legacy. Otros backends devuelven unsupported.
-Sobrecargas de los dos informes tipados permiten proyectar datos ya recibidos,
-también en otro sistema, sin invocar una API del sistema de origen.
+The snapshot overload selects only the build's native report: Linux uses
+linux_app_history and Windows uses windows_app_history. It never combines
+platforms or falls back to legacy snapshot.app_history. Other backends
+return unsupported. Overloads for the two typed reports project data
+already received, including on another system, without calling an API
+from the source OS.
 
-Es proyección, no captura/merge/suma. Preserva etiquetas, IDs, periodos, valores
-conocidos, soporte y notas de cada campo, y agrega origin. Mantiene periodos
-separados/orden, sin deduplicar por nombre/ruta. Los IDs conservan su ámbito de
-fuente y no prueban identidad de paquete. No sumar filas de varias fuentes o
-colecciones simultáneas como recursos distintos sin política del consumidor.
+This is a projection, not capture, merge, or summation. It preserves labels,
+IDs, periods, known values, support, and notes for each field, and adds
+origin. It keeps periods separate and in order without deduplicating by
+name or path. IDs retain their source scope and do not establish package
+identity. Do not add rows from multiple sources or simultaneous collections
+as distinct resources without a consumer policy.
 
-Informe con lista vacía conocida es válido, distinto de informe ausente. Campo
-con valor+unsupported/permission_required pierde el valor; conserva denegación
-cuando corresponde. Campo sin valor+available/estimated pasa a unsupported.
-Se anota incoherencia; CPU negativo se rechaza por campo sin borrar otras
-mediciones independientes válidas. No se clampa ni suma ningún contador.
+A known empty report list is valid and distinct from an absent report.
+A field with a value and unsupported or permission_required loses the
+value and keeps denial where appropriate. A field without a value but
+marked available or estimated becomes unsupported. Inconsistency is
+noted. Negative CPU time is rejected at the field level without discarding
+other valid independent measurements. No counter is clamped or summed.
 
-Límites por conversión:100000 filas,1MiB por id/name,16MiB de texto acumulado,
-sin IDs vacíos/NUL en textos, period_start no anterior a época y end>=start.
-Metadatos inválidos rechazan el informe entero, sin filas parciales. No hay
-overflow de duraciones al ordenar: se comparan time_points, no se restan.
-Copias asignan memoria; no hay presupuesto de bytes de todos los Metric/notas,
-deadline ni excepción de asignación convertida en dato. Caller sincroniza fuente.
+Per-conversion limits: 100,000 rows, 1 MiB per id/name, and 16 MiB of
+cumulative text. IDs cannot be empty, text cannot contain NUL, period_start
+cannot predate the epoch, and end must be at or after start. Invalid
+metadata rejects the whole report without partial rows. Sorting compares
+time_points rather than subtracting them, avoiding duration overflow.
+Copies allocate memory. There is no budget for the bytes of all Metrics
+and notes, no deadline, and no conversion of allocation exceptions into
+data. The caller synchronizes access to the source.
 
-## Legacy explícito, sin adivinar disponibilidad
+## Explicit legacy handling without guessing availability
 
-`LegacyAppHistoryEntry` es alias del AppHistoryEntry original, mismo tipo real,
-layout y símbolos. HistoryStore y snapshot.app_history usan el alias para señalar
-la frontera. AppHistoryEntry antiguo permanece por compatibilidad de código;
-NO es la vista recomendada para telemetría. Native Linux/Windows dejan ese vector
-vacío. No se elimina compatibilidad ni se inventa disponibilidad de un archivo.
+`LegacyAppHistoryEntry` is an alias for the original AppHistoryEntry, with
+the same actual type, layout, and symbols. HistoryStore and
+snapshot.app_history use the alias to mark the boundary. The original
+AppHistoryEntry remains for source compatibility but is not the recommended
+telemetry view. Native Linux and Windows leave that vector empty. The
+SDK neither removes compatibility nor invents availability from a file.
 
-HistoryStore sigue leyendo/escribiendo exactamente v1/v2, sin nuevas banderas.
-`import_legacy_history(loaded.entries)` produce vista legacy_unverified con
-identidades/periodos y TODOS los contadores desconocidos, incluso si el valor
-raw es0 o positivo. El formato no guardó soporte/procedencia; no se reconstruye
-esa evidencia. Payload raw sigue disponible en loaded.entries. CPU raw negativo
-o metadatos inválidos rechazan importación. No modifica el objeto de entrada,
-no sobrescribe el archivo ni migra contadores silenciosamente.
+HistoryStore still reads and writes exactly v1/v2, with no new flags.
+`import_legacy_history(loaded.entries)` produces a legacy_unverified view
+with identities and periods and **all** counters unknown, even when the raw
+value is zero or positive. The old format did not store support or provenance;
+that evidence cannot be recovered. The raw payload remains accessible in
+loaded.entries. Negative raw CPU time or invalid metadata rejects import.
+The import does not modify the input, overwrite the file, or silently
+migrate counters.
 
-AppHistorySample y LegacyAppHistoryEntry no son convertibles implícitamente.
-No guardar una vista en HistoryStore rellenando métricas ausentes con0.
-Quien aporta contadores nuevos conocidos a la API legacy asume su semántica
-explícitamente; no puede recuperar ese conocimiento de un archivo antiguo solo
-mirando sus números. El tipo legacy persiste números, no confianza.
+AppHistorySample and LegacyAppHistoryEntry are not implicitly convertible.
+Do not write a view to HistoryStore by replacing absent metrics with zero.
+A caller supplying new known counters to the legacy API takes responsibility
+for their semantics explicitly. Reading numbers from an old file cannot
+recover that knowledge. The legacy type persists numbers, not confidence.
 
-WindowsHistoryStore sí tiene formato separado que conserva disponibilidad de su
-informe Windows. No se añade LinuxHistoryStore ni persistencia del nuevo tipo
-común. H02 mantiene su alcance legacy; H04/H05/M08 siguen siendo captura real de
-red/notificaciones pendiente, no se cierran por existir campos o esta vista.
+WindowsHistoryStore has a separate format that preserves availability for
+its Windows report. This change does not add LinuxHistoryStore or
+persistence for the new common type. H02 retains its legacy scope.
+At this checkpoint, H04/H05/M08 still tracked actual network or notification
+capture. Adding fields or this view did not close those tasks.
 
-## Unidades y fronteras de compatibilidad
+## Units and compatibility boundaries
 
-Para reglas de continuidad de filas y conversiones del GUI, ver
-[unidades e identidad del SDK Linux](LINUX_SDK_UNITS_IDENTITY.md).
+For row continuity rules and GUI conversions, see
+[Linux SDK units and identity](LINUX_SDK_UNITS_IDENTITY.md).
 
-| API | Unidad / contrato |
+| API | Unit / contract |
 |---|---|
-| AppHistorySample.cpu_time | duración chrono::nanoseconds, CPU observado de su fuente |
-| network_bytes | bytes acumulados de la fuente, no bytes/s ni bits/s |
-| notifications | cuenta acumulada, no tasa ni historial retroactivo |
-| period_start/end | system_clock, periodos de captura; no cronómetro monotónico |
-| *_bytes de telemetría | bytes; GUI elige GB/GiB, sin escala implícita |
-| *_bytes_per_second | bytes/s según ventana del proveedor |
-| *_percent | puntos porcentuales, no fracción0..1; alcance según proveedor |
-| *_ghz / speed_mts | GHz / MT/s, no intercambiables entre sí |
+| AppHistorySample.cpu_time | chrono::nanoseconds duration, observed CPU time from its source |
+| network_bytes | Cumulative bytes from the source, not bytes/s or bits/s |
+| notifications | Cumulative count, not a rate or retroactive history |
+| period_start/end | system_clock capture periods, not a monotonic stopwatch |
+| *_bytes telemetry | Bytes. The GUI chooses GB or GiB; no implicit scaling |
+| *_bytes_per_second | Bytes/s over the provider's window |
+| *_percent | Percentage points, not a 0–1 fraction; scope depends on the provider |
+| *_ghz / speed_mts | GHz / MT/s; these are not interchangeable |
 
-No todos los porcentajes tienen el mismo denominador: CPU por proceso normaliza
-capacidad host y algunos informes DRM sumados pueden superar100. Conservar notas;
-no imponer un clamp global por el nombre de la unidad. Usar timestamps steady
-de Sampler para gráficas60s, no wall time para restar intervalos bajo saltos de reloj.
+Percentages do not all use the same denominator. Per-process CPU normalizes
+against host capacity, and some summed DRM reports can exceed 100. Retain
+notes rather than applying a global clamp based on the unit name. Use
+Sampler steady-clock timestamps for 60-second charts, not wall-clock
+subtraction that can be affected by clock jumps.
 
-Compatibilidad heredada pendiente de estabilización1.0: MemoryInfo.total_bytes
-puede ser placeholder0, preferir reported_total_bytes. CPU vendor/model texto
-preferir reported_vendor/reported_model. Detalles Linux de proceso y red tienen
-informes por campo; textos shorthand no prueban por sí solos disponibilidad.
-Totales de red legacy solo se emiten con contadores válidos en Linux, fila omitida
-no significa tráfico0. Startup/servicios/sesiones/GPU tienen sus límites en las
-tareas de proveedor abiertas. A01 cierra el contrato de modelo/reemplazo de
-historial documentado, NO la auditoría final de cada campo, toda cobertura de
-backends, compatibilidad1.0 o la matriz de requisitos N03.
+Legacy compatibility pending 1.0 stabilization: MemoryInfo.total_bytes may
+contain placeholder zero; prefer reported_total_bytes. Prefer
+reported_vendor/reported_model over the CPU vendor/model text fields. Linux
+process and network details provide per-field reports; shorthand text alone
+does not establish availability. Linux emits legacy network totals only for
+valid counters. An omitted row does not mean zero traffic. Startup, services,
+sessions, and GPU have limits documented in their open provider tasks. A01
+closes the documented model and history replacement contract, not the final
+audit of every field, complete backend coverage, 1.0 compatibility, or the
+N03 requirements matrix.
 
-Cambio aditivo0.x: alias/helper/nuevo header/tipo/funciones; sin nuevo layout de
-estructuras existentes ni cambio de bytes v1/v2. Recompilar consumidores que
-usen símbolos nuevos y enlazar biblioteca actual. Requisitos de recompilación
-por cambios previos de layout siguen vigentes. A05 (API/ABI1.0) permanece abierta.
+This is an additive 0.x change: an alias, helper, new header, type, and
+functions. Existing structure layouts and v1/v2 bytes do not change.
+Rebuild consumers that use new symbols and link the current library.
+Rebuild requirements from earlier layout changes still apply. A05 (1.0
+API/ABI) remains open.
 
-## Pruebas
+## Tests
 
-tests/app_history_api.cpp: defaults,0 conocido frente a ausencia, soporte/nota
-por campo y exterior, negativos/incoherencias/bounds/periodos/no parcial,
-proyecciones Linux/Windows, importación legacy conservadora y selección nativa.
-Static asserts prueban alias idéntico y que las vistas no se convierten a legacy.
-Monitor opt-in/opt-out nativo y consumidor instalado prueban API pública nueva.
-tests/history_store.cpp conserva formato/checksum/migración/merge/retención
-usando alias explícito. No captura red/notificaciones ni escribe automáticamente.
+tests/app_history_api.cpp covers defaults, known zero versus absence,
+support and notes at the field and outer levels, negative and inconsistent
+values, bounds, periods, rejection without partial results, Linux and Windows
+projection, conservative legacy import, and native report selection.
+Static assertions verify that the alias is identical and the views do not
+convert to legacy. Native Monitor opt-in and opt-out tests and an installed
+consumer exercise the new public API. tests/history_store.cpp preserves
+format, checksum, migration, merge, and retention coverage with the explicit
+alias. It neither captures network or notifications nor writes automatically.
 
-Verificacion2026-10-16: Linux83/83 y Windows103/103 Release; paquetes
-reinstalados, consumidores externos recompilados y ejecutados exit0. Native
-opt-in/opt-out y seleccion de origen comprobados en ambas plataformas. Build
-Linux final sin warnings; avisos iniciales de clock-skew en dependencias no
-persistieron al recompilar, no se alteraron relojes/archivos para ocultarlos.
-A01 cierra el criterio de reemplazo documentado del historial ambiguo; no se
-eliminan tipos legacy compatibles ni se declaran medidas ausentes como resueltas.
-El riesgo intermitente CPU registrado antes en N03 no queda diagnosticado porque
-esta suite paso; C03/E05 y hardware/CI conservan sus pendientes.
+Verification on 2026-10-16: Linux Release 83/83 and Windows Release 103/103.
+Packages were reinstalled, and rebuilt external consumers exited 0. Native
+opt-in, opt-out, and origin selection were verified on both platforms. The
+final Linux build had no warnings. Initial dependency clock-skew warnings
+did not recur after rebuilding; no clocks or files were changed to suppress
+them. A01 closes the documented criterion for replacing ambiguous history.
+It does not remove compatible legacy types or declare absent measurements
+resolved. This passing suite does not diagnose the earlier intermittent CPU
+risk recorded in N03. C03/E05, hardware validation, and CI remain open.

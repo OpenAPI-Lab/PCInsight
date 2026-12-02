@@ -1,121 +1,140 @@
-# Persistencia explícita de capturas de startup
+# Explicit persistence of startup captures
 
-Revision118: [PCISTART v3 para capturas de hijos](STARTUP_BIRTH_STORE.md) conserva
-claves/metricas/availability/ventanas/umbrales sin coercion al esquema legacy.
-Lectura v1/v2/v3, birth ausente en antiguos no equivale a vacio/zero. Recorder
-con watch_births ahora guarda v3; recompilar SDK y consumidores.
+Revision 118: [PCISTART v3 for child captures](STARTUP_BIRTH_STORE.md)
+preserves keys, metrics, availability, windows, and thresholds without
+coercing them into the legacy schema. The reader supports v1/v2/v3.
+Missing birth data in older files is not empty or zero. The recorder
+with watch_births now saves v3; rebuild the SDK and consumers.
 
-Revision107: StartupImpactArchive agrega diagnostics opcional. El recorder
-guarda diagnosticos historicos en v2; archivos v1 siguen legibles y conservan
-diagnostics AUSENTE, no contadores0. Recompilar consumidores por campos nuevos.
-Detalle de alcance y wire format: [STARTUP_DIAGNOSTICS.md](STARTUP_DIAGNOSTICS.md).
+Revision 107: StartupImpactArchive adds optional diagnostics. The recorder
+saves historical diagnostics in v2. v1 files remain readable and their
+diagnostics remain absent, not zero counters. Rebuild consumers for the
+new fields. See [startup diagnostics](STARTUP_DIAGNOSTICS.md) for scope
+and wire format.
 
-StartupImpactStore (startup_store.hpp) guarda/carga UNA captura histórica por
-archivo, sin utilidades externas, dependencias nuevas, thread de mantenimiento
-ni escrituras automáticas de Monitor. No reutiliza AppHistoryEntry: CPU/E/S de
-startup tienen identidad, intervalo, cobertura y confianza diferentes al historial
-acumulativo de aplicaciones. HistoryStore y sus archivos no se modificaron.
+StartupImpactStore (startup_store.hpp) saves and loads **one** historical
+capture per file. It does not use external tools or new dependencies,
+start a maintenance thread, or write automatically from Monitor. It
+does not reuse AppHistoryEntry: startup CPU and I/O have different
+identity, interval, coverage, and confidence from cumulative app history.
+HistoryStore and its files were not changed.
 
 ```cpp
 observer.close();
 pcinsight::StartupImpactArchive capture;
-capture.capture_id = "login-capture-2026-10-14"; // identidad elegida por el caller
+capture.capture_id = "login-capture-2026-10-14"; // Caller-chosen identity.
 capture.native_context = accepted_native_context;
 capture.recorded_at = std::chrono::system_clock::now();
 capture.observations = observer.observations();
 auto saved = pcinsight::StartupImpactStore::save(private_path, capture);
-// Manejar saved.error y saved.replaced; no suponer rollback tras publicación.
+// Handle saved.error and saved.replaced; do not assume rollback after publication.
 auto loaded = pcinsight::StartupImpactStore::load(private_path);
-// Si loaded falla, no hay archive ni filas parciales. No sobrescribirlo
-// automáticamente como respuesta a un error de carga.
+// If loaded fails, there is no archive or partial row set. Do not overwrite
+// it automatically in response to a load error.
 ```
 
-Solo se guardan observaciones cerradas. Se preservan ID, PID/start_ticks, contexto
-nativo, sample_count, window_complete, sampling_gap, last_error, medición opcional,
-CPU/E/S/intervalo y sus Support/notas/clasificación. No se fabrican ceros para
-valores ausentes ni se promueve confidence. capture_id es un identificador del
-consumidor (máximo256 bytes, sin NUL), NO un certificado de causa o autenticidad.
-Todas las filas pertenecen al mismo native_context; duplicar identidad, mezclar
-contextos, dejar ventanas inconsistentes o suministrar enums inválidos se rechaza.
+Only closed observations are saved. The file preserves ID, PID/start_ticks,
+native context, sample_count, window_complete, sampling_gap, last_error,
+optional measurement, CPU/I/O/interval, and their Support, notes, and
+classification. Missing values do not become zeros and confidence is not
+upgraded. capture_id is a consumer-supplied identifier up to 256 bytes
+without NUL, not a certificate of causation or authenticity. Every row
+belongs to the same native_context. Duplicate identity, mixed contexts,
+inconsistent windows, and invalid enums are rejected.
 
-## Historial no equivale a estado actual
+## Historical data is not current state
 
-No se guardan timestamps absolutos de steady_clock, baselines ni estado necesario
-para reanudar un observer. Solo se guarda su intervalo real en nanosegundos y
-recorded_at como tiempo UTC de system_clock con precisión de milisegundos.
-PID, token y contexto son históricos: NO ejecutar acciones sobre procesos actuales
-usándolos ni registrar las filas cargadas como procesos vivos. Otro arranque/PID
-namespace tiene contexto diferente y el overlay con ese contexto actual falla.
-Incluso en el mismo arranque, una captura anterior NO es consumo actual: el GUI
-debe etiquetarla como captura histórica, mostrar recorded_at/capture_id y scope.
-Nada se superpone automáticamente al inventario de Monitor.
+Absolute steady_clock timestamps, baselines, and state needed to resume
+an observer are not persisted. Only the actual interval in nanoseconds
+and recorded_at as UTC system_clock time with millisecond precision
+are stored. PID, token, and context are historical. Do not use them
+for actions on current processes or register loaded rows as live processes.
+Another boot or PID namespace has a different context, and overlay with
+that current context fails. Even during the same boot an older capture
+is not current usage. The GUI should label it historical and display
+recorded_at, capture_id, and scope. Nothing is automatically overlaid on
+Monitor inventory.
 
-La clasificación guardada conserva la política aplicada por el caller entonces;
-no se recalcula al cargar, ni este formato conserva una política ejecutable.
-La validación comprueba coherencia estructural/evidencia igual que el overlay,
-no autentica contadores o recalcula umbrales elegidos por un consumidor.
-No se suman capturas, procesos ni recursos. Save reemplaza el archivo elegido
-con la captura completa: repetir el mismo save produce los mismos bytes, no
-acumula deltas. Para mantener varias capturas, el consumidor elige rutas distintas
-y su retención; no hay merge/prune ni borrado automático.
+The saved classification preserves the caller's policy at the time.
+It is not recalculated on load, and the format does not retain an
+executable policy. Validation checks structure and evidence consistency
+as the overlay does; it does not authenticate counters or recalculate
+consumer-chosen thresholds. Captures, processes, and resources are not
+summed. Save replaces the chosen file with the complete capture.
+Repeating the same save produces the same bytes rather than accumulating
+deltas. To retain multiple captures, choose distinct paths and manage
+retention. There is no merge, prune, or automatic deletion.
 
-## Formato y límites
+## Format and limits
 
-Formatos binarios v1/v2 little-endian: magic PCISTART, versión, capture_id/context,
-recorded_at en ms, cantidad y observaciones, checksum FNV-1a de64 bits.
-V2 inserta diagnosticos antes del checksum. Save sin diagnostics emite v1;
-con diagnostics emite v2, incluyendo automaticamente LinuxStartupRecorder.save.
-Lectores anteriores a107 rechazan v2: actualizar antes de usar capturas nuevas.
-No se migra ni se reescribe nada por cargar. Reemplazar una captura sigue siendo
-una operacion explicita del caller; no hay merge/checkpoint ni sidecar separado.
-El checksum detecta corrupción accidental, NO manipulación deliberada.
-No se aceptan versiones desconocidas, trailing data, registros truncados,
-CPU negativo/overflow, tiempo no representable, enums o flags inválidos.
-La carga devuelve el archivo entero validado o nada. Máximo16MiB de archivo,
-4096 observaciones y8MiB de metadata conforme al overlay: IDs32KiB, contexto1024,
-notas4096. No interpreta .desktop Exec ni guarda env/argv de otros procesos.
-Una plataforma con ticks de reloj que no representen exactamente un intervalo
-persistido lo rechaza en vez de convertirlo silenciosamente. Recorded_at no
-puede ser negativo; el reloj del host puede estar errado, no certifica fecha real.
+The little-endian v1/v2 binary formats contain the PCISTART magic,
+version, capture_id and context, recorded_at in milliseconds, row count
+and observations, and a 64-bit FNV-1a checksum. V2 inserts diagnostics
+before the checksum. At the revision 107 checkpoint, saving without
+diagnostics emitted v1; saving with diagnostics emitted v2, including
+automatic use by LinuxStartupRecorder.save. Readers before revision
+107 reject v2; update before loading newer captures. Load does not migrate
+or rewrite anything. Replacement stays an explicit caller operation;
+there is no merge, checkpoint, or separate sidecar. The checksum detects
+accidental corruption, not deliberate tampering.
 
-## Escritura, permisos y concurrencia
+Unknown versions, trailing data, truncated records, negative CPU or
+overflow, unrepresentable time, and invalid enums or flags are rejected.
+Load returns the entire validated file or nothing. Limits are a 16 MiB
+file, 4,096 observations, and 8 MiB of overlay-compatible metadata:
+32 KiB IDs, 1,024 B context, and 4,096 B notes. The store does not interpret
+.desktop Exec or save other processes' env or argv. A platform whose
+clock ticks cannot exactly represent a stored interval rejects it rather
+than converting silently. Recorded_at cannot be negative. The host clock
+can be wrong and does not certify the actual date.
 
-Caller elige un archivo y un directorio existente de confianza; no se crean
-directorios de sistema/usuario ni se habilitan apps de startup. Load/save rechazan
-directorios y symlinks/reparse points finales, no constituyen una sandbox para
-ancestros de rutas hostiles ni una operación CAS contra escritores adversarios.
-El consumidor debe serializar sus escrituras; saves concurrentes son last-writer-
-wins. Load toma una instantánea histórica, no un lock persistente de la captura.
+## Writes, permissions, and concurrency
 
-Linux crea un temporal exclusivo con modo0600 en un descriptor del directorio,
-escribe/ fsync/close/renameat y fsync del directorio. Un error anterior a rename
-conserva el destino previo y elimina solo su temporal. Si el fsync del directorio
-falla después de rename, error se informa con replaced=true: el nuevo archivo
-ya fue publicado, no se finge rollback. Cargar usa O_NOFOLLOW/O_NONBLOCK y exige
-archivo regular/bounded; un FIFO se rechaza sin bloquear. La sustitución crea
-archivo privado nuevo, no preserva xattrs/ACL/propietario del destino anterior.
+The caller chooses a file and a trusted existing directory. The store
+does not create system or user directories or enable startup apps.
+Load and save reject directories and final symlinks or reparse points.
+They are not a sandbox for hostile path ancestors or compare-and-swap
+against adversarial writers. Consumers must serialize writes; concurrent
+saves are last-writer-wins. Load takes a historical snapshot, not a
+persistent lock on the capture.
 
-Windows usa CREATE_NEW para temporal regular, FlushFileBuffers/close y MoveFileEx
-REPLACE_EXISTING|WRITE_THROUGH. No mueve el viejo archivo a backup compartido.
-Un destino bloqueado falla sin sobrescribirlo y limpia su temporal. Permisos
-dependen de ACL heredada del directorio: usar una carpeta privada; no se instala
-una ACL ni hay cifrado. Atomicidad/durabilidad dependen del filesystem/dispositivo;
-no se garantiza supervivencia ante cualquier pérdida de energía. No se elimina
-la captura existente ante errores de carga. No hay protección anti-tamper.
+Linux creates an exclusive mode-0600 temporary file relative to a
+directory descriptor, writes, fsyncs, closes, calls renameat, and
+fsyncs the directory. An error before rename preserves the previous
+destination and removes only its own temporary file. If directory
+fsync fails after rename, the error is reported with replaced=true.
+The new file has already been published; rollback is not claimed.
+Load uses O_NOFOLLOW/O_NONBLOCK and requires a bounded regular file.
+A FIFO is rejected without blocking. Replacement creates a new private
+file; it does not preserve the old destination's xattrs, ACL, or owner.
 
-## Verificación
+Windows uses CREATE_NEW for a regular temporary file, FlushFileBuffers
+and close, and MoveFileEx with REPLACE_EXISTING|WRITE_THROUGH. It does
+not move the old file to a shared backup. A locked destination fails
+without overwrite and the temporary file is cleaned up. Permissions
+depend on inherited directory ACLs; use a private directory. The store
+does not install an ACL or encrypt data. Atomicity and durability depend
+on the filesystem and device; survival through every power loss is
+not guaranteed. Load errors do not delete the existing capture.
+There is no anti-tamper protection.
 
-Round-trip desde observer cerrado, datos known/unknown/permission, filas sin delta,
-checksum, cada truncación y cada corrupción de byte, versión/count/flags/enums y
-CPUoverflow incluso con checksum recalculado, trailing data válido en checksum,
-archivo excesivo, contexto de otro boot rechazado por overlay, save inválido
-preserva archivo, capture nueva reemplaza sin sumas, temporales limpiados.
-Linux prueba modo0600, symlink/FIFO y directorio no escribible con UID no-root.
-Windows prueba reemplazo bloqueado con HANDLE real y conservación del archivo.
-Consumidores instalados incluyen la nueva API sin efectos sobre archivos reales.
+## Verification
 
-2026-10-14: Linux33/33 y Windows44/44 Release; paquetes instalados y consumidores
-externos reconstruidos/ejecutados. Sin warnings nuevos en los builds verificados.
+Tests cover round-trip from a closed observer, known/unknown/permission
+data, rows without deltas, checksum, every truncation and byte
+corruption, version/count/flags/enums, CPU overflow even with a
+recomputed checksum, trailing data covered by a valid checksum,
+oversized files, overlay rejection of another boot's context, invalid
+saves preserving the file, a new capture replacing without summation,
+and temporary file cleanup. Linux tests mode 0600, symlinks, FIFOs,
+and a nonwritable directory as a non-root UID. Windows tests a blocked
+replacement with a real HANDLE and preservation of the file. Installed
+consumers include the new API without affecting real files.
 
-Pendiente: recorder temprano/origen automático fiable y procesos ajenos breves.
-La persistencia no implementa esos colectores ni cierra el padre startup impact.
+On 2026-10-14, Linux Release passed 33/33 and Windows Release passed
+44/44. Packages were installed and rebuilt external consumers ran.
+Verified builds introduced no new warnings.
+
+Early recording, reliable automatic origin, and capture of short-lived
+processes belonging to other programs remain open. Persistence does
+not implement those collectors or close the startup impact parent task.

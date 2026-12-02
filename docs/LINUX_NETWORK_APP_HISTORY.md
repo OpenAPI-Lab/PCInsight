@@ -1,19 +1,19 @@
-# Historial de red observado por ejecutable Linux
+# Observed Linux network history by executable
 
-Revision100, 2026-10-24. H04 conecta la fuente opcional F03 con
-`SystemSnapshot::linux_network_app_history` en `Monitor` y `Sampler`.
-El informe usa `Metric<vector<LinuxAppHistoryEntry>>`, con `network_bytes`
-acumulados y CPU/notificaciones AUSENTES. No rellena enteros legacy.
-No ejecuta aplicaciones de telemetria, instala paquetes ni guarda archivos.
+Revision 100, 2026-10-24. H04 connects the optional F03 source to
+`SystemSnapshot::linux_network_app_history` in `Monitor` and `Sampler`.
+The report uses `Metric<vector<LinuxAppHistoryEntry>>` with accumulated
+`network_bytes` and ABSENT CPU/notifications. It does not populate legacy
+integer fields, run telemetry apps, install packages, or save files.
 
-## Uso y periodos independientes
+## Usage and independent periods
 
-Requiere AMBAS opciones `include_app_history` e
-`include_linux_process_network`, mas una captura F03 previamente iniciada con
-consentimiento explicito. Usar modo `observed_namespace_buckets` en seleccion
-manual, o la ruta de admision visible. Un flag nunca autoriza ni inicia BPF.
-Los modos strict/declared no producen este historial; su ausencia es explicita.
-Privilegios/kernel/cobertura y limites de F03: LINUX_NETWORK_ACCEPTANCE.md.
+Both `include_app_history` and `include_linux_process_network` are required,
+along with an F03 capture previously started with explicit consent. Use
+`observed_namespace_buckets` in manual selection or the visible admission path.
+A flag never authorizes or starts BPF. Strict and declared modes do not produce
+this history; absence is explicit. For F03 privileges, kernel requirements,
+coverage, and bounds, see [Linux network acceptance](LINUX_NETWORK_ACCEPTANCE.md).
 
 ```cpp
 #include <pcinsight/monitor.hpp>
@@ -21,103 +21,110 @@ Privilegios/kernel/cobertura y limites de F03: LINUX_NETWORK_ACCEPTANCE.md.
 #include <pcinsight/linux_history_store.hpp>
 
 pcinsight::Monitor monitor;
-// Antes: la aplicacion pide consentimiento y configura seleccion/admisiones.
-// monitor.refresh_linux_visible_process_network(consentimiento);
+// First, the app requests consent and sets up selection/admissions.
+// monitor.refresh_linux_visible_process_network(consent);
 pcinsight::SampleOptions options;
 options.include_app_history = true;
 options.include_linux_process_network = true;
-auto snapshot = monitor.sample(options); // llamada periodica del consumidor
+auto snapshot = monitor.sample(options); // Periodic caller-driven sample.
 auto view = pcinsight::app_history_view(snapshot.linux_network_app_history);
 if (pcinsight::metric_is_known(snapshot.linux_network_app_history)) {
-    // Mostrar bytes/Support/notas de cada fila, no convertir ausencia a0.
-    // Persistir explicitamente con load/merge/save bajo bloqueo propio;
-    // ejemplo completo y manejo de errores en LINUX_HISTORY_STORE.md.
+    // Display each row's bytes/Support/notes; do not substitute 0 for absence.
+    // Persist explicitly with load/merge/save under the caller's own lock.
+    // See LINUX_HISTORY_STORE.md for a full example and error handling.
 }
 ```
 
-`linux_app_history` sigue siendo CPU observado; `app_history_view(snapshot)`
-selecciona ese informe CPU, NO mezcla los dos. Pasar el informe de red
-explicitamente a la sobrecarga. El GUI puede mostrar ambas procedencias junto
-a la misma ruta, pero no inventar un periodo compartido. Guardar CPU y red en
-archivos distintos. No usar `merge` entre ellos por coincidir ruta/inicio:
-periodos independientes pueden colisionar al normalizar a milisegundos.
+[`linux_app_history`](LINUX_APP_HISTORY.md) remains observed CPU history.
+`app_history_view(snapshot)` selects that CPU report and does NOT mix the two.
+Pass the network report explicitly to the overload. The GUI can display both
+sources beside the same path without inventing a common period. Store CPU
+and network in separate files. Do not `merge` them because path/start match:
+independent periods can collide when normalized to milliseconds.
 
-Las filas agrupan por ruta absoluta exacta del ejecutable, entre procesos y
-usuarios seleccionados. Ruta no significa paquete, nombre comercial, publisher
-ni identidad permanente del binario. Una sustitucion en la misma ruta conserva
-la fila historica pero rompe el intervalo. No se afirma causalidad/exclusividad
-de sockets compartidos. No se incluyen bytes de procesos no seleccionados.
+Rows group by exact absolute executable path across selected processes and
+users. A path is not a package, brand, publisher, or permanent binary
+identity. A replacement at the same path keeps the history row but breaks
+the interval. No causal or exclusive attribution of shared sockets is claimed.
+Bytes from unselected processes are not included.
 
-## Identidad y ventanas
+## Identity and windows
 
-Cada llamada realiza **un solo sweep F03**. Se reutiliza su metadata anterior
-para leer ejecutables antes del sweep, y la metadata nueva para leerlos despues.
-Cada lectura nativa verifica boot/observador/procfs/namespaces y PID/start/UID/
-inode con un pidfd propio antes y despues de leer el ejecutable regular fijado.
-Se compara ruta y stamp completo (device/inode/size/mode/mtime/ctime).
-No se usa la lista CPU leida antes como si delimitara el sweep de red.
+Each call performs **one F03 sweep**. Previous metadata is reused to read
+executables before the sweep, and new metadata is used after it. Each native
+read verifies boot/observer/procfs/namespaces and PID/start/UID/inode with its
+own pidfd before and after reading the pinned regular executable. It compares
+the path and full stamp (device/inode/size/mode/mtime/ctime). The earlier CPU
+process list is not treated as the boundary of the network sweep.
 
-Primera muestra: registra actores, sin fila atribuida. Segunda estable:
-baseline por ejecutable, bytes aun desconocidos. Tercera estable: primer delta
-verificado. Actores nuevos o recuperados necesitan calentamiento nuevamente.
-Solo se resta el contador acumulativo EXACTO de cada bucket/lane presente en
-ambos extremos verificados; luego se suman TCP send/receive y UDP send/receive.
-No se integran tasas ni se suman los acumulativos de cada snapshot. Send+receive
-de loopback cuentan ambos; bytes de payload no equivalen a bytes wire ni a
-todo el trafico de la aplicacion (async/kernel/offload y otros caminos excluidos).
+The first sample records actors without attributing a row. The second stable
+sample establishes a per-executable baseline with bytes still unknown. The
+third stable sample gives the first verified delta. New or recovered actors
+must warm up again. Only the EXACT cumulative counter for each bucket/lane
+present at both verified endpoints is subtracted; TCP send/receive and UDP
+send/receive deltas are then summed. Rates are not integrated and snapshot
+cumulative counters are not added together. Loopback send and receive both
+count. Payload bytes do not equal wire bytes or all application traffic;
+async/kernel/offload and other paths are excluded.
 
-Un bucket nuevo no aporta sus bytes iniciales retroactivamente. Un actor idle
-puede demostrar cero para el subconjunto instrumentado tras un intervalo
-verificado, sin inventar cookie0 ni un bucket ficticio. Un snapshot repetido
-no suma bytes y rompe la continuidad; relojes invertidos, overflow, descenso de
-contadores o buckets incoherentes rechazan la transaccion completa.
+A new bucket does not contribute its initial bytes retroactively. An idle
+actor can show zero for the instrumented subset after a verified interval,
+without inventing cookie 0 or a synthetic bucket. A repeated snapshot does not
+add bytes and breaks continuity. Backwards clocks, overflow, decreasing
+counters, and inconsistent buckets reject the whole transaction.
 
-Cambio de epoch/boot/productor/observador, PID reutilizado, cambio de ejecutable,
-metadata denegada o perdida de captura eliminan baselines, no totales confirmados.
-No se recupera el trafico del hueco. Fallo de un ejecutable afecta su atribucion,
-no inicia captura alternativa ni eleva permisos. El frame F03 original sigue
-disponible con su propia cobertura. Cambiar seleccion requiere consentimiento
-F03 normal; incluso actores retenidos pierden continuidad del historial.
+A change in epoch/boot/producer/observer, PID reuse, executable changes,
+denied metadata, or capture loss removes baselines, not confirmed totals.
+Traffic during the gap cannot be recovered. Failure to read an executable
+affects its attribution; it does not start alternate capture or raise
+privileges. The original F03 frame remains available with its own coverage.
+Selection changes require normal F03 consent; even retained actors lose
+history continuity.
 
-Los chequeos son de extremos, no una traza de todos los exec: un exec y regreso
-al mismo archivo (ABA) entre lecturas puede no detectarse. Por eso el informe y
-los bytes son `estimated`, no una garantia exacta de aplicacion durante todo el
-intervalo. No certifica todas las distros/kernels/drivers ni trafico universal.
+These are endpoint checks, not a trace of every exec. An exec followed by a
+return to the same file (ABA) between reads can go undetected. Thus the
+report and bytes are `estimated`, not an exact guarantee of application
+identity throughout the interval. This does not certify all distros,
+kernels, drivers, or traffic.
 
-## Memoria, apagado y persistencia
+## Memory, shutdown, and persistence
 
-Maximos F03:1024 actores,16 buckets por actor/16384 total. Historial:4096 rutas,
-65536 bytes por ruta,4MiB de identidades retenidas. Operacion transaccional:
-un error global deja totales anteriores intactos y descarta continuidad; no hay
-commit parcial ni wrap de uint64. Copias de trabajo acotadas, sin deadline duro.
+F03 maxima: 1,024 actors, 16 buckets per actor and 16,384 total. History limits:
+4,096 paths, 65,536 bytes per path, and 4 MiB of retained identities. Updates
+are transactional: a global error keeps previous totals intact and discards
+continuity, with no partial commit or uint64 wrap. Working copies are bounded;
+there is no hard deadline.
 
-Desactivar `include_app_history` borra este historial y la CPU observada.
-Detener/desactivar solo la captura de red conserva los totales ya confirmados,
-pero elimina baselines. Un `Monitor` nuevo inicia otro periodo; no se restauran
-pidfds, permisos ni baselines desde un archivo. Serializar llamadas a Monitor;
-Sampler usa su serializacion existente y conserva informes en su ventana.
+Disabling `include_app_history` clears both this history and observed CPU
+history. Stopping or disabling only network capture retains confirmed totals
+but clears baselines. A new `Monitor` starts another period; pidfds, permissions,
+and baselines are not restored from a file. Serialize Monitor calls. Sampler
+uses its existing serialization and keeps reports in its window.
 
-`LinuxHistoryStore` conserva las filas, presencia/Support/notas y periodo.
-Repetir una fila acumulativa REEMPLAZA, no suma; descensos/perdidas de valores
-conocidos se rechazan. Guarda solo filas, no estado/nota exteriores ni metadata
-F03. El consumidor decide archivo, bloqueo, frecuencia y retencion. Ver
-LINUX_HISTORY_STORE.md para formato, limites, privacidad y errores.
+`LinuxHistoryStore` preserves rows, presence/Support/notes, and periods.
+Replaying a cumulative row REPLACES it rather than adding to it. Decreases
+or loss of known values are rejected. Only rows are saved, not outer status
+or notes or F03 metadata. The caller chooses file, locking, frequency, and
+retention. See [Linux history store](LINUX_HISTORY_STORE.md) for format,
+bounds, privacy, and errors.
 
-Cambio de layout publico0.x: recompilar biblioteca y TODOS los consumidores,
-incluido el GUI aunque aun no tenga CMake. No es una nueva dependencia runtime.
+This changes the public 0.x layout. Rebuild the library and ALL consumers,
+including the GUI even if it does not use CMake yet. This is not a new runtime
+dependency.
 
-## Evidencia
+## Evidence
 
-`tests/linux_network_app_history.cpp`: warmup, deltas,50replays persistencia,
-replay de frame, exec/stamp/denegacion/cambio durante sweep, PID/UID/start/inode/
-boot/observer/productor, cambios de epoch, cookie nuevo, idle0, multiproceso,
-overflow intervalo/acumulado, contador decreciente, buckets/flags/joins invalidos,
-rollback, opt-out y gaps. Release conserva asserts.
+`tests/linux_network_app_history.cpp` covers warmup, deltas, 50 persistence
+replays, frame replay, exec/stamp/denial/changes during a sweep, PID/UID/start/
+inode/boot/observer/producer, epoch changes, new cookies, idle zero, multiple
+processes, interval and accumulation overflow, counter decreases, invalid
+buckets/flags/joins, rollback, opt-out, and gaps. Release keeps assertions on.
 
 `tests/linux_network_admission_native.cpp --authorized-private-admission`:
-dos hijos UDP privados, fuente procfs/pidfds/BPF real y mismas rutas Monitor/
-Sampler, seleccion solo de los hijos. Red por ejecutable258->516 bytes,
-50replays conservan258, load/merge/save/load real conserva516. CPU/notificaciones
-no promovidas. Temporales privados y sondas retirados; censo FD restaura baseline,
-hijos salen normalmente. No captura global ni nuevo permiso sobre /proc completo.
-Logs revision100 `work/linux-network-history-*`; resultado final en SEGUIMIENTO.txt.
+two private UDP children, real procfs/pidfds/BPF, the same Monitor/Sampler paths,
+and selection limited to the children. Per-executable network totals went from
+258 to 516 bytes; 50 replays kept 258, and real load/merge/save/load preserved
+516 bytes. CPU/notifications were not promoted. Private temporary files and probes
+were removed, the FD census returned to baseline, and children exited normally.
+No global capture or new permission to access all of /proc. Revision 100 logs:
+`work/linux-network-history-*`; final result in SEGUIMIENTO.txt.

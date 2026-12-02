@@ -1,99 +1,107 @@
-# Frecuencias CPU Linux: actual y base no son intercambiables
+# Linux CPU frequencies: current and base are not interchangeable
 
-`CpuInfo.current_ghz` y `base_ghz` usan ahora un lector cpufreq propio acotado.
-Se retiraron `stod` sobre texto sin validar, promedios de un subconjunto de CPU
-que casualmente respondieron y la lectura de base exclusivamente desde CPU0.
-SMBIOS Current Speed ya no se publica como base: el parser SMBIOS conserva su
-campo interno, pero este proveedor no lo usa como sustituto de base_frequency.
-Tampoco se usan frecuencias máximas, límites BIOS o el nombre comercial del CPU
-para inventar la frecuencia base.
+`CpuInfo.current_ghz` and `base_ghz` now use a built-in, bounded cpufreq
+reader. It no longer calls `stod` on unvalidated text, averages only CPUs
+that happened to respond, or reads base frequency from CPU 0 alone. SMBIOS
+Current Speed is no longer reported as base frequency. The SMBIOS parser
+retains that internal field, but this provider does not substitute it for
+base_frequency. Maximum frequencies, BIOS limits, and CPU retail names
+are not used to invent a base frequency either.
 
-## Velocidad actual
+## Current speed
 
-Se leen los CPU de `/sys/devices/system/cpu/online`, incluyendo IDs dispersos,
-sin presumir que CPU0 existe o está online. Cada CPU tiene tres fuentes separadas
-bajo `cpuN/cpufreq`: `cpuinfo_cur_freq`, `scaling_cur_freq`, `base_frequency`.
+The reader enumerates CPUs in `/sys/devices/system/cpu/online`, including
+sparse IDs, without assuming CPU 0 exists or is online. Each CPU has three
+separate sources under `cpuN/cpufreq`: `cpuinfo_cur_freq`,
+`scaling_cur_freq`, and `base_frequency`.
 
-Para `current_ghz` se prefiere cobertura completa de `cpuinfo_cur_freq`. Si no
-existe para todos los CPU online, se permite cobertura completa de
-`scaling_cur_freq`, con nota explícita de que es un valor del controlador y
-puede representar el P-state solicitado, no el reloj real del hardware.
-Nunca se mezclan fuentes entre CPU para rellenar huecos. Si ninguna fuente
-cubre el conjunto completo, el promedio queda ausente; no parcial ni cero.
+For `current_ghz`, complete `cpuinfo_cur_freq` coverage is preferred.
+If it is not available for every online CPU, complete `scaling_cur_freq`
+coverage is accepted, with an explicit note that it is a driver value
+and may represent a requested P-state rather than the actual hardware
+clock. Sources are never mixed across CPUs to fill gaps. If neither
+source covers the full set, the average is absent, not partial or zero.
 
-La cifra es la media aritmética por procesador lógico online, en GHz. Una
-política compartida se observa a través de cada CPU asociado: tiene peso por
-número de CPU online, no peso uno por policy ni por núcleo físico. No se
-interpreta como frecuencia efectiva de una aplicación, porcentaje de carga,
-media ponderada por trabajo, máximo turbo ni una medición simultánea de todos
-los CPU. Incluso lecturas de la misma política pueden variar durante el recorrido.
+The value is the arithmetic mean per online logical processor, in GHz.
+A shared policy is observed through each associated CPU, so its weight
+is the number of online CPUs, not one per policy or physical core. This
+is not an application's effective frequency, utilization percentage,
+work-weighted average, turbo maximum, or simultaneous measurement of
+all CPUs. Even readings from the same policy can vary during the sweep.
 
-Los valores presentes llevan `Support::estimated` y la nota identifica la
-fuente y agregación. Se suman en long double antes de dividir, sin suma uint64
-que pueda desbordarse. El resultado se comprueba finito/positivo. No se impone
-un rango comercial arbitrario de CPU: validar el formato no certifica hardware.
+Present values carry `Support::estimated`, with notes identifying the
+source and aggregation. Values are summed in long double before division,
+avoiding uint64 sum overflow. The result is checked for finiteness and
+positivity. The reader imposes no arbitrary range for commercial CPUs;
+valid formatting does not certify the hardware.
 
-## Velocidad base
+## Base speed
 
-`base_ghz` exige un `base_frequency` válido e idéntico en todos los CPU online,
-que además coincida entre dos lecturas consecutivas por CPU. Bases heterogéneas,
-fuentes ausentes y cambios de configuración no se convierten en una media ni
-en la base del primer CPU. La ausencia de base no borra una velocidad actual
-válida. La base presente se etiqueta estimated y no equivale a una verificación
-directa del BIOS o de la especificación comercial del fabricante.
+`base_ghz` requires a valid, identical `base_frequency` across all online
+CPUs, with agreement between two consecutive reads per CPU. Heterogeneous
+base frequencies, missing sources, and configuration changes do not
+produce an average or the first CPU's base frequency. A missing base
+frequency does not clear a valid current speed. A present base frequency
+is marked estimated and does not constitute direct BIOS verification or
+confirmation of the manufacturer's retail specification.
 
-La base es un dato de configuración, no una medida dinámica del reloj actual.
-No se cambia porque `current_ghz` suba o baje. Se vuelve a consultar al muestrear
-para no congelar un dato obsoleto ante cambios de perfil/hardware: no hay caché
-permanente que garantice un valor único durante toda la vida de Monitor. Si la
-configuración cambia y después estabiliza, puede publicarse la nueva base.
+Base frequency is configuration data, not a dynamic clock measurement.
+It does not change merely because `current_ghz` rises or falls. Sampling
+reads it again rather than freezing stale data after a profile or hardware
+change. No permanent cache guarantees one value for the lifetime of
+Monitor. A changed configuration can yield a new base frequency once
+it stabilizes.
 
-## Estabilidad y límites
+## Stability and limits
 
-Se verifica `online` antes/después de cada recorrido y se requieren dos
-inventarios con el mismo conjunto online y filas válidas/únicas. Los valores
-actuales pueden cambiar entre lecturas: se usa la segunda muestra completa;
-exigir igualdad de los relojes dinámicos sería incorrecto. La base sí exige
-concordancia. El primer inventario sirve para validar estructura, conjunto y
-base; no es un intervalo con el que se calcule una tasa de frecuencia.
+`online` is checked before and after each sweep. Two inventories must have
+the same online set and valid, unique rows. Current values can change
+between reads: the second complete sample is used. Requiring dynamic
+clocks to match would be incorrect. Base frequency does require agreement.
+The first inventory validates structure, the CPU set, and base frequency;
+it is not an interval used to calculate a frequency rate.
 
-Esto no bloquea hotplug ni cambios de policy/driver; no es snapshot atómico y
-no detecta todo cambio seguido de reversión. No se valida una identidad de
-policy persistente ni se prueba que los CPU/policies permanezcan iguales
-entre cada syscall. Los CPU ocultos/offline, afinidad/cpuset y cuotas cgroup
-quedan fuera del promedio. Cada aplicación reemplaza ambos campos y limpia
-valores anteriores que ya no sean válidos.
+This does not block hotplug or policy/driver changes, is not an atomic
+snapshot, and cannot detect every change followed by a reversal. It does
+not verify persistent policy identity or prove that CPUs or policies
+remain unchanged between syscalls. Hidden or offline CPUs, affinity,
+cpusets, and cgroup quotas are outside the average. Each result replaces
+both fields and clears earlier values that are no longer valid.
 
-Parser: entero decimal uint64 positivo en kHz, sin signos, fracciones, exponentes,
-unidades extra, NaN/Inf, NUL, overflow ni texto residual; admite whitespace
-exterior. Archivos de frecuencia hasta 64 caracteres. Lista online hasta
-64 KiB/4096 IDs, con rangos normalizados y sin duplicados; lectura acotada.
-Errores por archivo quedan como faltantes; lista online inválida/cambiante
-invalida todo el inventario. Son límites de trabajo, no timeout de syscalls.
+The parser accepts positive decimal uint64 values in kHz with optional
+surrounding whitespace. It rejects signs, fractions, exponents, extra units,
+NaN/Inf, NUL, overflow, and trailing text. Frequency files are limited to
+64 characters. The online list is limited to 64 KiB and 4,096 IDs, with
+normalized ranges and no duplicates. Reads are bounded. Per-file errors
+yield missing values; an invalid or changing online list invalidates the
+whole inventory. These are work limits, not syscall timeouts.
 
-Sin utilidades, paquetes adicionales, acceso directo a registros/MSR/BIOS ni
-escrituras a governors/turbo/frecuencias. Si la VM/driver no expone cpufreq,
-los campos quedan ausentes. No se implementan otras fuentes como ACPI CPPC
-nominal_freq ni telemetría efectiva por ciclos en esta unidad. No cambia el
-layout público ni la implementación Windows.
+There are no utilities, extra packages, direct register/MSR/BIOS access,
+or writes to governors, turbo settings, or frequencies. If the VM or
+driver does not expose cpufreq, the fields remain absent. This work does
+not implement other sources such as ACPI CPPC nominal_freq or effective
+frequency telemetry based on cycles. The public layout and Windows
+implementation are unchanged.
 
-## Verificación
+## Verification
 
-Fixtures portables: límites numéricos, conversión GHz, sumas mayores que uint64,
-conjunto online disperso, filas duplicadas/faltantes, cambios de reloj válidos,
-selección de fuente completa, base heterogénea/cambiante y borrado de valores
-anteriores. En Linux, árbol sysfs privado con CPU0 offline y symlink de policy
-compartida verifica ponderación por CPU, archivos malformados/excesivos/ausentes,
-CPU sin cpufreq y rechazo de max como base. Release conserva asserts.
+Portable fixtures cover numeric limits, GHz conversion, sums above uint64,
+sparse online sets, duplicate and missing rows, valid clock changes,
+complete-source selection, heterogeneous or changing base frequencies,
+and clearing previous values. On Linux, a private sysfs tree with CPU 0
+offline and a shared policy symlink checks per-CPU weighting, malformed,
+oversized, or missing files, CPUs without cpufreq, and rejection of maximum
+frequency as base. Release keeps assertions enabled.
 
-Verificación del 2026-10-15: Linux69/69 y Windows89/89 Release, instalación y
-consumidores externos exit0. Prueba focalizada Linux repetida con salida
-detallada: 32 CPU online; actual/base ausentes en WSL sin estas fuentes,
-ausencia end-to-end comprobada. No se fuerza carga, turbo ni cambios de governor.
-La obtención de frecuencias positivas nativas en Linux físico sigue pendiente;
-las cifras positivas y sus conversiones quedaron probadas mediante fixtures.
+Verification on 2026-10-15: Linux Release passed 69/69 and Windows Release
+passed 89/89, with installation and external consumers exiting 0. The
+focused Linux test was repeated with detailed output. It found 32 online
+CPUs and no current or base frequency in WSL without those sources,
+verifying absence end to end. No load, turbo, or governor changes were
+forced. Positive native readings on physical Linux hardware remain
+pending; fixtures verified positive values and their conversions.
 
-Fuentes primarias: [interfaz y semántica CPUFreq del kernel](https://www.kernel.org/doc/html/latest/admin-guide/pm/cpufreq.html)
-y [base_frequency en Intel Speed Select](https://www.kernel.org/doc/html/latest/admin-guide/pm/intel-speed-select.html).
-La política de cobertura completa, agregación y ausencia ante bases distintas
-es de PCInsight; no es una garantía adicional del ABI del kernel.
+Primary sources: [kernel CPUFreq interface and semantics](https://www.kernel.org/doc/html/latest/admin-guide/pm/cpufreq.html)
+and [base_frequency in Intel Speed Select](https://www.kernel.org/doc/html/latest/admin-guide/pm/intel-speed-select.html).
+Complete coverage, aggregation, and absence when base frequencies
+disagree are PCInsight policies, not additional kernel ABI guarantees.

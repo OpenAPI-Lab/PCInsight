@@ -1,89 +1,97 @@
-# Etiqueta de fabricante de inicio Windows (VERSIONINFO)
+# Windows startup company label (VERSIONINFO)
 
-Opt-in independiente: include_startup_entries=true e
-include_windows_startup_publisher=true (por defecto false). Lee CompanyName de
-VERSIONINFO del ejecutable candidato, sin ejecutar código de la aplicación,
-verificar firmas, elevar ni instalar dependencias. Usa Version.dll ya enlazada.
-Este opt-in SÍ consulta el archivo candidato: es distinto del lector .lnk/.url,
-que solo lee el acceso directo y no consulta destinos.
+Independent opt-in: include_startup_entries=true and
+include_windows_startup_publisher=true (false by default). Reads CompanyName
+from the candidate executable's VERSIONINFO without running application code,
+verifying signatures, elevating privileges, or installing dependencies. It
+uses Version.dll, which is already linked. This opt-in DOES query the candidate
+file, unlike the .lnk/.url reader, which reads only the shortcut, not its target.
 
-## Datos del GUI y confianza
+## GUI data and trust
 
-StartupEntry.publisher_label contiene CompanyName con soporte estimated y
-advertencia de procedencia; publisher_source_executable conserva la ruta
-candidata también estimated. El string legacy publisher refleja esa etiqueta
-solo cuando hay dato. Sin el opt-in, las entradas Windows siguen sin editor.
+StartupEntry.publisher_label contains CompanyName with estimated support and
+a provenance warning. publisher_source_executable retains the candidate path,
+also marked estimated. The legacy publisher string mirrors the label only
+when a value exists. Without the opt-in, Windows entries still lack a publisher.
 
-CompanyName es texto autodeclarado en un recurso, NO editor Authenticode,
-firmante válido, prueba de integridad/confianza ni autoría del payload. Si el
-EXE es un lanzador/intérprete, describe ese archivo, no sus argumentos, DLL,
-script o aplicación cargada. El GUI debe mostrar la procedencia/estimación;
-no añadir insignia de editor verificado. No se modifica status ni startup impact.
+CompanyName is self-declared resource text, NOT an Authenticode publisher,
+a valid signer, or proof of integrity, trust, or payload authorship. If the
+EXE is a launcher or interpreter, the label describes that file, not its
+arguments or the DLL, script, or app it loads. The GUI should show the source
+and estimate status, not add a verified-publisher badge. Startup status and
+impact are unchanged.
 
-La ruta procede de un candidato de recursos, no identidad de lanzamiento
-comprobada. Un archivo sustituido, enlace obsoleto, alias o cambio concurrente
-puede cambiar el resultado. No se valida existencia/versión en el instante de
-lanzamiento ni se habilita una acción de ejecución/control.
+The path is a candidate for resource lookup, not verified launch identity.
+A replaced file, stale link, alias, or concurrent change can affect the
+result. The provider does not validate existence or version at launch time
+or enable any execution or control action.
 
-## Selección conservadora
+## Conservative selection
 
-- Run: prefijo EXE entre comillas cerradas seguido de whitespace/fin, o primer
-  token sin comillas cuando ya es una ruta .exe absoluta sin espacios.
-- Archivo .exe directo en Startup: su ruta source.
-- .lnk: stored_local_target available de windows_shortcut available; requiere
-  también el opt-in de metadatos y un LinkInfo local compatible. No hace Resolve.
+- Run: an EXE prefix in closed quotes followed by whitespace or end of text,
+  or the first unquoted token if it is already an absolute .exe path without spaces.
+- Direct .exe file in Startup: its source path.
+- .lnk: available stored_local_target from an available windows_shortcut
+  result. Also requires the metadata opt-in and supported local LinkInfo.
+  Does not call Resolve.
 
-Solo rutas explícitas de unidad letra:\ y extensión .exe (case-insensitive ASCII).
-Sin búsqueda PATH, expansión de variables/porcentajes, UNC, prefijos extendidos,
-drive-relative, slashes alternativos, streams, comodines ni comandos ambiguos.
-No scripts/DLL, .url ni consulta de manejadores. Casos no cubiertos quedan sin
-etiqueta; no se adivina el binario a partir del nombre de aplicación.
+Only explicit drive-letter paths and the .exe extension (ASCII
+case-insensitive) are accepted. No PATH lookup, variable or percent
+expansion, UNC, extended prefixes, drive-relative paths, alternate
+slashes, streams, wildcards, or ambiguous commands. No scripts, DLLs,
+.url files, or handler lookup. Uncovered cases have no label; the binary
+is not guessed from the app name.
 
-No es una promesa de IO exclusivamente local: una unidad puede estar mapeada,
-una ruta atravesar reparse points y la API de versión puede consultar recursos
-MUI. El proveedor no hace peticiones explícitas de firma/revocación/red ni carga
-el ejecutable para lanzarlo. El host debe considerar políticas de rutas y el
-costo de IO antes de activar el opt-in. No hay deadline de API.
+This does not guarantee local-only I/O. A drive can be mapped, a path
+can traverse reparse points, and the version API can consult MUI resources.
+The provider does not explicitly request signature, revocation, or network
+checks and does not load the executable to run it. The host should consider
+path policies and I/O cost before opting in. There is no API deadline.
 
-## Errores y límites
+## Errors and limits
 
-Máximo50000 filas,128 rutas textuales distintas consultadas por muestra y16MiB
-de valores de salida (contando dos veces la etiqueta reflejada en publisher).
-Caché solo durante esa llamada, también para ausencias/errores; no persiste
-CompanyName de archivos que podrían cambiar entre muestras. Diferencias de
-case/alias de ruta no se canonicalizan ni deduplican por identidad de archivo.
-Ruta hasta32768 bytes UTF-8 y etiqueta hasta16384 bytes, sin NUL incrustado.
+Up to 50,000 rows, 128 distinct textual paths queried per sample, and
+16 MiB of output values (counting the label twice when mirrored in publisher).
+Caching applies only within the call and includes missing results and errors.
+CompanyName is not retained across samples because files may change. Path
+case differences and aliases are not canonicalized or deduplicated by file
+identity. Paths are limited to 32,768 UTF-8 bytes and labels to 16,384 bytes,
+without embedded NUL.
 
-Recursos nativos: buffer VERSIONINFO hasta4MiB, Translation hasta4096 bytes
-(1024 pares idioma/codepage), valores hasta32768 wchar_t con terminador dentro
-del recurso y conversión UTF-8 estricta. Recorre traducciones declaradas, no
-fuerza inglés ni confunde ProductName/FileDescription con CompanyName.
-Estos son límites de buffers/consultas, no cuotas estrictas de bytes de IO.
+Native resource limits: VERSIONINFO buffer up to 4 MiB, Translation up to
+4,096 bytes (1,024 language/code-page pairs), and values up to 32,768 wchar_t
+units with a terminator inside the resource and strict UTF-8 conversion.
+Declared translations are examined; English is not forced, and ProductName
+or FileDescription is not treated as CompanyName. These are buffer and
+query limits, not strict I/O byte quotas.
 
-Sin recursos/campo/acceso/formato soportado, no hay valor. El lector nativo
-reutilizado devuelve ausencia con causa no clasificada; no dice que toda ausencia
-sea falta de permisos. Un proveedor inyectado que informa permission_required
-lo conserva. Fallo en etiqueta no elimina la entrada de inventario. Otros
-proveedores/plataformas no se modifican. API0.x ampliada: recompilar consumidores.
+Missing resources, fields, access, or supported formats yield no value.
+The reused native reader reports absence without classifying its cause;
+it does not assume that every absence is a permissions issue. An injected
+provider's permission_required is preserved. A label failure does not
+remove the inventory entry. Other providers and platforms are unchanged.
+The 0.x API was extended: rebuild consumers.
 
-## Verificación
+## Verification
 
-Pruebas portables de rutas citadas/no citadas, ambigüedad, .exe/.lnk/.url/scripts,
-variables/UNC/streams/comodines, confianza de metadatos, caché, permisos/ausencia,
-valores inválidos, límites128/50000/16MiB y preservación de filas ajenas.
-Prueba Windows con CompanyName Unicode en segundo idioma del recurso de su propio
-ejecutable de test: lectura nativa, selección Run inyectada sin escribir registro,
-integración Monitor opt-in/opt-out y regresión FileDescription preservada.
-No se cambió Startup real ni se ejecutó ninguna de sus entradas.
+Portable tests cover quoted and unquoted paths, ambiguity, .exe/.lnk/.url
+and scripts, variables/UNC/streams/wildcards, metadata trust, caching,
+permissions and absence, invalid values, 128/50,000/16 MiB limits, and
+preservation of unrelated rows. The Windows test uses a Unicode CompanyName
+in the second resource language of its own executable. It covers native
+reads, injected Run selection without registry writes, Monitor opt-in and
+opt-out, and preservation of FileDescription behavior. No real Startup
+entries were changed or run.
 
-Resultado Release: Windows69/69 y Linux53/53, bibliotecas/headers instalados y
-consumidores externos reconstruidos/ejecutados en ambos. El consumidor instalado
-verifica default opt-out y coherencia de publisher/label/source en opt-in Windows.
-Linux ejecuta selección/caché/suma de presupuesto portables y regresiones, no
-el lector nativo VERSIONINFO. MSVC, otros equipos y otras variantes de recursos
-requieren validación; esto no completa verificación de firmas/editor confiable.
-La consulta Authenticode posterior es independiente y no cambia la confianza de
-CompanyName: [firma por política local](WINDOWS_STARTUP_SIGNATURE.md).
+Release: Windows 69/69 and Linux 53/53. Libraries and headers were installed
+and external consumers rebuilt and run on both. The installed consumer
+verifies opt-out by default and publisher/label/source consistency with
+Windows opt-in. Linux runs portable selection, caching, budget accounting,
+and regression checks, not native VERSIONINFO reads. MSVC, other hosts,
+and other resource variants need validation. This does not complete
+signature verification or establish a trusted publisher. The subsequent
+Authenticode query is independent and does not change the trust level of
+CompanyName: [local-policy signature](WINDOWS_STARTUP_SIGNATURE.md).
 
-Fuentes oficiales: [CompanyName en StringFileInfo](https://learn.microsoft.com/en-us/windows/win32/menurc/stringfileinfo-block),
-[GetFileVersionInfoW y recursos MUI](https://learn.microsoft.com/en-us/windows/win32/api/winver/nf-winver-getfileversioninfow).
+Official sources: [CompanyName in StringFileInfo](https://learn.microsoft.com/en-us/windows/win32/menurc/stringfileinfo-block),
+[GetFileVersionInfoW and MUI resources](https://learn.microsoft.com/en-us/windows/win32/api/winver/nf-winver-getfileversioninfow).

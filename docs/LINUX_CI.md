@@ -1,84 +1,90 @@
-# N01: flujo de verificación Linux y ensayo local
+# N01: Linux verification workflow and local trial
 
-Revisión 170, 2026-11-06. El [workflow](../.github/workflows/ci.yml) mantiene
-Windows sin cambios y amplía el job Linux. Linux configura y compila Release,
-con ejemplos y pruebas activados. El job tiene presupuesto de 30 minutos y
-acceso de lectura al repositorio; no publica artefactos ni solicita elevación.
-El workflow debe vivir en la raíz del repositorio donde se ejecute GitHub
-Actions. Editarlo aquí no dispara una ejecución remota.
+Revision 170, 2026-11-06. The [workflow](../.github/workflows/ci.yml) leaves
+Windows unchanged and expands the Linux job. Linux configures and builds
+Release with examples and tests enabled. The job has a 30-minute budget
+and read access to the repository. It does not publish artifacts or request
+elevation. The workflow must reside at the root of the repository where
+GitHub Actions runs it. Editing it locally does not trigger a remote run.
 
-Revisión 199: Linux tiene dos trabajos independientes, GCC (`g++`) y Clang
-(`clang++`). Cada uno registra la versión disponible, configura desde cero y
-verifica su propio SDK. Si uno falla, no se cancela el otro. No se fija una
-versión exacta ni se instala un compilador en el workflow. Las pruebas en WSL
-no demuestran todavía que ambos trabajos pasen en GitHub Actions.
+Revision 199: Linux has two independent jobs, GCC (`g++`) and Clang
+(`clang++`). Each records the available version, configures from scratch,
+and verifies its own SDK. If one fails, the other is not canceled. The
+workflow neither pins an exact version nor installs a compiler. At this
+checkpoint, WSL tests alone did not establish that both jobs passed on
+GitHub Actions.
 
-El verificador lee el compilador de la caché del build Release y lo usa para
-los ejemplos, el marcador y los consumidores directos. No depende de `CXX` al
-verificar un build ya creado. Esto no replica flags ABI personalizados.
+The verifier reads the compiler from the Release build cache and uses it
+for examples, the header marker, and direct consumers. It does not rely on
+`CXX` when verifying an existing build. This does not reproduce custom ABI flags.
 
-Después de verificar su SDK, cada trabajo Linux crea un archivo temporal con
-`package-linux-sdk.sh`, lo extrae y compara el manifiesto. El archivo y su hash
-quedan en el espacio temporal del trabajo: no hay subida de artefactos ni release.
+After verifying its SDK, each Linux job makes a temporary archive with
+`package-linux-sdk.sh`, extracts it, and compares the manifest. The archive
+and hash stay in job-local temporary storage. There is no artifact upload
+or release.
 
-La etapa reutilizable [verify-linux-sdk.sh](../scripts/verify-linux-sdk.sh):
+The reusable [verify-linux-sdk.sh](../scripts/verify-linux-sdk.sh) stage:
 
-1. Verifica que el build esté configurado en Release y ejecuta CTest con fallo
-   si no hay pruebas. Conserva la salida, incluidos skips declarados por los
-   tests; un skip no es evidencia positiva de capacidad nativa.
-2. Instala solo en un prefijo dedicado dentro de una carpeta de evidencia
-   nueva. Genera y verifica el manifiesto; comprueba el rechazo de un digest
-   alterado sin escribir en el paquete. El manifiesto exige el aviso MIT y
-   la auditoría de entrega comprueba que coincide con `LICENSE` del proyecto.
-3. Compila seis ejemplos como consumidor externo contra el SDK instalado y
-   corre las verificaciones de entrega. La revisión 227 añade un consumidor
-   de direcciones con disponibilidad (13 pruebas en total). Revisa paths, contenido instalado
-   y la selección exacta de versión del paquete.
-4. Compila el consumidor del marcador y comprueba el enlace correcto y el
-   rechazo del símbolo alternativo. Cada comando tiene log; un fallo se
-   propaga incluso si se usa `tee`.
-5. Compila un consumidor de lectura con el compilador del build Release,
-   sin CMake en el consumidor, contra los headers y la biblioteca del prefijo.
-   Comprueba el muestreo y el historial monotónico con un límite de 10 segundos.
-   Este paso prueba la integración directa estándar; no replica flags ABI
-   personalizados de otros perfiles.
-6. Compila y ejecuta el contrato público de resultados contra ese mismo SDK:
-   unidades tipadas, continuidad de PID, disponibilidad y dos rechazos de
-   acciones antes del despacho. No compara layouts de un compilador específico.
+1. Verifies a Release build and runs CTest, treating an empty suite as a
+   failure. It preserves output, including declared skips. A skip is not
+   positive evidence of native capability.
+2. Installs only to a dedicated prefix in a new evidence directory. It
+   generates and verifies the manifest and checks rejection of a modified
+   digest without writing to the package. The manifest requires the MIT
+   notice; the delivery audit checks it against the project's `LICENSE`.
+3. Builds six examples as an external consumer against the installed SDK
+   and runs delivery checks. Revision 227 adds an address consumer with
+   availability handling, bringing the total to 13 tests. It checks paths,
+   installed contents, and exact package version selection.
+4. Builds the marker consumer and verifies both successful linking and
+   rejection of an alternate symbol. Every command has a log, and failures
+   propagate even through `tee`.
+5. Builds a read-only consumer with the Release build's compiler, without
+   CMake on the consumer side, against the prefix's headers and library.
+   It checks sampling and monotonic history within a 10-second limit.
+   This tests standard direct integration; it does not reproduce custom
+   ABI flags from other profiles.
+6. Builds and runs the public result contract against the same SDK:
+   typed units, PID continuity, availability, and two action denials
+   before dispatch. It does not compare compiler-specific layouts.
 
-Además, tras instalar el SDK, `check-linux-sdk-headers.sh` compila cada `.hpp`
-público en una unidad vacía distinta, con `-Wall -Wextra -Werror`. Evita que
-el consumidor dependa de un orden accidental de includes. No prueba todos los
-templates posibles ni sustituye las pruebas de enlace o la cobertura Windows.
+After SDK installation, `check-linux-sdk-headers.sh` also compiles each
+public `.hpp` in its own otherwise empty translation unit with
+`-Wall -Wextra -Werror`. This prevents consumers from depending on an
+accidental include order. It does not test every template instantiation
+or replace link tests or Windows coverage.
 
-No se fuerza la línea base GCC/libstdc++ del host WSL sobre `ubuntu-latest`:
-ese runner no fija el mismo perfil. La [sonda de ABI](LINUX_ABI_BASELINE.md)
-mantiene esa comparación separada. No se añaden paquetes, `sudo`, cambios de
-servicios ni un recorder instalado. Los tests privados de la suite conservan
-sus contratos; las muestras del SDK no ejecutan acciones de control.
+The WSL host's GCC/libstdc++ baseline is not enforced on `ubuntu-latest`,
+which does not pin that profile. The [ABI probe](LINUX_ABI_BASELINE.md)
+keeps the comparison separate. No packages, `sudo`, service changes, or
+installed recorder are added. Private tests retain their contracts; SDK
+samples do not invoke control actions.
 
-## Ensayo local
+## Local trial
 
-Desde el directorio de trabajo que contiene `work/`, con el build Linux
-Release ya compilado:
+From the workspace directory containing `work/`, with the Linux Release
+build already compiled:
 
 ```sh
 PCINSIGHT_CI_JOBS=4 bash outputs/pcinsight/scripts/verify-linux-sdk.sh \
   work/build-linux work/ci-linux-170
 ```
 
-Usar una carpeta de evidencia nueva en cada ejecución; el script no borra
-ni sobreescribe una ejecución anterior. El build local de WSL tiene el
-recorder de pruebas habilitado; el workflow conserva su default deshabilitado.
-Por ello no se extrapola el número de pruebas ni la disponibilidad de los
-proveedores de WSL al runner remoto. Esta verificación no requiere que el
-GUI del usuario use CMake.
+This historical command uses the original workspace layout. In the
+standalone repository, the same script is under `scripts/`.
 
-N01 no se cierra hasta tener ejecuciones reales exitosas de los perfiles
-requeridos, con sus resultados y skips revisados. No se hizo push ni se
-disparó CI remota en esta unidad.
+Use a new evidence directory for each run. The script neither deletes nor
+overwrites an earlier run. The local WSL build has the test recorder
+enabled; the workflow keeps the default disabled. Do not extrapolate the
+WSL test count or provider availability to the remote runner. This
+verification does not require CMake in the consumer's GUI.
 
-Resultado local: `bash -n` y script completos exit0, Linux 200/200, entrega
-12/12 y marcador 1/1. Manifiesto alterado y símbolo alternativo rechazados.
-Ambos consumidores resolvieron el mismo prefijo instalado. Evidencia en
-`work/ci-linux-170/`; N01 en curso y avance oficial 60/75=80%.
+N01 does not close until successful real runs of the required profiles
+have been reviewed, including their results and skips. No push or remote
+CI run was triggered as part of this historical work.
+
+Local result: `bash -n` and the complete script exited 0; Linux 200/200,
+delivery 12/12, and marker 1/1. The modified manifest and alternate symbol
+were rejected. Both consumers resolved the same installed prefix.
+Evidence: `work/ci-linux-170/`. At this checkpoint N01 was in progress
+and the official count was 60/75 (80%).

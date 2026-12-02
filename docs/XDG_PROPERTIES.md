@@ -1,71 +1,86 @@
-# Properties de startup: consulta de solo lectura
+# Startup Properties: read-only query
 
-Unidad implementada: get_startup_properties(StartupEntry.id), expuesta en
-pcinsight/startup.hpp. La consulta entrega StartupPropertiesResult: value,
-ActionError y message. No abre un diálogo del SO ni ejecuta/resuelve Exec.
-Permite al GUI construir su propio panel Properties sin framework impuesto.
+Implemented work: get_startup_properties(StartupEntry.id), exposed by
+pcinsight/startup.hpp. The query returns StartupPropertiesResult with
+value, ActionError, and message. It does not open an OS dialog or run
+or resolve Exec. It lets the GUI build its own Properties panel without
+requiring a framework.
 
-Ampliación multiplataforma: source_file_size_bytes es el Metric de tamaño del
-.desktop (available en Linux); file_size_bytes queda como campo legacy Linux.
-Windows Run no tiene archivo de fuente y deja ese Metric sin valor, no cero.
-Ver [Properties de Run Windows](WINDOWS_STARTUP_PROPERTIES.md). Recompilar API0.x.
+Cross-platform extension: source_file_size_bytes is the Metric for the
+.desktop file's size and is available on Linux. file_size_bytes remains
+a legacy Linux field. Windows Run has no source file and leaves that
+Metric absent, not zero. See [Windows Run Properties](WINDOWS_STARTUP_PROPERTIES.md).
+Rebuild for the 0.x API change.
 
 ```cpp
 #include <pcinsight/startup.hpp>
 auto properties = pcinsight::get_startup_properties(entry.id);
 if (properties) {
-    // properties.value->entry: estado y condiciones calculados desde estos bytes
-    // properties.value->file_size_bytes: tamaño del .desktop, no del ejecutable
-    // properties.value->fields: group/key/raw_value, en orden original
+    // properties.value->entry: state and conditions computed from these bytes
+    // properties.value->file_size_bytes: .desktop size, not executable size
+    // properties.value->fields: group/key/raw_value, in original order
 }
-// stale_target -> recargar inventario, no sustituir silenciosamente por otra app.
+// stale_target: reload inventory rather than silently selecting another app.
 ```
 
-Linux: identificador absoluto .desktop, máximo32 KiB/sin NUL, dentro de los
-directorios XDG del caller y efectivo por prioridad. Un ID system oculto por una
-copia personal, incluso malformada, devuelve stale_target. Inexistente -> not_found;
-fuera del contexto -> invalid_argument. Inventario con errores de acceso que
-impidan certificar prioridad -> system_error, sin Properties parciales falsas.
+On Linux, the ID must be an absolute .desktop path, at most 32 KiB
+and without NUL, within the caller's XDG directories and effective
+under precedence. A system ID masked by a personal copy, even a
+malformed one, returns stale_target. A missing entry returns not_found;
+an out-of-context ID returns invalid_argument. If inventory access
+errors prevent verification of priority, the query returns system_error
+without fabricated partial Properties.
 
-Lectura nativa O_RDONLY/CLOEXEC/NONBLOCK y archivo regular máximo1 MiB; descriptor
-liberado por RAII. Compara dev/inode/size/mtime/ctime y tamaño leído, incluida ruta;
-revalida prioridad y archivo después de calcular condiciones. Cambio detectado
--> stale_target. Symlink a regular se permite en esta lectura, como en inventario;
-no es permiso para editar enlaces. FIFO/directorios no se abren como una app válida.
-Permiso denegado al abrir -> permission_denied. Ningún archivo se modifica;
-atime puede cambiar por lectura según el filesystem.
+Native reads use O_RDONLY/CLOEXEC/NONBLOCK and a regular file capped at
+1 MiB, with RAII descriptor cleanup. The query compares dev, inode, size,
+mtime, ctime, and the byte count read, including verification of the
+path. It revalidates priority and the file after calculating conditions.
+A detected change returns stale_target. A symlink to a regular file is
+allowed for reading, as in inventory. It does not grant permission to
+edit links. FIFOs and directories are not opened as valid apps. Denial
+on open returns permission_denied. No files are modified, though a read
+can change atime depending on the filesystem.
 
-Campos group/key/raw_value conservan orden, grupos Desktop Action, nombres
-localizados como Name[es], claves vendor y duplicados que el lector básico no
-considera ambiguos. No eligen un ganador de claves repetidas arbitrarias. Los
-valores mantienen escapes Desktop Entry, sin decodificar ni analizar como shell;
-se eliminan espacios/tabs de borde y CRLF del delimitador. No incluye comentarios
-ni una copia lossless para editar; usar editor de flags, no reconstruir el archivo
-desde esta lista. Límites: group/key4096 bytes, value32 KiB,65536 campos; líneas
-sin equals, claves vacías/estructura inválida o exceso -> invalid_argument.
+group/key/raw_value fields preserve order, Desktop Action groups,
+localized names such as Name[es], vendor keys, and duplicates the basic
+reader does not consider ambiguous. The query does not pick an arbitrary
+winner among repeated keys. Values retain Desktop Entry escapes and
+are not decoded or parsed as shell. Surrounding spaces and tabs and
+the CRLF line delimiter are removed. This is not a lossless copy for
+editing and does not include comments. Use the flag editor rather than
+reconstructing the file from this list. Limits are 4,096 bytes for
+group/key, 32 KiB per value, and 65,536 fields. Lines without equals,
+empty keys, invalid structure, or exceeded limits return invalid_argument.
 
-entry contiene Name/Exec/status del mismo contenido leído; nombre de archivo como
-fallback si falta Name. Condiciones estándar y AutostartCondition usan el contexto
-nativo actual, con los mismos límites/fuentes opcionales documentados previamente.
-Fields permite mostrar Comment/Icon/Path/Terminal/localizaciones/actions, pero no
-ejecuta Icon/Path ni interpreta rutas relativas de Exec. No traduce automáticamente
-localizaciones ni certifica validez completa de Desktop Entry. Publisher permanece
-vacío y impact not_measured: estos no se deducen de nombres/vendor arbitrarios.
-No lee properties/firma/versionado del binario Exec ni datos de paquetes.
+entry contains Name, Exec, and status from the same bytes, with filename
+as fallback if Name is absent. Standard conditions and AutostartCondition
+use the current native context with the previously documented limits
+and optional sources. Fields can display Comment, Icon, Path, Terminal,
+localizations, and actions. They do not execute Icon or Path or interpret
+relative Exec paths. The query does not automatically translate
+localizations or certify full Desktop Entry validity. Publisher stays
+empty and impact stays not_measured; they are not inferred from
+arbitrary names or vendor metadata. The query does not read the Exec
+binary's properties, signature, version, or package data.
 
-Consulta opt-in: puede leer dos inventarios de hasta100000 entradas/64 MiB cada
-uno además del archivo seleccionado; usar para abrir/refrescar Properties, no como
-poll obligatorio por frame GUI. No es snapshot/CAS universal contra escritores que
-cambien y restituyan archivos/directorios entre comprobaciones. Se confía en entorno
-XDG/ancestros/loader; el host coordina cambios. Filesystems o proveedores nativos
-pueden bloquear; no hay deadline universal. No es helper privilegiado ni auditoría
-de una acción mutante. Otros backends devuelven not_supported; parámetros vacíos/
-NUL/excesivos se rechazan antes. El lector no crea archivos ni threads propios.
+This is opt-in and can read two inventories of up to 100,000 entries and
+64 MiB each in addition to the selected file. Use it to open or refresh
+Properties, not as a required GUI frame poll. It is not a universal
+snapshot or compare-and-swap against writers that change and restore
+files or directories between checks. It trusts the XDG environment,
+ancestor paths, and loader; the host coordinates changes. Filesystems
+or native providers can block, with no universal deadline. This is
+neither a privileged helper nor an audit of a mutating action. Other
+backends return not_supported. Empty, NUL-containing, or oversized
+parameters are rejected first. The reader creates no files or threads.
 
-Verificación 2026-10-14: Linux Release27/27, Windows38/38; instalado nuevo header y
-consumidores externos compilados/ejecutados en ambos. Fixture /tmp con XDG privado:
-origen readonly intacto, fields/raw escapes/localizaciones/grupos/duplicados,
-flags/elegibilidad separados, custom personal prevalece, system ID stale incluso
-con personal malformado, symlink lectura, permisos UID1000, FIFO sin bloqueo,
-paths inválidos y prioridad incierta. Tests portables de parser/limits y API sin
-backend. No startup real modificado ni app ejecutada.
+Verification on 2026-10-14: Linux Release passed 27/27 and Windows
+Release passed 38/38. The new header was installed, and external
+consumers built and ran on both. A private XDG fixture under /tmp checks
+that the read-only source stays intact; fields and raw escapes,
+localizations, groups, and duplicates; separate flags and eligibility;
+personal customization taking precedence; a stale system ID even with
+a malformed personal copy; symlink reads; permissions for UID 1000;
+nonblocking FIFO behavior; invalid paths; and uncertain priority.
+Portable tests cover the parser, limits, and API without a backend.
+No real startup configuration was changed and no app was run.

@@ -1,221 +1,120 @@
 # PCInsight
 
-**Idioma:** Español · [English](README.en.md)
+**Language:** English · [Español](README.es.md)
 
-Biblioteca/SDK C++20 independiente para consultar información del sistema,
-con prioridad en Linux. Este repositorio **no contiene el GUI ni el proyecto
-principal que consume la API**. Puedes modificar, probar y proponer mejoras
-de PCInsight sin trabajar en esos otros proyectos.
+## Project Overview
 
-**Estado: 0.2.0 en desarrollo, utilizable para pruebas e integración; no está
-completo ni certificado para cualquier Linux.** Las métricas dependen de las
-fuentes y permisos del entorno. Un dato ausente no se sustituye por cero.
-No hay promesa de ABI estable 1.0. La validación disponible es local; los
-workflows preparados no equivalen a ejecuciones remotas ya comprobadas.
+PCInsight is a standalone C++20 SDK for building system monitors and task
+managers, with Linux as its primary platform. This repository contains the
+library, examples, and tests. It does not include the GUI or the larger project
+that uses the SDK.
 
-## Empieza aquí
+## Project Status
 
-- [Cómo usarla desde C++ y compilar sin CMake en tu aplicación](docs/GETTING_STARTED_CPP.md).
-- [Qué funciona, qué es parcial y qué falta implementar](docs/SUPPORT_STATUS.md).
-- [Cómo contribuir y ejecutar pruebas](CONTRIBUTING.md).
-- [Cómo mantener y publicar este repositorio separado del GUI](docs/INDEPENDENT_REPOSITORY.md).
-- [Cómo validar tu hardware y reportar resultados](docs/LINUX_HARDWARE_EVIDENCE.md).
-- [Cómo reportar problemas de seguridad sin exponer datos](SECURITY.md).
+**0.2.0 in development.** The Linux SDK is ready to try and integrate,
+but it does not yet cover every feature or guarantee support on every
+distribution. Available metrics depend on kernel, firmware, drivers, and
+permissions. A missing value is not zero. The SDK does not yet promise a
+stable 1.0 ABI. Windows support is partial and is not the focus of this release.
+On other platforms the backend returns a snapshot marked as not implemented.
+The documented validation is local; the presence of CI workflows is not
+evidence that they have passed on GitHub.
 
-La [licencia MIT](LICENSE) corresponde a PCInsight y su SDK, documentación y
-ejemplos; no licencia el GUI ni otros proyectos separados que lo utilicen.
-No se necesita ejecutar programas como `dmidecode` o `systemctl` para recopilar
-datos. Las acciones explícitas y sus requisitos son una superficie distinta;
-consulta la matriz de soporte antes de conectarlas a tu GUI.
+## Key Features
 
-## Referencias detalladas
+PCInsight exposes CPU, memory, process, disk, network, GPU, session, startup,
+service, and observed application history data where supported. Collection
+uses system interfaces; it does not need to run tools such as `dmidecode`,
+`lspci`, `systemctl`, or `nvidia-smi`. Some optional providers depend on
+interfaces or runtime libraries already available on the host.
 
-El SDK incluye una [comprobación opcional de headers y biblioteca al enlazar](docs/SDK_HEADER_COMPATIBILITY.md).
-No es una garantía de ABI 1.0 ni exige CMake en el GUI.
+Read-only sampling is separate from actions such as ending a process,
+changing startup entries, logging out, or controlling a service. Those actions
+require explicit requests and appropriate permissions. Installing the SDK
+does not start network or notification capture or reconstruct past activity.
+See the [support matrix](docs/SUPPORT_STATUS.md) before wiring actions to a GUI.
 
-La [auditoría de entrega Linux](docs/LINUX_DELIVERY_AUDIT.md) enlaza los requisitos
-R01–R20 con las guías de consumo, pruebas y límites del SDK.
+Part of the validation used WSL or simulated data. Those tests do not establish
+support on physical hardware. A report for a single device or metric is useful;
+see the [hardware verification guide](docs/LINUX_HARDWARE_EVIDENCE.md).
 
-Para Servicios Linux, consulta la [guía de proveedores, campos y acciones](docs/LINUX_SERVICES_REQUIREMENTS.md)
-y el [ejemplo C++ sin control de servicios](examples/linux_services.cpp).
+- **CPU:** Model, vendor, utilization, current and base frequency when exposed,
+  topology, caches, uptime, and visible process, thread, and descriptor counts.
+  Logical processors are hardware threads, distinct from software threads.
+  Base frequency comes from `base_frequency` or readable SMBIOS, not from
+  current frequency.
+- **Memory:** Total, used, available, commit, cache, zswap, and physical SMBIOS
+  data. The SDK includes a binary SMBIOS reader for RAM and firmware frequency.
+  SMBIOS is inventory, not live telemetry; it can be absent on ARM, VMs, or
+  systems that do not expose it. `/sys/firmware/dmi/tables/DMI` may require root.
+- **Processes:** PID/PPID, user, state, CPU, RSS, I/O, thread count, executable,
+  and ELF architecture. Per-process traffic is not reliably available from
+  `/proc`; it requires a privileged facility such as eBPF/cgroups or nftables.
+- **Disks:** Type and bus, physical and mounted capacity, root disk, swap,
+  activity, read and write rates, and average latency.
+- **Network:** Interfaces, addresses, total bytes, and throughput per adapter.
+- **GPU:** PCI/DRM inventory, location, driver, and utilization, VRAM, and
+  temperature when the driver exposes them. Windows handles, paged/nonpaged
+  pools, compressed-memory reporting, and DirectX are platform-specific;
+  Linux exposes descriptors, kernel/zswap metrics, and Vulkan/OpenGL/OpenCL.
+- **Users:** logind/utmp sessions and visible resource totals by user, with
+  explicit scope limits.
+- **Startup:** System and user XDG entries, with transactional writes to
+  enable or disable supported entries.
+- **Services:** systemd inventory and a partial file-based fallback.
+  The [explicit SysV query](docs/LINUX_SYSV_SERVICES.md) exposes declared LSB
+  descriptions in `ServiceInfo` without inferring PID, liveness, or enablement.
+  systemd start/stop/restart uses D-Bus and loads `libsystemd` if the system
+  provides it. The SysV query does not add script control.
+- **Actions:** Launch without a shell, terminate with verified identity/pidfd,
+  and explicitly log out through logind. The [Linux CPU/I/O preset](docs/LINUX_EFFICIENCY.md)
+  is an advanced unchecked flow with explicit PID/TID risk acknowledgement
+  and a receipt; the generic action is disabled with no automatic fallback.
+  Disconnect fails closed and is not logout.
+- **History:** CPU accumulates by executable after `Monitor` is created.
+  [LinuxHistoryStore](docs/LINUX_HISTORY_STORE.md) persists Linux rows with
+  availability and notes through explicit save and retention. `HistoryStore`
+  remains legacy only. F03 network data does not populate the legacy H04
+  report; see the [history reference](docs/HISTORY.md).
 
-Para Usuarios y sesiones Linux, consulta la [guía de alcance y acciones](docs/LINUX_USERS_REQUIREMENTS.md)
-y el [ejemplo C++ de solo lectura](examples/linux_users.cpp).
+Distribution independence means relying on system interfaces rather than a
+package manager or installed command-line tools. Some features still require
+specific kernel drivers and mounted procfs/sysfs interfaces.
 
-Para Startup Apps Linux, consulta la [guía de campos y acciones](docs/LINUX_STARTUP_REQUIREMENTS.md)
-y el [ejemplo C++ de solo lectura](examples/linux_startup.cpp).
+## Getting Started
 
-Para App history Linux, consulta la [guía de CPU, red y notificaciones](docs/LINUX_APP_HISTORY_REQUIREMENTS.md)
-y el [ejemplo C++](examples/linux_app_history.cpp), que no activa captura de red
-ni notificaciones y no escribe archivos de historial.
- 
-Para Processes/Details Linux, consulta el
-[contrato de campos, identidad y acciones](docs/LINUX_PROCESS_REQUIREMENTS.md)
-y el [ejemplo C++ sin acciones ni captura](examples/linux_processes.cpp).
-Su `--sample` recopila inventario visible pero muestra solo SELF.
- 
-Para integrar el bloque Performance Linux en tu GUI, consulta la
-[matriz de campos, unidades y límites](docs/LINUX_PERFORMANCE_REQUIREMENTS.md)
-y el [ejemplo C++ de solo lectura](examples/linux_performance.cpp).
-Usa solo el SDK público: diferencia desconocido de cero y no exige crear el
-CMake de tu GUI ahora. `--self-test` no consulta el SO; `--sample` toma dos
-observaciones Linux sin acciones ni captura eBPF. Sin argumentos solo ayuda.
+You need a C++20 compiler and CMake 3.20 or later to build the SDK.
+Your own application does not need to use CMake. See the
+[C++ integration guide](docs/GETTING_STARTED_CPP.md) for prerequisites,
+build options, and a standalone compiler command.
 
-El [grabador opcional de startup](docs/STARTUP_RECORDER.md) ofrece
-`LinuxStartupRecorder` para un host anterior al GUI, con consentimiento,
-horarios/cierre explicitos y guardado historico solicitado. El ejecutable propio
-es opt-in de compilacion, sin reglas de instalacion/activacion. No certifica
-autostart por marcadores ni captura universal de apps breves; I07 sigue abierta.
+### Building from Source
 
-La [red por usuario Linux](docs/LINUX_USER_NETWORK.md) se consulta en
-`snapshot.linux_user_network`: una fila por UID del observador, con dominio,
-cobertura y tasas parciales de envio/recepcion/total. No duplica sesiones ni
-asocia usuarios por nombre. `include_linux_user_network` evita exigir inventario
-de sesiones; la captura F03 sigue requiriendo autorizacion previa explicita.
-
-El [historial de red observado por ejecutable Linux](docs/LINUX_NETWORK_APP_HISTORY.md)
-ya integra F03 en `Monitor`/`Sampler` mediante `snapshot.linux_network_app_history`.
-Requiere captura observada autorizada y ambas opciones de historial/red; publica
-bytes acumulados estimados, con identidad/ventanas y gaps explicitos. CPU y red
-mantienen periodos/archivos independientes; [LinuxHistoryStore](docs/LINUX_HISTORY_STORE.md)
-persiste disponibilidad sin duplicar snapshots. Recompilar TODOS por layout0.x.
-
-La [API publica de red por procesos Linux seleccionados](docs/LINUX_PROCESS_NETWORK.md)
-se usa con `#include <pcinsight/linux_process_network.hpp>` y
-`pcinsight::LinuxProcessNetworkSampler`. Es opt-in con pidfds, identidades y
-cookies declarados o [cookies observados opt-in](docs/LINUX_PROCESS_NETWORK_OBSERVED.md), ventanas nominales/tasas estimadas y sumas UID parciales;
-no activa BPF automaticamente desde Monitor ni informa trafico total del equipo/proceso/usuario.
-La [integracion Monitor/Sampler](docs/LINUX_PROCESS_NETWORK_MONITOR.md) exige
-setup autorizado separado de include_linux_process_network; desactivar o detener
-el worker cierra captura, reiniciar no reautoriza. Cambio de layouts0.x:
-recompilar biblioteca y todos los consumidores.
-La [actualizacion de seleccion](docs/LINUX_PROCESS_NETWORK_UPDATE.md) permite
-anadir/retirar procesos en el proveedor y Monitor con consentimiento nuevo,
-conservando capturas retenidas y reiniciando todas las tasas; no auto-descubrimiento.
-Tambien puede [actualizarse con el Sampler de fondo activo](docs/LINUX_PROCESS_NETWORK_WORKER.md),
-serializado con coleccion/parada; historial conserva epochs, no mezclar sus tasas.
-El [modo de buckets declarados por namespace](docs/LINUX_PROCESS_NETWORK_BUCKETS.md)
-admite varias cookies por proceso sin duplicar trafico. Puede
-[seleccionarse explicitamente en Monitor/Sampler](docs/LINUX_PROCESS_NETWORK_BUCKET_MONITOR.md)
-al iniciar la sesion; las llamadas anteriores siguen estrictas. No descubre namespaces.
-El [motor interno de cookies observados](docs/LINUX_NETWORK_DISCOVERY.md) ya cuenta
-buckets sin recibir cookies manuales. Las [ventanas internas seleccionadas](docs/LINUX_NETWORK_DISCOVERED_WINDOWS.md)
-ya verifican identidad pidfd/procfs y calculan tasas por cookie observado.
-La [coleccion interna multiactor](docs/LINUX_NETWORK_OBSERVED_MULTI.md) agrega
-ventana nominal comun, registros vacios y reset grupal; ya esta conectada al
-proveedor publico y a [Monitor/Sampler en modo observado](docs/LINUX_PROCESS_NETWORK_OBSERVED_MONITOR.md),
-aun no al descubrimiento general de procesos. Nuevo layout0.x de revision83:
-recompilar TODOS si se viene de headers anteriores.
-La [gestion de selecciones por PID/inicio](docs/LINUX_NETWORK_SELECTION_OWNER.md)
-prepara/retiene/retira pidfds sin apertura manual y rechaza exceso de capacidad;
-no enumera procesos ni inicia captura automaticamente (limite estructural1024actores).
-La [consulta pidfd reutilizable con compuerta](docs/LINUX_NETWORK_QUERY_SESSION.md)
-ya supera la prueba nativa17, con tasas/UID y limpieza verificadas. La
-[ampliacion a selecciones mayores](docs/LINUX_NETWORK_SCALE.md) conserva lotes
-RAW de hasta64 y hasta16 cookies por proceso, sin truncamiento. No implica
-captura automatica de la sesion. Los [fallos de coste previos](docs/LINUX_NETWORK_CAPACITY64.md)
-se conservan como evidencia historica, no como resultado vigente.
-El [backend compartido publico](docs/LINUX_NETWORK_SHARED_PUBLIC.md) ya atiende
-el modo de namespaces observados de LinuxProcessNetworkSampler, Monitor y
-Sampler; la seleccion publica ya probo65actores privados en dos lotes, pidfds propios/joins por extremos,
-cuatro tasas y UID parciales. [Updates autenticados](docs/LINUX_NETWORK_SHARED_UPDATES.md)
-conservan retenidos sin reinicio y admiten/reincorporan con captura fresca,
-sin contar el gap; cada exito renueva epoch/reset tasas. Usa lotes disjuntos
-acotados, no tres sondas constantes tras todo update. No captura general ni
-admision automatica. Estricto predeterminado y cookies declaradas no cambian.
-El [inventario visible de procesos](docs/LINUX_NETWORK_INVENTORY.md) ya conserva
-identidades verificadas y motivos por fila; su puente estricto rechaza desconocidos
-o exceso de capacidad, sin reducir silenciosamente la lista ni iniciar captura.
-La [admision estricta standalone](docs/LINUX_NETWORK_ADMISSION.md) ya conecta
-ese inventario al proveedor compartido con refresh explicitamente autorizado:
-conjunto igual conserva tasas/epoch, cambios retienen origen y readmisiones
-empiezan frescas. Rechaza desconocidos o mas de1024, nunca captura un subconjunto
-oculto. No se probo captura de tu sesion completa; solo procesos privados.
-Una [politica parcial opt-in](docs/LINUX_NETWORK_ADMISSION_POLICY.md) permite
-excluir filas no verificadas con PID/estado/motivo junto al snapshot; el modo
-predeterminado sigue estricto y mas de1024elegibles rechaza TODO. El reporte de
-admision0.x cambio de layout: recompilar biblioteca y consumidores.
-La [admision en Monitor/Sampler](docs/LINUX_NETWORK_ADMISSION_MONITOR.md) ya
-publica red y metadata/exclusiones juntas en cada SystemSnapshot e historial
-del worker, con refrescos explicitamente autorizados y sin rearmado por flags.
-SystemSnapshot0.x tiene un campo nuevo: recompilar TODOS los consumidores.
-La [validacion de F03 en vista real](docs/LINUX_NETWORK_ACCEPTANCE.md) ya pasa
-en WSL con30/30procesos en modo estricto; corrige el caso SELF del recolector.
-La fuente opcional queda implementada con cobertura/limites declarados, sin
-implicar red total universal ni historial H04/agregacion de sesiones J04 terminados.
-
-Los [contadores de E/S general por proceso Windows](docs/WINDOWS_PROCESS_IO.md)
-incluyen tasas y contadores de64 bits, separados de disco/red especificos.
-El nuevo campo ProcessInfo0.x requiere reconstruir biblioteca y consumidores.
-
-La [consulta experimental AMD Windows](docs/WINDOWS_AMD_RUNTIME_MEMORY.md) es
-una llamada explicita separada de Monitor/Sampler. Expone estimaciones del
-runtime OpenCL, no memoria global libre; puede preparar recursos GPU internos.
-
-La [memoria framebuffer libre NVIDIA en Windows](docs/WINDOWS_NVML_MEMORY.md)
-usa opcionalmente bibliotecas del controlador e identidades CUDA/NVML/KMT, sin
-SDK obligatorio ni comandos externos. Falta positivo fisico NVIDIA; no promete
-memoria allocatable ni cubre AMD/Intel con esa fuente.
-
-La [consulta OpenGL Windows del contexto actual](docs/WINDOWS_CURRENT_OPENGL.md)
-es opt-in por hilo y usa LUID para atribuirlo a un adaptador DXGI. No crea un
-contexto ni informa un maximo hardware; sin identidad probada deja unknown.
-
-La [capacidad de desconexion Linux](docs/LINUX_DISCONNECT.md) se consulta por
-proveedor sin efectos: utmp/login1 no ofrecen detach que preserve aplicaciones.
-El GUI debe mostrarla como no disponible; cerrar sesion es otra accion y puede
-terminar procesos. No se afirma imposibilidad para servidores remotos externos.
-
-Windows ofrece una accion explicita para retirar/restaurar archivos Startup del
-usuario mediante rename comprobado, independiente de KTM. No cambia la aprobacion
-de Windows ni se conecta automaticamente a botones genericos. Ver
-[contrato y limites](docs/WINDOWS_STARTUP_FILE_CONTROL.md).
-El [informe de respaldos en Monitor/Sampler](docs/WINDOWS_STARTUP_FILE_MONITOR.md)
-es opt-in e independiente de acciones/aprobacion. Esta adicion0.x cambia los layouts
-de SystemSnapshot/SampleOptions: recompilar biblioteca y consumidores juntos.
-El [alcance Startup comun](docs/WINDOWS_COMMON_STARTUP_FILE_CONTROL.md) se consulta
-separadamente; sus acciones pueden afectar a todos los usuarios y nunca elevan
-permisos automaticamente. No equivale a HKLM/StartupApproved.
-
-La integración explícita de «Manage user accounts» para el GUI consumidor está
-documentada en [ACCOUNT_MANAGEMENT.md](docs/ACCOUNT_MANAGEMENT.md). No incluye
-un gestor de cuentas ni abre ajustes automáticamente.
-
-El editor declarado de startup Linux se puede consultar sin comandos externos,
-con AppStream opt-in y la biblioteca XML del sistema si ya existe. No instala
-dependencias ni verifica firmantes. Ver [LINUX_STARTUP_PUBLISHER.md](docs/LINUX_STARTUP_PUBLISHER.md).
-
-La captura opcional de notificaciones Linux requiere consentimiento explicito:
-cuenta solicitudes aceptadas por el servicio, no avisos mostrados ni historial
-retroactivo, y no conserva titulos/contenido. Ver [LINUX_NOTIFICATIONS.md](docs/LINUX_NOTIFICATIONS.md).
-
-Para regiones ext2/3/4 seleccionadas, la consulta read-only de
-[capacidad declarada](docs/LINUX_FILESYSTEM_CAPACITY.md) funciona sin montarlas,
-sin comandos externos y con opt-in para dispositivos de bloque. No equivale
-al espacio util/libre ni a un agregado fisico universal.
-
-PCInsight es una biblioteca C++20 para construir monitores de sistema y administradores de tareas. Su API separa:
-
-1. **Inventario estático**: modelo, fabricante, capacidad, cachés y topología.
-2. **Snapshots dinámicos**: utilización, velocidades y contadores. Las tasas requieren dos muestras.
-3. **Historial**: Sampler conserva una ventana monotónica de60s; el GUI dibuja las muestras. El historial acumulado por aplicación es un informe separado con disponibilidad y límites.
-4. **Acciones privilegiadas**: finalizar procesos, controlar servicios o sesiones, en una interfaz distinta de la telemetría.
-
-La versión 0.2 en desarrollo incluye un backend Linux para CPU, memoria, procesos, adaptadores, discos, sesiones, startup, servicios, historial observado y telemetría GPU publicada por DRM/hwmon. También incluye un lector binario propio de SMBIOS para RAM y frecuencia de firmware. No ejecuta ni requiere `dmidecode`, `lspci`, `systemctl`, `nvidia-smi` u otra aplicación externa para recopilar datos. El backend Windows es parcial y secundario en esta entrega; consulta [sus límites](docs/WINDOWS.md). En los demás sistemas devuelve un snapshot marcado como no implementado.
-
-## Compilar
-
-Para integrar y verificar el SDK en Linux, empieza por la
-[guía de entrega Linux 0.2](docs/LINUX_02_HANDOFF.md).
-
-```bash
+```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
 ctest --test-dir build --output-on-failure
+```
+
+### Installation
+
+Install the headers and static library into a local SDK directory (no `sudo`):
+
+```sh
+cmake --install build --prefix "$PWD/build/sdk"
+```
+
+### Usage
+
+Run the example CLI after building:
+
+```sh
 ./build/pcinsight-cli
 ```
 
-## Uso
+To use the library in your own application, include its headers and link
+`libpcinsight.a`. See the [complete C++ example](examples/getting_started.cpp)
+for a runnable program.
 
 ```cpp
 #include <pcinsight/monitor.hpp>
@@ -223,95 +122,277 @@ ctest --test-dir build --output-on-failure
 #include <thread>
 
 pcinsight::Monitor monitor;
-monitor.sample();                         // establece contadores base
+monitor.sample(); // Establish a baseline for rate calculations.
 std::this_thread::sleep_for(std::chrono::seconds(1));
-auto snapshot = monitor.sample();         // porcentajes y bytes/s válidos
+auto snapshot = monitor.sample();
+
+if (pcinsight::metric_is_known(snapshot.cpu.utilization_percent)) {
+    double cpu_percent = *snapshot.cpu.utilization_percent.value;
+}
 ```
 
-Para muestreo continuo y gráficas, `pcinsight::Sampler` usa un intervalo de1s por defecto y conserva los puntos iniciados en los últimos60s. `timed_history()` expone timestamps monotónicos de inicio/fin para el eje temporal. La capacidad automática (`0`) admite hasta61 puntos a1s o601 a100ms; una capacidad explícita puede recortar esa ventana. Intervalo y grupos recopilados son configurables. Ver [contrato y límites](docs/SAMPLER_WINDOW.md).
+The API separates static inventory (models, vendors, capacity, caches, and
+topology), dynamic snapshots (utilization, rates, and counters), recent
+sampling history, and privileged actions. Accumulated app history is a
+separate report with its own availability and coverage.
 
-La API con disponibilidad usa `Metric<T>` (`value`, `support`, `note`). Comprueba `metric_is_known(m)`: un cero medido es válido; ausencia no es cero. Para historial usa `app_history_view(snapshot)` y `AppHistorySample` de `pcinsight/app_history.hpp`. `AppHistoryEntry` antiguo es payload legacy sin disponibilidad, también llamado `LegacyAppHistoryEntry`; no promover sus números a mediciones conocidas. Ver [contrato, unidades y compatibilidad](docs/METRIC_AVAILABILITY.md).
+For a GUI, use `pcinsight::Sampler` to collect samples in the background.
+The default interval is one second. History retains samples started in the
+past 60 seconds; `timed_history()` exposes monotonic start and end timestamps.
+The automatic capacity (`0`) allows up to 61 points at one second or 601
+at 100 ms. Explicit capacity can shorten the window. Interval and metric
+groups are configurable, and slow collection can affect cadence. Draw the
+graph using timestamps, not a fixed count of 60 rows. Missing data is a gap,
+not zero. CPU utilization and rates need deltas between samples; an isolated
+reading cannot produce them. See the [Sampler contract](docs/SAMPLER_WINDOW.md).
 
-## Decisiones importantes
+`Metric<T>` exposes `value`, `support`, and `note`. Check
+`metric_is_known(m)` to distinguish a measured zero from a missing value.
+For app history, use `app_history_view(snapshot)` and `AppHistorySample` from
+`pcinsight/app_history.hpp`. The old `AppHistoryEntry`, also called
+`LegacyAppHistoryEntry`, lacks availability metadata; do not treat its
+numbers as known measurements. See the [metric availability contract](docs/METRIC_AVAILABILITY.md).
 
-- La gráfica0–60s la dibuja el GUI usando los timestamps del Sampler, no contando60 elementos. Las ausencias son huecos, no ceros; no se garantiza cadencia exacta ante recolecciones lentas.
-- El porcentaje de CPU y todas las tasas se calculan con deltas entre dos muestras; una lectura instantánea aislada no puede producirlos correctamente.
-- “Logical processors” equivale a hilos de hardware, no a los threads de software. Ambos se exponen por separado.
-- La frecuencia base no se inventa a partir de la frecuencia actual. Linux solo la informa si firmware/kernel expone `base_frequency` o si un backend SMBIOS puede leerla.
-- “Handles”, pools paged/non-paged, memoria comprimida y DirectX son conceptos de Windows. En Linux se usan descriptores, métricas de kernel/zswap y Vulkan/OpenGL/OpenCL.
-- Tráfico por proceso no existe de forma fiable en `/proc`. Requiere eBPF/cgroups, nftables u otro componente con privilegios.
-- “App history” no es un dato universal del SO. PCInsight observa CPU/red/notificaciones desde que se habilita cada proveedor; instalar la biblioteca no inicia una captura ni reconstruye el pasado.
-- “Compatible con cualquier distro” significa depender de interfaces del kernel, no de su gestor de paquetes ni de comandos instalados. Algunas funciones siguen dependiendo de que el kernel tenga el driver correspondiente y monte procfs/sysfs.
-- SMBIOS es inventario de firmware, no una fuente de telemetría viva. Puede estar ausente en ARM, máquinas virtuales y equipos cuyo firmware no lo publique; `/sys/firmware/dmi/tables/DMI` también puede requerir root.
+## Documentation
 
-## Cobertura Linux actual
+- [See what works, what is partial, and what is not implemented](docs/SUPPORT_STATUS.md).
+- [Verify Linux hardware and share your results](docs/LINUX_HARDWARE_EVIDENCE.md).
+- [Report a security issue privately](SECURITY.md).
+- [Maintain and publish the SDK separately from the GUI](docs/INDEPENDENT_REPOSITORY.md).
 
-La cobertura de abajo describe qué implementa PCInsight, no qué se ha verificado
-en todos los equipos. Parte de la validación se hizo en WSL o con datos simulados.
-Si tienes Linux nativo, puedes ayudar a comprobar CPU, RAM/firmware, discos, red
-o GPU: sigue la [guía para verificar hardware y reportar resultados en GitHub](docs/LINUX_HARDWARE_EVIDENCE.md).
+### Technical References
 
-- CPU: modelo, fabricante, utilización, frecuencia actual/base cuando se expone, topología, cachés, uptime, procesos, threads y descriptores visibles.
-- Memoria: total, uso, disponible, commit, caché, zswap y datos físicos SMBIOS.
-- Procesos: PID/PPID, usuario, estado, CPU, RSS, E/S, threads, ejecutable y arquitectura ELF.
-- Discos: tipo/bus, capacidad física y montada, disco raíz, swap, actividad, lectura, escritura y latencia media.
-- Red: interfaces, direcciones, bytes totales y throughput por adaptador.
-- GPU: PCI/DRM, ubicación, driver, uso/VRAM/temperatura cuando el driver crea esos atributos.
-- Usuarios: sesiones logind/utmp y consumo visible agregado por usuario, con límites explícitos.
-- Startup: entradas XDG globales y por usuario; habilitar/deshabilitar mediante escritura transaccional.
-- Servicios: inventario systemd y fallback parcial por archivos; [consulta SysV explícita con ServiceInfo](docs/LINUX_SYSV_SERVICES.md) y descripciones LSB declaradas, sin inferir PID/vida/enablement. Start/stop/restart systemd mediante D-Bus cargando `libsystemd` si el propio sistema la incluye; esta consulta SysV no añade control de scripts.
-- Acciones: ejecutar sin shell y terminar con identidad/pidfd; logout explícito logind. Preset CPU/I/O Linux solo como flujo avanzado unchecked con reconocimiento explícito del riesgo PID/TID y recibo; acción genérica desactivada, sin fallback automático (docs/LINUX_EFFICIENCY.md). Disconnect Linux falla cerrado, no equivale a logout.
-- Historial: CPU acumulado por ejecutable desde que se crea `Monitor`; [LinuxHistoryStore](docs/LINUX_HISTORY_STORE.md) conserva las filas Linux con disponibilidad/notas mediante guardado y retencion explicitos. `HistoryStore` sigue siendo solo legacy; la red F03 aun no alimenta H04. Consulta [HISTORY.md](docs/HISTORY.md).
+- Performance: [fields and units](docs/LINUX_PERFORMANCE_REQUIREMENTS.md) · [C++ example](examples/linux_performance.cpp)
+- Processes and details: [fields, identity, and actions](docs/LINUX_PROCESS_REQUIREMENTS.md) · [C++ example](examples/linux_processes.cpp)
+- App history: [CPU, network, and notifications](docs/LINUX_APP_HISTORY_REQUIREMENTS.md) · [C++ example](examples/linux_app_history.cpp)
+- Startup: [fields and actions](docs/LINUX_STARTUP_REQUIREMENTS.md) · [C++ example](examples/linux_startup.cpp)
+- Users and sessions: [scope and actions](docs/LINUX_USERS_REQUIREMENTS.md) · [C++ example](examples/linux_users.cpp)
+- Services: [providers, fields, and actions](docs/LINUX_SERVICES_REQUIREMENTS.md) · [C++ example](examples/linux_services.cpp)
+- SDK: [Linux delivery guide](docs/LINUX_02_HANDOFF.md) · [header/library compatibility check](docs/SDK_HEADER_COMPATIBILITY.md) · [version policy](docs/SDK_VERSION_POLICY.md)
 
-Consulta [docs/CAPABILITIES.md](docs/CAPABILITIES.md) para el alcance completo y la hoja de ruta.
-Consulta [runit en ServiceInfo](docs/LINUX_RUNIT_SERVICES.md) para la vista explícita
-de estados reportados (no prueba de vida/PID de host ni capacidad de control).
-Consulta [s6 en ServiceInfo](docs/LINUX_S6_SERVICES.md) para la vista explícita
-de records históricos y loggers, sin inferir supervisor/proceso vivo.
-Consulta [OpenRC en ServiceInfo](docs/LINUX_OPENRC_SERVICES.md) para candidatos
-y marcas en vistas separadas, sin asociar identidades por nombre ni ejecutar scripts.
-Consulta [selección de servicios en Monitor](docs/LINUX_SERVICE_SELECTION.md) para
-elegir proveedor/vista explícitos sin fallback silencioso. Recompilar clientes por
-la ampliación de SampleOptions; el modo predeterminado mantiene la ruta anterior.
-Consulta [auditoría de init alternativos](docs/LINUX_K03_AUDIT.md) para pendientes
-reales de K03. [L05/Linux](docs/LINUX_PRIVILEGED_PREFLIGHT.md) está en validación
-interna: no helper instalado, autenticación o elevación operativa.
-El [coordinador interno L05](docs/LINUX_PRIVILEGED_AUTHORIZATION.md) añade pruebas
-de binding/rechazo y ya dispone de adaptadores nativos internos probados con fixtures; aún no hay ejecutor.
-La [pieza nativa de identidad](docs/LINUX_PRIVILEGED_IDENTITY.md) verifica mensaje/
-conexión y consultas de identidad; sigue pendiente el despliegue seguro.
-La [consulta nativa CheckAuthorization](docs/LINUX_PRIVILEGED_NATIVE_AUTHORIZATION.md)
-está implementada con pruebas aisladas. El [receptor cerrado](docs/LINUX_PRIVILEGED_RECEIVER.md)
-ya se prueba con libsystemd y broker privados reales, Authority simulada y sin ejecutor;
-siguen pendientes configuración/despliegue seguros y aceptación polkit real.
-La [política interna protegida](docs/LINUX_PRIVILEGED_POLICY.md) ya admite lectura
-anclada a FD, recarga sin fallback y rechazo de generaciones invalidadas durante
-la consulta. Aún requiere bootstrap seguro; no instala ni ejecuta un helper.
-El [ancla absoluta y conector propio](docs/LINUX_PRIVILEGED_CONNECTION.md) ya
-verifican rutas/peer y revocan la conexión ante cambios detectados; aún falta
-endurecer el proceso de despliegue y validar polkit/ejecución reales.
-El [flujo de ejecución interno](docs/LINUX_PRIVILEGED_EXECUTION.md), OFF por defecto,
-ya une autorización fresca y una operación cerrada al gestor simulado en pruebas.
-Un job encolado no equivale a servicio iniciado; un envío incierto no se reintenta.
-El [seguimiento asíncrono de jobs](docs/LINUX_PRIVILEGED_JOBS.md) ya distingue
-completado, no exitoso y desconocido, sin convertir timeout en cancelación.
-El [presupuesto por solicitud](docs/LINUX_PRIVILEGED_BUDGET.md) comparte plazo y
-cuota de RPC entre fases; no equivale a un deadline absoluto del proceso o transporte.
-La [admisión interna](docs/LINUX_PRIVILEGED_ADMISSION.md) ya limita ráfagas por
-receptor/remitente y rechaza presión de colas locales; no limita bytes antes de recibir.
-La [prueba de frontera de transporte](docs/LINUX_PRIVILEGED_TRANSPORT.md) verifica
-rechazo previo al handler en un broker privado limitado, no en el bus del host.
-No instalar su perfil en el bus compartido; despliegue/arquitectura siguen abiertos.
-Consulta [docs/STATUS.md](docs/STATUS.md) para distinguir lo implementado, lo parcial y lo pendiente.
+The [Linux delivery audit](docs/LINUX_DELIVERY_AUDIT.md) maps requirements
+R01–R20 to consumer guides, tests, and SDK limits. The optional header/library
+link check does not guarantee a 1.0 ABI or require CMake in the GUI.
+See also the [capability roadmap](docs/CAPABILITIES.md) and
+[implementation status](docs/STATUS.md).
 
-El ejemplo opcional [STARTUP_CAPTURE.md](docs/STARTUP_CAPTURE.md) une candidatos,
-muestreo y guardado histórico de startup sin instalar ni activar autostart.
-No certifica origen automático ni sustituye la integración temprana del consumidor.
+The services example does not control services. The users and startup
+examples are read-only. The app-history example does not enable network or
+notification capture or write history files. The processes example performs
+no actions or capture; `--sample` inventories visible processes but displays
+only SELF. The performance example uses only the public SDK, distinguishes
+unknown from zero, and does not require a GUI build. Its `--self-test` does
+not query the OS; `--sample` takes two Linux observations without actions or
+eBPF capture. With no arguments it prints help.
 
-## Licencia
+### Linux startup, sessions, and other optional providers
 
-La biblioteca y API PCInsight, incluidos su SDK y la documentación y ejemplos
-que lo acompañan, se ofrecen bajo la [licencia MIT](LICENSE). Esto no licencia
-el GUI ni otras aplicaciones o proyectos independientes que usen el SDK.
-Si redistribuyes la biblioteca o una parte sustancial de ella, conserva el
-aviso de copyright y el texto de la licencia junto a esa distribución.
+- The [startup recorder](docs/STARTUP_RECORDER.md) provides
+  `LinuxStartupRecorder` for a host that runs before the GUI. It requires
+  consent, explicit timing and shutdown, and an explicit request to save
+  history. The standalone executable is build-time opt-in, with no
+  installation or activation rules. Markers do not prove autostart, and
+  short-lived apps are not universally captured. I07 remains open.
+  The [startup capture example](docs/STARTUP_CAPTURE.md) combines candidates,
+  sampling, and history saves without installing or enabling autostart.
+  It neither proves automatic launch nor replaces early host integration.
+- [Linux disconnect capability](docs/LINUX_DISCONNECT.md) is a read-only
+  provider query. utmp/login1 do not offer a detach operation that preserves
+  applications. Show it as unavailable; logout is separate and can terminate
+  processes. This does not rule out support on external remote servers.
+- [Manage user accounts](docs/ACCOUNT_MANAGEMENT.md) documents explicit GUI
+  integration. The SDK is not an account manager and does not open settings
+  automatically.
+- The [declared startup publisher](docs/LINUX_STARTUP_PUBLISHER.md) can be
+  queried without external commands using opt-in AppStream metadata and the
+  system XML library if present. It installs nothing and does not verify signers.
+- [Linux notification capture](docs/LINUX_NOTIFICATIONS.md) requires explicit
+  consent. It counts requests accepted by the service, not displayed
+  notifications or past activity, and retains no titles or content.
+- For selected ext2/3/4 regions, [declared capacity](docs/LINUX_FILESYSTEM_CAPACITY.md)
+  is read-only, does not mount the region or run external commands, and
+  requires opt-in for block devices. It is not usable or free space, nor a
+  universal physical aggregate.
+
+### Linux network accounting
+
+- [Per-user network data](docs/LINUX_USER_NETWORK.md) is available in
+  `snapshot.linux_user_network`: one row per UID in the observer's scope,
+  with domain, coverage, and partial send, receive, and total rates. It does
+  not duplicate sessions or match users by name. `include_linux_user_network`
+  does not require session inventory. F03 capture still needs prior explicit
+  authorization.
+- [Observed network history by executable](docs/LINUX_NETWORK_APP_HISTORY.md)
+  integrates F03 with `Monitor` and `Sampler` in
+  `snapshot.linux_network_app_history`. It requires authorized observed
+  capture and both history and network options. It reports estimated
+  accumulated bytes with explicit identity, windows, and gaps. CPU and
+  network have separate periods and files. `LinuxHistoryStore` persists
+  availability without duplicating snapshots. The 0.x layout change
+  requires rebuilding the library and all consumers.
+- The [public selected-process network API](docs/LINUX_PROCESS_NETWORK.md)
+  uses `<pcinsight/linux_process_network.hpp>` and
+  `pcinsight::LinuxProcessNetworkSampler`. This opt-in API uses pidfds,
+  identities, and declared or [opt-in observed cookies](docs/LINUX_PROCESS_NETWORK_OBSERVED.md),
+  nominal windows, estimated rates, and partial UID totals. It does not
+  start BPF automatically from `Monitor` or report all host, process, or
+  user traffic.
+- [Monitor/Sampler integration](docs/LINUX_PROCESS_NETWORK_MONITOR.md) requires
+  authorized setup separately from `include_linux_process_network`.
+  Disabling capture or stopping the worker closes it; restarting does not
+  reauthorize it. Rebuild the library and consumers after 0.x layout changes.
+- [Selection updates](docs/LINUX_PROCESS_NETWORK_UPDATE.md) add or remove
+  processes with renewed consent, preserve retained captures, and reset all
+  rates without automatic discovery. Updates can run with the
+  [background sampler active](docs/LINUX_PROCESS_NETWORK_WORKER.md), serialized
+  with collection and stop. History preserves epochs; do not combine their rates.
+- [Declared namespace buckets](docs/LINUX_PROCESS_NETWORK_BUCKETS.md) allow
+  multiple cookies per process without counting traffic twice. Select this mode
+  [explicitly when starting Monitor/Sampler](docs/LINUX_PROCESS_NETWORK_BUCKET_MONITOR.md).
+  Existing calls remain strict, and the declared mode does not discover namespaces.
+- The [observed-cookie engine](docs/LINUX_NETWORK_DISCOVERY.md) counts buckets
+  without manual cookies. [Selected windows](docs/LINUX_NETWORK_DISCOVERED_WINDOWS.md)
+  verify pidfd/procfs identities and calculate per-cookie rates.
+  [Multi-process collection](docs/LINUX_NETWORK_OBSERVED_MULTI.md) adds a
+  common nominal window, empty records, and group reset. It is wired to the
+  public provider and [observed Monitor/Sampler mode](docs/LINUX_PROCESS_NETWORK_OBSERVED_MONITOR.md),
+  not general process discovery. The revision 83 layout change requires a
+  full rebuild when upgrading from earlier headers.
+- [PID/start-time selection management](docs/LINUX_NETWORK_SELECTION_OWNER.md)
+  manages pidfds without manual opens, rejects excess capacity, and never
+  enumerates processes or starts capture automatically. The structural limit
+  is 1,024 monitored processes. The [gated reusable pidfd query](docs/LINUX_NETWORK_QUERY_SESSION.md)
+  passed native test 17, including rate, UID, and cleanup checks.
+  [Larger selections](docs/LINUX_NETWORK_SCALE.md) retain raw batches of up
+  to 64 and up to 16 cookies per process without truncation or automatic session
+  capture. [Earlier cost failures](docs/LINUX_NETWORK_CAPACITY64.md) are
+  historical evidence, not current results.
+- The [public shared backend](docs/LINUX_NETWORK_SHARED_PUBLIC.md) serves
+  observed namespaces in `LinuxProcessNetworkSampler`, `Monitor`, and
+  `Sampler`. Tests covered 65 private processes in two batches, owned pidfds,
+  endpoint joins, four rates, and partial UID totals.
+  [Authenticated updates](docs/LINUX_NETWORK_SHARED_UPDATES.md) preserve
+  retained capture and use fresh capture for new or readmitted processes
+  without counting gaps. Each successful update advances the epoch and
+  resets rates. It uses bounded disjoint batches, not a fixed three probes
+  after every update. There is no general capture or automatic admission;
+  strict defaults and declared-cookie behavior are unchanged.
+- The [visible process inventory](docs/LINUX_NETWORK_INVENTORY.md) preserves
+  verified identities and per-row reasons. Its strict bridge rejects unknown
+  identities or excess capacity without silently shortening the list or
+  starting capture. [Standalone strict admission](docs/LINUX_NETWORK_ADMISSION.md)
+  connects inventory to the shared provider through explicitly authorized
+  refresh. An unchanged set preserves rates and epoch; changes preserve
+  retained capture, and readmissions start fresh. It rejects unknowns and
+  sets above 1,024 rather than capturing a hidden subset. Tests covered
+  private processes, not the user's entire session.
+- An [opt-in partial policy](docs/LINUX_NETWORK_ADMISSION_POLICY.md) can
+  exclude unverified rows and report PID, state, and reason alongside the
+  snapshot. Strict remains the default; more than 1,024 eligible processes
+  rejects the whole set. The 0.x admission report layout changed.
+  [Monitor/Sampler admission](docs/LINUX_NETWORK_ADMISSION_MONITOR.md)
+  publishes network data, metadata, and exclusions together in
+  `SystemSnapshot` and worker history. Refresh requires explicit
+  authorization; flags alone do not rearm capture. Rebuild the library and
+  all consumers for these layout changes.
+- [F03 validation against a real process view](docs/LINUX_NETWORK_ACCEPTANCE.md)
+  passed in WSL for 30 of 30 processes in strict mode and fixed collector
+  SELF handling. This optional source has explicit limits and does not
+  establish universal traffic coverage or completion of H04 history or J04
+  session aggregation.
+
+### Alternative Linux service providers and privileged operations
+
+- [runit in ServiceInfo](docs/LINUX_RUNIT_SERVICES.md) exposes reported
+  states, not proof of host liveness, a host PID, or control capability.
+  [s6 in ServiceInfo](docs/LINUX_S6_SERVICES.md) exposes historical records
+  and loggers without inferring a live supervisor or process.
+  [OpenRC in ServiceInfo](docs/LINUX_OPENRC_SERVICES.md) exposes candidates and
+  markers in separate views without matching identities by name or running
+  scripts for collection.
+- [Service selection in Monitor](docs/LINUX_SERVICE_SELECTION.md) lets
+  consumers choose a provider and view explicitly, with no silent fallback.
+  The default preserves the previous path. Rebuild clients after the
+  `SampleOptions` expansion. See the [alternative init audit](docs/LINUX_K03_AUDIT.md)
+  for unresolved K03 work.
+- [Linux L05 preflight](docs/LINUX_PRIVILEGED_PREFLIGHT.md) is still in
+  internal validation. There is no installed helper, operational
+  authentication, or privilege elevation. The
+  [internal authorization coordinator](docs/LINUX_PRIVILEGED_AUTHORIZATION.md)
+  tests binding and rejection and has internal native adapters tested with
+  fixtures. That coordinator does not itself execute operations.
+- [Native identity checks](docs/LINUX_PRIVILEGED_IDENTITY.md) validate message
+  and connection identity; secure deployment remains open.
+  [Native CheckAuthorization](docs/LINUX_PRIVILEGED_NATIVE_AUTHORIZATION.md)
+  is implemented and tested in isolation. The
+  [fail-closed receiver](docs/LINUX_PRIVILEGED_RECEIVER.md) is tested with
+  real libsystemd and a private broker, a simulated Authority, and no executor.
+  Secure configuration and deployment and real polkit acceptance are still pending.
+- The [protected internal policy](docs/LINUX_PRIVILEGED_POLICY.md) supports
+  descriptor-anchored reads, reloads without fallback, and rejection when a
+  policy generation is invalidated during a query. It still needs a secure
+  bootstrap and does not install or run a helper.
+  The [absolute path anchor and connector](docs/LINUX_PRIVILEGED_CONNECTION.md)
+  verify paths and peer identity and revoke the connection on detected
+  changes. Deployment hardening and real polkit and execution validation remain.
+- The [internal execution flow](docs/LINUX_PRIVILEGED_EXECUTION.md) is off
+  by default. In tests it binds fresh authorization to a restricted operation
+  against a simulated manager. A queued job does not mean the service
+  started, and an uncertain submission is not retried.
+  [Asynchronous job tracking](docs/LINUX_PRIVILEGED_JOBS.md) distinguishes
+  completion, unsuccessful completion, and unknown outcomes; a timeout is
+  not treated as cancellation.
+- The [per-request budget](docs/LINUX_PRIVILEGED_BUDGET.md) shares a time
+  budget and RPC quota across phases; it is not a hard deadline for the
+  process or transport. [Internal admission](docs/LINUX_PRIVILEGED_ADMISSION.md)
+  limits bursts per receiver and sender and rejects local queue pressure;
+  it does not limit bytes before receipt. The
+  [transport boundary test](docs/LINUX_PRIVILEGED_TRANSPORT.md) verifies
+  rejection before the handler on a limited private broker, not the host
+  bus. Do not install its profile on a shared bus; deployment and
+  architecture remain open.
+
+### Partial Windows support
+
+See the [Windows backend limits](docs/WINDOWS.md). Windows is secondary to
+the Linux delivery and does not have feature parity.
+
+- [General per-process I/O](docs/WINDOWS_PROCESS_IO.md) exposes 64-bit
+  counters and rates separately from disk-specific and network-specific
+  metrics. Rebuild the library and consumers for the new `ProcessInfo` field.
+- The [experimental AMD memory query](docs/WINDOWS_AMD_RUNTIME_MEMORY.md)
+  is an explicit call separate from `Monitor` and `Sampler`. It returns
+  OpenCL runtime estimates, not global free memory, and can initialize
+  internal GPU resources.
+- [NVIDIA free framebuffer memory](docs/WINDOWS_NVML_MEMORY.md) optionally
+  uses driver libraries and CUDA/NVML/KMT identities without requiring an
+  SDK or external commands. It lacks a positive physical NVIDIA test,
+  does not guarantee allocatable memory, and does not cover AMD or Intel.
+- The [current-context OpenGL query](docs/WINDOWS_CURRENT_OPENGL.md) is
+  opt-in per thread and uses the LUID to identify a DXGI adapter. It does
+  not create a context or report a hardware maximum. The value stays
+  unknown without verified identity.
+- An [explicit action](docs/WINDOWS_STARTUP_FILE_CONTROL.md) withdraws or
+  restores user Startup files using a checked rename, independently of KTM.
+  It does not modify Windows approval state or connect to generic buttons
+  automatically. [Backup reporting in Monitor/Sampler](docs/WINDOWS_STARTUP_FILE_MONITOR.md)
+  is opt-in and independent of control and approval. Rebuild the library
+  and consumers together for the `SystemSnapshot` and `SampleOptions`
+  layout changes. [Common Startup scope](docs/WINDOWS_COMMON_STARTUP_FILE_CONTROL.md)
+  is queried separately. Its actions can affect every user, never elevate
+  permissions automatically, and are not equivalent to HKLM/StartupApproved.
+
+## Contributing
+
+The project maintainer designed PCInsight and defined its requirements. The
+initial implementation was vibe-coded with Codex under the maintainer's
+direction. Contributions are welcome, whether written by hand or with AI
+assistance, including bug fixes, tests, documentation, and hardware validation.
+See the [contribution guide](CONTRIBUTING.md).
+
+## License
+
+The [MIT license](LICENSE) applies to PCInsight, including its SDK,
+documentation, and examples. It does not set the license for the separate GUI
+or other projects that use the SDK. Keep the copyright and license notices
+when redistributing the library or a substantial portion of it.

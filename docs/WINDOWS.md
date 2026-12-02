@@ -1,221 +1,242 @@
-# Backend Windows: alcance verificado
+# Windows backend: verified scope
 
-Actualizado 2026-10-21 (validacion MSVC revision51). C++20, sin subprocess ni
-instalaciones adicionales en runtime. Se enlazan las bibliotecas del sistema
-`psapi`, `advapi32`, `powrprof`, `pdh` y `version`, entre otras bibliotecas del SO.
-Probado con MinGW-w64 x64 y ahora MSVC19.51 x64:127/127 Release en ambos,
-consumidores instalados separados exit0; Linux111/111. Ver
-[MSVC_VALIDATION.md](MSVC_VALIDATION.md) para correcciones, logs y limites.
-ARM64/x86, equipos multigrupo y otras versiones de Windows requieren validacion.
-Los recuentos/afirmaciones MSVC en verificaciones historicas de documentos
-anteriores describen su fecha original; la evidencia actual esta en ese informe.
+Updated 2026-10-21 (revision 51 MSVC validation). C++20, with no subprocesses
+or additional runtime installations. Links the Windows system libraries
+`psapi`, `advapi32`, `powrprof`, `pdh`, and `version`, among others.
+Tested with MinGW-w64 x64 and MSVC 19.51 x64: 127/127 Release on both,
+with separate installed consumers exiting 0; Linux 111/111.
+See [MSVC validation](MSVC_VALIDATION.md) for fixes, logs, and limits.
+ARM64/x86, multi-group machines, and other Windows versions still need
+validation. MSVC claims and counts in historical documents describe their
+original test dates; the MSVC report contains the newer evidence.
 
-## Disponible
+## Available
 
-- Inicio por registro Run HKCU/HKLM opt-in, con vistas WOW64 explícitas y comandos
-  raw, sin ejecutarlos. Estado efectivo unknown e impacto not_measured; no es
-  inventario completo. Ver [WINDOWS_STARTUP_REGISTRY.md](WINDOWS_STARTUP_REGISTRY.md).
-  Monitor añade archivos de carpetas Startup del usuario/sistema, sin resolver
-  accesos directos: [WINDOWS_STARTUP_FOLDERS.md](WINDOWS_STARTUP_FOLDERS.md).
-  Lectura opt-in acotada de metadatos guardados .lnk (no resolución del shell):
-  [WINDOWS_SHORTCUT.md](WINDOWS_SHORTCUT.md).
-  El mismo opt-in lee el destino guardado .url sin abrirlo:
-  [WINDOWS_INTERNET_SHORTCUT.md](WINDOWS_INTERNET_SHORTCUT.md).
-  Opt-in independiente de etiqueta CompanyName estimada (NO firma verificada):
-  [WINDOWS_STARTUP_PUBLISHER.md](WINDOWS_STARTUP_PUBLISHER.md).
+- Opt-in HKCU/HKLM [Run registry inventory](WINDOWS_STARTUP_REGISTRY.md)
+  with explicit WOW64 views and raw commands, without executing them.
+  Effective status is unknown and impact is not_measured; inventory is not
+  exhaustive. Monitor adds [user and system Startup folders](WINDOWS_STARTUP_FOLDERS.md)
+  without resolving shortcuts. An opt-in reads bounded saved [.lnk metadata](WINDOWS_SHORTCUT.md)
+  without shell resolution and saved [.url targets](WINDOWS_INTERNET_SHORTCUT.md)
+  without opening them. The separate [CompanyName label](WINDOWS_STARTUP_PUBLISHER.md)
+  opt-in is estimated, NOT signature verification.
 
-- Sesiones de usuarios locales WTS cuando include_user_sessions=true: cuenta,
-  dominio y estado de conexión. CPU/RAM visibles por sesión+cuenta se agregan
-  como estimated, incluso con procesos ocultos. Ver [WINDOWS_USERS.md](WINDOWS_USERS.md)
-  y [WINDOWS_USER_RESOURCES.md](WINDOWS_USER_RESOURCES.md). Usa wtsapi32 del sistema.
+- [Local WTS sessions](WINDOWS_USERS.md) with include_user_sessions=true:
+  account, domain, and connection state. [Visible CPU/RAM totals](WINDOWS_USER_RESOURCES.md)
+  are aggregated by session and account as estimated, even when process rows
+  are hidden. Uses system wtsapi32.
 
-- Inventario de servicios Win32 por SCM cuando `include_services=true`: nombre,
-  estado, PID válido, descripción y grupo de orden de carga. Solo lectura;
-  ver [WINDOWS_SERVICES.md](WINDOWS_SERVICES.md).
+- Read-only [Win32 service inventory](WINDOWS_SERVICES.md) through SCM
+  with `include_services=true`: name, state, valid PID, description, and
+  load-order group.
 
-- Procesos individuales: PID/PPID, nombre, threads, usuario, ruta, arquitectura,
-  descripción VERSIONINFO, memoria residente y CPU entre muestras cuando hay acceso. Estado active/exited/
-  unknown; no detecta todavía suspensión. Ver [WINDOWS_PROCESSES.md](WINDOWS_PROCESSES.md).
+- [Individual processes](WINDOWS_PROCESSES.md): PID/PPID, name, threads,
+  user, path, architecture, VERSIONINFO description, resident memory, and
+  CPU between samples when accessible. Status is active/exited/unknown;
+  suspension is not detected at this stage.
 
-- Nombre/fabricante desde el registro de hardware (vacío si no se expone).
-- Núcleos físicos, sockets, procesadores lógicos y sumas L1/L2/L3 desde
-  `GetLogicalProcessorInformationEx` y `GetActiveProcessorCount`.
-- Utilización como tiempo ocupado del scheduler entre dos muestras. La primera
-  muestra no tiene porcentaje. Un intervalo sin avance tampoco produce cero
-  artificial. No equivale al indicador de utilidad ponderado por frecuencia de
-  algunas versiones del Administrador de tareas.
-- En equipos multigrupo se utiliza PDH `Processor Information(_Total)` mediante
-  `PdhAddEnglishCounterW`, sin depender del idioma de Windows. Se valida tanto
-  el resultado de cada llamada como el estado del contador. Fallos, NaN y valores
-  fuera de 0–100 no se convierten en cero; se descarta la consulta y se exigen
-  dos muestras nuevas al recuperarse. Cambios en cantidad de CPUs/grupos también
-  reinician la línea base. No se cambia la afinidad del proceso llamador.
-- Uptime, indicador de virtualización de firmware, cantidad global de procesos,
-  threads y handles. El indicador de virtualización no afirma que haya un
-  hipervisor activo.
-- RAM visible al SO, disponible, en uso, porcentaje, commit/límite y pools
-  paged/nonpaged. Se convierte de páginas a bytes. RAM en uso se define como
-  total menos disponible. El contenido comprimido tiene un proveedor opcional
-  experimental, no habilitado por defecto; ver [WINDOWS_COMPRESSION.md](WINDOWS_COMPRESSION.md).
-  Se añade MemoryInfo.reported_total_bytes con disponibilidad explícita y producto
-  PSAPI del total comprobado; total_bytes legacy se conserva. API0.x: recompilar
-  consumidores. Ver LINUX_MEMORY.md para contrato compartido del nuevo campo,
-  sin afirmar que esta unidad revalida todos los otros productos PSAPI.
-- Tipo de RAM (DDR/LPDDR), formato, velocidad configurada en MT/s y posiciones
-  ocupadas/representadas por firmware mediante `GetSystemFirmwareTable(RSMB)`.
-  No usa WMI, comandos externos ni archivos temporales. El inventario se lee
-  una vez por `Monitor`; recrea el monitor después de cambios de hardware.
-  Ver [SMBIOS.md](SMBIOS.md) para incertidumbres y validación del parser.
+- CPU name and manufacturer from the hardware registry (empty when not exposed).
+- Physical cores, sockets, logical processors, and L1/L2/L3 totals from
+  `GetLogicalProcessorInformationEx` and `GetActiveProcessorCount`.
+- Utilization measures scheduler busy time between two samples. The first
+  sample has no percentage, and an interval with no counter progress does
+  not yield an artificial zero. This differs from the frequency-weighted
+  utility shown by some versions of Task Manager.
+- On multi-group systems, PDH uses `Processor Information(_Total)` through
+  `PdhAddEnglishCounterW`, independently of Windows language. Each call
+  result and counter status is validated. Failures, NaN, and values outside
+  0–100 are not converted to zero. The query is discarded and recovery
+  requires two new samples. Changes in CPU or group count also reset the
+  baseline. The calling process's affinity is unchanged.
+- Uptime, firmware virtualization indicator, and global process, thread,
+  and handle counts. The virtualization indicator does not establish that
+  a hypervisor is active.
+- OS-visible RAM, available and in use, percentage, commit/limit, and paged
+  and nonpaged pools. Pages are converted to bytes; in-use RAM is total minus
+  available. [Compressed content](WINDOWS_COMPRESSION.md) has an
+  experimental optional provider disabled by default. MemoryInfo.reported_total_bytes
+  adds explicit availability and checked PSAPI multiplication for the total;
+  legacy total_bytes remains. Rebuild 0.x consumers. See [Linux memory](LINUX_MEMORY.md)
+  for the shared field contract; this work does not revalidate every other
+  PSAPI product.
+- RAM type (DDR/LPDDR), form factor, configured speed in MT/s, and occupied
+  and firmware-represented slots via `GetSystemFirmwareTable(RSMB)`. No WMI,
+  external commands, or temporary files. Inventory is read once per
+  `Monitor`; recreate it after hardware changes. See [SMBIOS](SMBIOS.md)
+  for uncertainties and parser validation.
 
-## Estimaciones expresamente etiquetadas
+## Explicitly labeled estimates
 
-- `current_ghz`: media de `CurrentMhz` de Windows. Es una frecuencia reportada
-  considerando throttling, no una medición instantánea del turbo.
-- `base_ghz`: SMBIOS Current Speed al arrancar, solamente como estimación
-  cuando está disponible. No se sustituye con Max Speed ni se afirma que sea
-  la frecuencia base nominal exacta.
-- `cached_bytes`: `SystemCache` de PSAPI (standby más working set del sistema),
-  no una reproducción exacta del campo Cached del Administrador de tareas.
-- `hardware_reserved_bytes`: RAM instalada según firmware menos RAM visible al
-  SO. Puede incluir límites de arranque además de reservas de hardware.
+- `current_ghz`: average of Windows `CurrentMhz` values. It is a reported
+  frequency accounting for throttling, not an instantaneous turbo measurement.
+- `base_ghz`: SMBIOS Current Speed at boot, as an estimate only when
+  available. Max Speed is not substituted, and exact nominal base frequency
+  is not claimed.
+- `cached_bytes`: PSAPI `SystemCache` (standby plus system working set),
+  not an exact reproduction of Task Manager's Cached field.
+- `hardware_reserved_bytes`: firmware-reported installed RAM minus
+  OS-visible RAM. This can include boot limits as well as hardware reservations.
 
-## Pendiente, sin valores inventados
+## Remaining work and availability
 
-Frecuencia base nominal exacta y memoria comprimida estable/equivalente al
-Administrador de tareas. Ya existe lectura experimental opt-in de contenido
-comprimido mediante una interfaz interna, etiquetada estimada. La frecuencia dinámica
-estimada aún está limitada a equipos de un grupo; la utilización multigrupo
-ya tiene proveedor PDH, pendiente de validación en hardware multigrupo real.
-Si el proveedor está deshabilitado o faltan permisos se devuelve ausencia
-explícita, nunca el porcentaje parcial de un grupo como total.
-Red ya dispone de proveedor IP Helper: interfaces, direcciones y tasas de
-envío/recepción; ver WINDOWS_NETWORK.md. Discos dispone de inventario,
-modelo/bus, capacidad, rendimiento PDH y mapa de volúmenes/system disk/page file;
-ver WINDOWS_DISKS.md, WINDOWS_DISK_PERFORMANCE.md y WINDOWS_VOLUMES.md.
-El medio reportado HDD/SSD/SCM dispone de proveedor WMI local; requiere los
-permisos del proveedor y puede desactivarse con include_disk_media=false.
-Ver WINDOWS_DISK_MEDIA.md; no implica instalar utilidades externas.
-GPU dispone ahora de inventario DXGI no-software, modelo/IDs, capacidades
-dedicated/shared/dedicated-system y versión UMD cuando se expone; ver
-WINDOWS_GPU_INVENTORY.md. Memoria dinámica dedicada/compartida por adaptador PDH
-implementada (WINDOWS_GPU_MEMORY.md); motores y máximo de utilización observada
-estimados mediante PDH (WINDOWS_GPU_ENGINES.md). Temperatura y demás campos GPU pendientes.
-Historial observado CPU por ruta ejecutable Windows implementado, opt-in
-include_app_history e informe windows_app_history con disponibilidad por campo:
-WINDOWS_APP_HISTORY.md. Persistencia explícita separada preservando disponibilidad:
-WINDOWS_HISTORY_STORE.md; Windows78/78, Linux58/58 y consumidores instalados exit0.
-Red/notificaciones pendientes; no reconstruye actividad anterior a la captura.
-Medición CPU positiva del propio test nativo verificada en la unidad de captura.
-Startup ahora enumera
-registros Run y archivos de carpetas Startup. Los metadatos guardados .lnk/.url,
-CompanyName autodeclarado y firma Authenticode local tienen opt-ins separados;
-ver WINDOWS_SHORTCUT.md, WINDOWS_STARTUP_PUBLISHER.md y
-WINDOWS_STARTUP_SIGNATURE.md. Properties de valores Run implementado por consulta
-read-only específica (WINDOWS_STARTUP_PROPERTIES.md), sin expansión ni ejecución.
-Properties de archivo fuente Startup añade tamaño/atributos/fechas y metadatos
-guardados .lnk/.url del mismo handle (WINDOWS_STARTUP_FILE_PROPERTIES.md).
-Control reversible propio HKCU Run separado de aprobación Windows:
-WINDOWS_RUN_CONTROL.md. Modelo probado; validación nativa positiva pendiente
-por gestor transaccional inactivo6801. Sin fallback destructivo/no transaccional.
-Regresión tras esta unidad parcial: Windows73/73, Linux54/54 y consumidores
-instalados exit0; no equivale a validación positiva del control Run nativo.
-Lectura de estados propios Run/respaldo ahora nativa sin KTM, doble observación
-estimated sin mutación. El error6801 transaccional se reprodujo también en lectura
-HKCU real; no se asumió que fuera un problema exclusivo de fixture. La consulta
-ordinaria funciona y no da por disponible la acción de retirada/restauración.
-Listado Run/respaldo HKCU implementado: WINDOWS_RUN_LISTING.md, sin KTM ni IDs
-retenidos por el caller; conflictos por nombre case-insensitive y resultados
-estimated/no atómicos. Prueba nativa privada y lectura HKCU real, Windows74/74,
-Linux54/54, consumidores instalados exit0. No cierra la escritura pendiente.
-Informe Run/respaldo integrado en Monitor/Sampler por opt-in defaultfalse:
-WINDOWS_RUN_MONITOR.md. Windows75/75/Linux55/55 y consumidores instalados exit0;
-Monitor nativo16filas, latest/history y Linux unsupported verificados, sin mutación
-ni cambio del StartupStatus genérico. Tener informe no habilita la acción KTM.
-Control Run explícito integrado en SystemActions/AuditedActions, distinto de la
-acción startup genérica: WINDOWS_RUN_AUDIT.md. Windows76/76/Linux56/56 y consumidores
-instalados exit0; privacidad, solicitud/resultado, políticas sink y dispatch inválido
-verificados. 6801 nativo reconfirmado, no habilita escritura al envolverla en auditoría.
-Firma sin revocación vigente/catálogos ni garantía de ejecución segura;
-Windows72/72 y Linux54/54, consumidores instalados exit0.
-Resolución efectiva de accesos directos, tareas/paquetes, aprobación
-enabled/disabled, impacto y acciones siguen pendientes. No equiparar registro
-Run con autorun habilitado.
-Los usuarios ya tienen inventario WTS y sumas visibles CPU/RAM por sesión+cuenta;
-disco/red por proceso y acciones de sesión siguen pendientes. No usar el ID WTS
-de inventario como token persistente de control.
-Las acciones start/stop/restart de servicios están implementadas con los permisos
-del proceso llamador y pruebas inyectadas, sin mutaciones nativas de prueba.
-Run new task también está implementado sin shell mediante CreateProcessW; ver
-WINDOWS_LAUNCH.md. End task forzado está implementado con pruebas inyectadas;
-ver WINDOWS_TERMINATE.md para límites de seguridad e identidad del PID.
-Servicios/acciones soportados y detalles verificados en M07:
-WINDOWS_SERVICE_VIEW.md. El helper UAC productivo sigue pendiente en L05;
-recursos completos de procesos/sesiones permanecen M02/M06.
-EcoQoS se puede consultar y solicitar mediante APIs nativas, incluida acción
-con identidad verificada; ver WINDOWS_EFFICIENCY.md. La prioridad combinada
-del modo de eficiencia del Administrador de tareas sigue pendiente.
-Ver WINDOWS_SERVICES.md para control de servicios.
+Exact nominal base frequency and a stable equivalent to Task Manager's
+compressed memory remain pending. An internal interface already provides an
+experimental opt-in compressed-content reading marked estimated. Estimated
+dynamic frequency remains limited to single-group systems. Multi-group
+utilization has a PDH provider but still needs validation on real multi-group
+hardware. If the provider is disabled or permissions are missing, the result
+is explicitly absent; one group's partial percentage is not reported as total.
 
-Los errores de API dejan métricas opcionales sin valor. `total_bytes` aún es un
-entero no opcional en la API pública y queda en cero cuando falla la lectura;
-comprueba también `available_bytes.support` y su valor antes de mostrar RAM.
+[Networking](WINDOWS_NETWORK.md) uses IP Helper for interfaces, addresses,
+and send/receive rates. Disks have [inventory, model, bus, and capacity](WINDOWS_DISKS.md),
+[PDH performance](WINDOWS_DISK_PERFORMANCE.md), and
+[volume, system-disk, and page-file mapping](WINDOWS_VOLUMES.md).
+The [local WMI media provider](WINDOWS_DISK_MEDIA.md) reports HDD/SSD/SCM,
+requires provider permissions, and can be disabled with include_disk_media=false.
+It does not require installing external utilities.
 
-## Verificación
+[DXGI GPU inventory](WINDOWS_GPU_INVENTORY.md) covers non-software adapters,
+models/IDs, dedicated/shared/dedicated-system capacities, and UMD version
+when exposed. [Dynamic dedicated/shared memory](WINDOWS_GPU_MEMORY.md) is
+implemented per adapter via PDH, along with [engines and an estimated
+maximum observed utilization](WINDOWS_GPU_ENGINES.md). Temperature and
+other GPU fields were pending at this stage; later evidence is listed below.
 
-Prueba `windows-integration` con assertions activas también en Release: dos
-muestras, rango de porcentaje, independencia entre monitores, consistencia
-RAM total/disponible/en uso, topología, commit, pools y contadores. Se ejecutó
-la suite normal completa: Windows 19/19 y Ubuntu WSL 6/6. La variante de compresión
-experimental ON fue verificada previamente con 7/7 pruebas. Esto no sustituye CI ni pruebas
-en distintos equipos. `windows-pdh` inyecta permisos denegados en apertura,
-alta, muestreo y formato; datos inválidos, recuperación, cambios de topología
-y cierre de recursos. También ejecuta el proveedor PDH real en el equipo local
-de un grupo. Hotplug real y errores de las otras APIs aún requieren validación.
-El parser SMBIOS sí tiene pruebas sintéticas de truncamientos, campos extendidos,
-valores desconocidos, dispositivos heterogéneos y envoltorio RawSMBIOSData.
-Lectura comprobada en el equipo local: DDR5 DIMM, 5200 MT/s, 2/4 posiciones.
+[Observed Windows CPU history](WINDOWS_APP_HISTORY.md) by executable path
+is implemented through opt-in include_app_history and the windows_app_history
+report with per-field availability. [Separate explicit persistence](WINDOWS_HISTORY_STORE.md)
+preserves availability: Windows 78/78, Linux 58/58, and installed consumers
+exited 0. Network and notifications remain pending, and activity before
+capture cannot be reconstructed. A native test verified a positive CPU
+reading from its own workload.
 
-## Referencias de las APIs
+Startup inventory covers Run registrations and Startup folders. Saved
+[.lnk](WINDOWS_SHORTCUT.md) and [.url](WINDOWS_INTERNET_SHORTCUT.md)
+metadata, [self-declared CompanyName](WINDOWS_STARTUP_PUBLISHER.md), and
+[local Authenticode signatures](WINDOWS_STARTUP_SIGNATURE.md) are opt-in.
+[Run Properties](WINDOWS_STARTUP_PROPERTIES.md) uses a dedicated read-only
+query without expansion or execution. [Startup source-file Properties](WINDOWS_STARTUP_FILE_PROPERTIES.md)
+adds size, attributes, dates, and saved .lnk/.url metadata from the same handle.
 
-Revision54: [memoria framebuffer libre NVIDIA](WINDOWS_NVML_MEMORY.md), lectura
-opcional de drivers System32 por identidad CUDA LUID/UUID->NVMLroot UUID/KMTcount1.
-No SDK/CLI, no restaDXGI-PDH ni garantia allocatable. Windows129/129 ambas
-toolchains,Linux111/111; falta positivo fisico NVIDIA y free AMD/Intel, M04 abierta.
+[PCInsight's reversible HKCU Run control](WINDOWS_RUN_CONTROL.md) is separate
+from Windows approval. The model was tested; successful native validation
+remains pending because the transaction resource manager returned 6801.
+No destructive or nontransactional fallback. After this partial component,
+Windows passed 73/73 and Linux 54/54, with installed consumers exiting 0.
+That is not successful native Run control validation.
 
-Presupuesto GPU por proceso llamador/nodo0, LOCAL/NON_LOCAL independientes:
-[WINDOWS_GPU_PROCESS_BUDGET.md](WINDOWS_GPU_PROCESS_BUDGET.md).
-Windows55/55, Linux39/39. Campos nuevos0.x requieren recompilar consumidores.
-No sustituye memoria libre/uso global ni modifica reservas.
+PCInsight's Run and backup states now have a native, non-mutating reader
+without KTM, based on two observations and marked estimated. Transactional
+error 6801 was reproduced when reading real HKCU, not assumed to be
+fixture-only. Ordinary reads work and do not establish that removal or
+restoration is available.
 
-Sensor principal GPU por KMT/LUID exacto y count físico1:
-[WINDOWS_GPU_TEMPERATURE.md](WINDOWS_GPU_TEMPERATURE.md). AMD real43°C;
-Windows54/54 y Linux39/39. No SDK/CLI ni BIOS; linked adapters/callers32 pendientes.
+The [HKCU Run/backup listing](WINDOWS_RUN_LISTING.md) needs neither KTM
+nor caller-retained IDs. It reports case-insensitive name conflicts and
+estimated, non-atomic results. A private native test and real HKCU read
+were performed: Windows 74/74, Linux 54/54, and installed consumers exited 0.
+Native write validation is still pending.
 
-Asociación OpenCL alternativa D3D11 verificada en AMD real:
-[WINDOWS_OPENCL_INTEROP.md](WINDOWS_OPENCL_INTEROP.md), siempre estimated,
-no identidad física LUID. RX7900XT: OpenCL2.0 AMD-APP(3679.0).
-Windows53/53, Linux39/39; no dispositivo D3D/cola/contexto OpenCL ni SDK adicional.
+The [Run/backup report](WINDOWS_RUN_MONITOR.md) is integrated into
+Monitor/Sampler as an opt-in disabled by default. Windows 75/75, Linux 55/55,
+and installed consumers exited 0. Native Monitor observed 16 rows;
+latest/history and the unsupported Linux result were verified, with no
+mutation or generic StartupStatus change. Reporting does not enable KTM
+actions.
 
-OpenCL por LUID válido DXGI: [WINDOWS_GPU_OPENCL.md](WINDOWS_GPU_OPENCL.md).
-Driver OpenCL AMD local sin cl_khr_device_uuid: vía LUID sin valor, ahora
-complementada por asociación D3D11 estimated, no versión global ni identidad exacta.
+[Explicit Run control auditing](WINDOWS_RUN_AUDIT.md) is integrated
+into SystemActions/AuditedActions, separately from generic startup actions.
+Windows 76/76, Linux 56/56, and installed consumers exited 0. Verified
+privacy, request/result records, sink policies, and invalid dispatch.
+Native error 6801 was reconfirmed; auditing does not make writes available.
+Signature checks do not establish current revocation, cover catalogs,
+or guarantee safe execution. Windows 72/72 and Linux 54/54; installed
+consumers exited 0.
 
-Vulkan por GPU DXGI mediante deviceLUID válido (sin match por nombre), consulta
-apiVersion física. Ver [WINDOWS_GPU_VULKAN.md](WINDOWS_GPU_VULKAN.md).
-Windows51/51, Linux35/35 y build sin headers Vulkan opcionales verificados.
+Effective shortcut resolution, tasks/packages, enabled/disabled approval,
+impact, and actions remain pending. Run registration is not equivalent
+to enabled autorun.
 
-Capacidad D3D12 por el adaptador DXGI exacto: campo `direct3d12_feature_level`,
-consulta sin crear dispositivo, no versión del DirectX instalado. Ver
-[WINDOWS_GPU_D3D12.md](WINDOWS_GPU_D3D12.md). Windows 50/50, Linux 35/35.
+User inventory includes WTS and visible CPU/RAM totals by session and
+account. Per-process disk/network and session actions remain pending.
+Do not use a WTS inventory ID as a persistent control token.
 
-Actualización GPU: fecha INF del controlador y ubicación PCI vinculadas por LUID
-KMT a la misma interfaz PnP, verificadas con GPU AMD real y pruebas de fallos.
-Ver [WINDOWS_GPU_DEVICES.md](WINDOWS_GPU_DEVICES.md). No lectura BIOS ni match
-por nombre. Regresión actual Windows 49/49, Linux 35/35.
+Service start/stop/restart is implemented using caller permissions and
+injected tests, without native mutation tests. [Run new task](WINDOWS_LAUNCH.md)
+is implemented through CreateProcessW without a shell. Forced end task
+is implemented with injected tests; see [termination](WINDOWS_TERMINATE.md)
+for safety and PID identity limits. M07 verifies supported services,
+actions, and [service details](WINDOWS_SERVICE_VIEW.md). A production
+UAC helper remains under L05; full process and session resources remain
+under M02/M06. [EcoQoS](WINDOWS_EFFICIENCY.md) can be queried and requested
+through native APIs, including an identity-checked action. The combined
+priority behavior of Task Manager's efficiency mode remains pending.
+See [Windows services](WINDOWS_SERVICES.md) for service control.
 
-- [GetSystemTimes y límite por grupo](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getsystemtimes)
-- [Topología del procesador](https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-getlogicalprocessorinformationex)
-- [Semántica de PSAPI](https://learn.microsoft.com/en-us/windows/win32/api/psapi/ns-psapi-performance_information)
-- [Frecuencia reportada](https://learn.microsoft.com/en-us/windows/win32/power/processor-power-information-str)
-- [Contadores y grupos de procesadores](https://techcommunity.microsoft.com/blog/itopstalkblog/tough-questions-answered-how-to-use-more-than-64-logical-processors-on-a-single-/338402)
-- [Validación de resultados PDH](https://learn.microsoft.com/en-us/windows/win32/api/pdh/nf-pdh-pdhgetformattedcountervalue)
+API failures leave optional metrics without a value. `total_bytes` is
+still a nonoptional public integer and becomes zero if reading fails.
+Also check `available_bytes.support` and its value before displaying RAM.
+
+## Verification
+
+The `windows-integration` test keeps assertions active in Release. It
+checks two samples, percentage ranges, monitor independence, RAM total/
+available/in-use consistency, topology, commit, pools, and counters.
+The full ordinary suite ran: Windows 19/19 and Ubuntu WSL 6/6. The
+experimental compression ON variant previously passed 7/7. This does not
+replace CI or testing on other machines. `windows-pdh` injects access
+denials when opening, adding, sampling, and formatting; it checks invalid
+data, recovery, topology changes, and resource cleanup. It also runs
+native PDH on the local single-group machine. Real hotplug and other API
+errors still need validation. Synthetic SMBIOS tests cover truncation,
+extended fields, unknown values, mixed devices, and the RawSMBIOSData
+wrapper. Local hardware read: DDR5 DIMM, 5,200 MT/s, two of four slots.
+
+## API references
+
+Revision 54: [free NVIDIA framebuffer memory](WINDOWS_NVML_MEMORY.md)
+uses optional System32 driver reads and matches CUDA LUID/UUID to NVML
+root UUID with KMT count 1. No SDK/CLI, subtraction of PDH from DXGI,
+or allocation guarantee. Windows 129/129 on both toolchains, Linux 111/111.
+Positive physical NVIDIA results and AMD/Intel free memory remain pending;
+M04 is open.
+
+[GPU memory budgets](WINDOWS_GPU_PROCESS_BUDGET.md) cover the calling
+process and node 0 with independent LOCAL/NON_LOCAL groups. Windows
+55/55 and Linux 39/39. Rebuild consumers for new 0.x fields. These budgets
+do not replace global free memory or usage and do not change reservations.
+
+[Main GPU sensor](WINDOWS_GPU_TEMPERATURE.md) through KMT, exact LUID,
+and physical count 1. Physical AMD reading: 43°C. Windows 54/54 and Linux
+39/39. No SDK, CLI, or BIOS reading. Linked adapters and 32-bit callers
+remain unverified.
+
+[Alternative D3D11 OpenCL matching](WINDOWS_OPENCL_INTEROP.md) verified
+on physical AMD hardware. Always estimated, not physical LUID identity.
+RX 7900 XT: OpenCL 2.0 AMD-APP (3679.0). Windows 53/53 and Linux 39/39.
+No D3D device, OpenCL queue/context, or additional SDK.
+
+[OpenCL through a valid DXGI LUID](WINDOWS_GPU_OPENCL.md): the local
+AMD driver did not advertise cl_khr_device_uuid, so this path had no
+value. Estimated D3D11 matching now supplements it, without supplying
+a global version or exact identity.
+
+[Vulkan per DXGI GPU](WINDOWS_GPU_VULKAN.md) matches a valid deviceLUID,
+not a name, and reads the physical apiVersion. Windows 51/51, Linux 35/35,
+and a build without optional Vulkan headers were verified.
+
+[D3D12 capability](WINDOWS_GPU_D3D12.md) uses the exact DXGI adapter
+and populates `direct3d12_feature_level` without creating a device. It
+is not the installed DirectX version. Windows 50/50, Linux 35/35.
+
+[GPU driver INF date and PCI location](WINDOWS_GPU_DEVICES.md) are
+matched by KMT LUID to the same PnP interface. Verified with physical
+AMD hardware and failure tests. No BIOS read or name matching. Regression:
+Windows 49/49, Linux 35/35.
+
+- [GetSystemTimes and per-group limits](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getsystemtimes)
+- [Processor topology](https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-getlogicalprocessorinformationex)
+- [PSAPI semantics](https://learn.microsoft.com/en-us/windows/win32/api/psapi/ns-psapi-performance_information)
+- [Reported frequency](https://learn.microsoft.com/en-us/windows/win32/power/processor-power-information-str)
+- [Counters and processor groups](https://techcommunity.microsoft.com/blog/itopstalkblog/tough-questions-answered-how-to-use-more-than-64-logical-processors-on-a-single-/338402)
+- [Validating PDH results](https://learn.microsoft.com/en-us/windows/win32/api/pdh/nf-pdh-pdhgetformattedcountervalue)

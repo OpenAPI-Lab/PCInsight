@@ -3,7 +3,7 @@
 Update108: exit_disk_enabled retains its legacy name for the optional combined
 path. CPU can now be recovered with a matching clock baseline, but exit_disk_*
 counts remain disk outcomes; CPU availability/provenance is in each metric note.
-Wire v1/v2 is unchanged. See STARTUP_SCHEDULER_CPU.md.
+Wire v1/v2 is unchanged. See [scheduler CPU accounting](STARTUP_SCHEDULER_CPU.md).
 
 Revision107, 2026-10-24. `StartupImpactArchive::diagnostics` is an optional
 `StartupCaptureDiagnostics`. LinuxStartupRecorder.save now writes it together

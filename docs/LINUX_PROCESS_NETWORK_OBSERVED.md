@@ -1,154 +1,177 @@
-# API publica: cookies observados de procesos seleccionados
+# Public API: observed cookies for selected processes
 
-Revision93: [backend compartido PUBLICO](LINUX_NETWORK_SHARED_PUBLIC.md)
-activado en standalone/Monitor/Sampler/owner; nativo17/censo inicial N+14FDs,
-updates-retencion-readmision y limpieza positivos. Los comentarios anteriores
-de productor no compartido/coste fallido debajo son historicos.64/1024 siguen
-fixtures; admision general y totales de app/usuario no se deducen de este cambio.
+Revision 93 enables the [public shared backend](LINUX_NETWORK_SHARED_PUBLIC.md)
+in standalone, Monitor, Sampler, and owner APIs. A native run with 17 actors
+verified the initial N+14 FD count, updates, retention, readmission, and
+cleanup. Earlier notes below about an unshared producer and cost-related
+failures are historical. The 64/1,024 cases are still fixtures at this
+checkpoint; this change does not establish general admission or app/user totals.
 
-Revision88: [consulta con compuerta](LINUX_NETWORK_QUERY_SESSION.md) PASA nativo17
-completo/tasas/limpieza. Sin productor compartido ni64actores reales certificados.
+Revision 88: the [gated query](LINUX_NETWORK_QUERY_SESSION.md) passed the full
+17-actor native test, including rates and cleanup. This did not certify a
+shared producer or 64 real actors.
 
-Revision87 (historica): [capacidad estructural64 y coste real](LINUX_NETWORK_CAPACITY64.md).
-El limite16/256 de procesos/filas citado debajo es historico; el limite16 cookies
-por actor NO cambia. Nativo17 falla por coste/vida acotada; NO captura escalable
-certificada. Se conserva la evidencia original de cada revision.
+Historical revision 87: [structural capacity for 64 and actual cost](LINUX_NETWORK_CAPACITY64.md).
+The limit of 16 processes and 256 rows cited below is historical; the limit
+of 16 cookies per actor is unchanged. The 17-actor native run failed due to
+cost and bounded target lifetimes; scalable capture was NOT certified. Each
+revision's original evidence is retained.
 
-Revision83 expone observed_namespace_buckets en LinuxProcessNetworkSampler.
-Opt-in explicito; constructor predeterminado sigue strict_single_namespace.
-No captura global ni enumeracion general de procesos. Continuacion revision84:
-[Monitor/Sampler observados](LINUX_PROCESS_NETWORK_OBSERVED_MONITOR.md) ya admiten
-setup opt-in de tres argumentos. Se conserva abajo evidencia historica revision83.
+Revision 83 exposes observed_namespace_buckets in LinuxProcessNetworkSampler.
+It is explicitly opt-in; the default constructor stays strict_single_namespace.
+There is no global capture or general process enumeration. Revision 84 adds
+three-argument opt-in setup in [Monitor/Sampler](LINUX_PROCESS_NETWORK_OBSERVED_MONITOR.md).
+Historical revision 83 evidence follows.
 
-## Uso C++20
+## C++20 usage
 
 ```cpp
 #include <pcinsight/linux_process_network.hpp>
 #include <array>
 
-pcinsight::LinuxProcessNetworkSampler red(
+pcinsight::LinuxProcessNetworkSampler network(
     pcinsight::LinuxProcessNetworkSelectionMode::observed_namespace_buckets);
 
-pcinsight::Metric<std::uint64_t> iniciar_red(
-    int pidfd, std::uint32_t pid, std::uint64_t inicio_ticks,
-    bool consentimiento)
+pcinsight::Metric<std::uint64_t> start_network(
+    int pidfd, std::uint32_t pid, std::uint64_t start_ticks,
+    bool consent)
 {
-    const std::array<pcinsight::LinuxProcessNetworkSelection, 1> seleccion{{
-        {pidfd, pid, inicio_ticks, 0} // 0 OBLIGATORIO: no cookie manual
+    const std::array<pcinsight::LinuxProcessNetworkSelection, 1> selection{{
+        {pidfd, pid, start_ticks, 0} // Zero is REQUIRED: no manual cookie.
     }};
-    return red.start(consentimiento, seleccion);
+    return network.start(consent, selection);
 }
 
-// Desde el worker del consumidor, no bloquear el hilo del GUI:
-// auto muestra = red.sample();
-// if (pcinsight::metric_is_known(muestra)) { ... }
-// red.stop();
+// Use the caller's worker; do not block the GUI thread:
+// auto snapshot = network.sample();
+// if (pcinsight::metric_is_known(snapshot)) { ... }
+// network.stop();
 ```
 
-pid/start son de la misma vista procfs/boot del consumidor; usar el PID y
-ProcessInfo.linux_start_ticks conocido de la biblioteca y un pidfd vivo del mismo
-proceso. No convertir ticks en inicio kernel ni suponer que PID/UID locales son
-IDs iniciales. Posee pidfd duplicado tras setup, original puede cerrarse. No se
-ejecuta CLI ni se obliga al consumidor a crear CMake antes de su GUI: incluir
-encabezados y enlazar biblioteca actualizada en su IDE tambien sirve.
+PID and start must come from the caller's same procfs/boot view. Use the
+library's PID and known ProcessInfo.linux_start_ticks and a live pidfd for
+that process. Do not convert ticks to kernel start or assume local PID/UID
+are initial-domain IDs. Setup owns a duplicate, so the original can be closed
+afterward. No CLI runs, and callers need not create CMake before their GUI:
+including the headers and linking the updated library from an IDE also works.
 
-Seleccion1..16procesos distintos, cookie entrada0 en TODAS las filas. No admite
-cookies manuales, duplicados ni cambiar modo en sesion activa. Descubre hasta16
-cookies de namespace del SOCKET por actor (256filas total) durante operaciones
-positivas instrumentadas. No inventario de sockets inactivos ni proceso general.
-Constructor/stop no cargan BPF; start false no autoriza captura. Update exige
-consentimiento nuevo y seleccion completa, conserva modo al mover/stop/restart.
-Fuera de Linux autorizado da unsupported, no implementacion Windows nueva.
+At this revision, select 1–16 distinct processes with input cookie zero in
+ALL rows. Manual cookies, duplicates, and mode changes during an active
+session are rejected. It discovers up to 16 SOCKET namespace cookies per
+actor (256 rows total) during positive instrumented operations. It does not
+inventory idle sockets or processes in general. Construction and stop do
+not load BPF; start with false does not authorize capture. Updates require
+fresh consent and a complete selection. Move, stop, and restart preserve the
+mode. Authorized start outside Linux returns unsupported, with no new Windows
+implementation.
 
-## Resultado y disponibilidad
+## Results and availability
 
-Snapshot coverage observed_tcp_udp_socket_namespace_buckets diferencia este modo
-de strict/declarado. observed_processes contiene1..16asociaciones, en orden de
-seleccion: PID/start/contexto local, TGID/UID real inicial/inicio kernel separados,
-observed_buckets y completed_updates del actor completo. No cookie ficticio0.
+Snapshot coverage observed_tcp_udp_socket_namespace_buckets distinguishes
+this mode from strict and declared modes. observed_processes contains 1–16
+associations in selection order: local PID/start/context, separate kernel
+TGID/initial real UID/start, observed_buckets, and actor-wide completed_updates.
+There is no fabricated cookie zero.
 
-processes sigue siendo vector de BUCKETS, NO una fila por proceso. Cada fila tiene
-cookie real/identidades/bytes/exclusiones/tasas. Observed_processes mantiene un actor
-sin actividad aun cuando no hay bucket suyo. Seleccion vacia no es valida; registro
-de trafico vacio SI: processes/users vacios, observed_processes no vacio y counts0.
-Eso no afirma que el proceso no use red por otras rutas/no instrumentadas.
+processes remains a vector of BUCKETS, not one row per process. Each row has
+a real cookie, identities, bytes, exclusions, and rates. observed_processes
+retains an idle actor even when it has no bucket. An empty selection is
+invalid, but an empty traffic registry is valid: processes/users are empty,
+observed_processes is nonempty, and counts are zero. This does not establish
+that the process uses no network through other or uninstrumented paths.
 
-Relacionar por identidad, no indice: accounting/buckets estan ordenados por clave,
-asociaciones por seleccion. Para varias cookies del mismo actor completed_updates
-se REPITE en sus filas: es secuencia global del actor, NO sumar por cookie. Su
-valor unico tambien esta en observed_processes. Exclusiones son por bucket y no
-son bytes. No promover ninguna suma a total de proceso/usuario.
+Associate by identity, not index. Accounting and buckets are sorted by key;
+associations follow selection order. completed_updates REPEATS across an
+actor's cookie rows because it is an actor-wide sequence. Do NOT sum it by
+cookie; the single value is also in observed_processes. Exclusions are per
+bucket, not bytes. Do not present any sum as a process or user total.
 
-Primer encuentro de CADA bucket tiene bytes pero NO tasa ni intervalo, incluso si
-antes hubo registros vacios. Llegada tardia no invalida baseline de otros buckets.
-Segunda muestra limpia permite tasa cero medida o positiva. Snapshot estimated
-por cobertura parcial/barrido sesgado, bytes comprobados available, tasas/sumas UID
-estimated. Respetar cada Metric: ausencia no es0. Arrays TCPsend/recv UDPsend/recv.
-Usuarios son UID inicial al operar, no cuenta local/sesion/username.
+The first observation of EACH bucket has bytes but NO rate or interval,
+even after earlier empty registries. Late arrivals do not invalidate other
+baselines. A second clean sample can yield measured zero or a positive rate.
+The snapshot is estimated because of partial coverage and sweep skew;
+verified bytes are available, and rates and UID sums are estimated. Respect
+each Metric: absence is not zero. Array order is TCP send/receive, then UDP
+send/receive. Users represent the initial UID at operation time, not a local
+account, session, or username.
 
-Un solo bracket de barrido<=1s/intervalo nominal entre finales, NO adquisicion
-atomica. Actor terminado, calidad sticky/overflow, identidad/contexto incoherente,
-read/clock fallido rechazan TODO el grupo y descartan TODOS baselines. Recuperacion
-sin tasa, intervalo>60s tampoco genera tasa. Frame inconsistente/excepcion detiene
-captura. El productor conserva guard de registro/contadores monotonicamente validos
-al descartar ventanas: error no oculta regresion.
+There is one sweep bracket of at most one second and a nominal interval
+between endpoints, NOT atomic acquisition. Actor exit, sticky quality
+failure/overflow, inconsistent identity/context, or a read/clock failure
+rejects the ENTIRE group and clears ALL baselines. Recovery has no rate, and
+intervals over 60 seconds do not produce rates either. An inconsistent
+frame or exception stops capture. The producer retains the monotonicity
+guard for validated registries and counters when discarding windows, so an
+error cannot conceal a regression.
 
-Update retiene origen de capturas coincidentes PID/start, retiro cierra recursos y
-readd crea registro vacio sin trafico del gap. Todo update exitoso cambia epoch y
-resetea TODAS las tasas/brackets. Forma/consentimiento invalidos no mutan captura;
-fallo runtime cierra todo. Stop/restart requiere opt-in otra vez/mapas nuevos.
-Fork rechaza lectura/update y cierra copia de referencias sin afectar al padre.
+Update preserves the counter origin for captures with matching PID/start.
+Removal closes resources; re-addition creates an empty registry with no
+traffic from the gap. Every successful update changes the epoch and resets
+ALL rates and brackets. Invalid input shape or consent does not mutate
+capture; a runtime failure closes everything. Stop/restart requires fresh
+opt-in and creates new maps. Fork rejects read/update and closes the
+inherited copy of references without affecting the parent.
 
-## Permisos, calidad y compatibilidad
+## Permissions, quality, and compatibility
 
-Kernel/BTF/FEXIT/pidfd/atomics64 y BPF/ptrace/LSM compatibles; ausente/denegado con
-nota, nunca fallback al trafico del adaptador. Cookie0 sin inicializar,17o namespace
-por actor, overflow o fallo identidad/lectura causan ausencia sticky, no eviccion.
-No fuerza inicializacion del cookie en otros namespaces. Payload de operaciones
-TCP/UDP instrumentadas, no wire bytes/ACKs/interfaz/propiedad exclusiva ni todos
-caminos I/O. Serializar llamadas/misma tablaFD; no manipular FDs propios, unshare
-ni cancelar asincronamente. No plazo duro BPF ni privilegio elevado automaticamente.
+Compatible kernel/BTF/FEXIT/pidfd/64-bit atomics and BPF/ptrace/LSM permissions
+are required. Unavailable or denied results carry a note, never fallback to
+adapter traffic. An uninitialized zero cookie, 17th namespace per actor,
+overflow, or identity/read failure causes sticky absence rather than eviction.
+The provider does not force cookie initialization in other namespaces.
+It counts payload from instrumented TCP/UDP operations, not wire bytes, ACKs,
+interface totals, exclusive ownership, or every I/O path. Serialize calls and
+use the same FD table. Do not manipulate owned FDs, unshare, or cancel
+asynchronously. There is no hard BPF deadline or automatic privilege elevation.
 
-CAMBIO DE LAYOUT0.x: LinuxProcessNetworkSnapshot agrega observed_processes y
-LinuxNetworkObservedProcess es tipo nuevo; tambien cambia el layout de quien
-contenga el snapshot (incluido SystemSnapshot). Recompilar biblioteca y TODOS
-los consumidores, no mezclar objetos/binarios viejos con headers nuevos. Se agregan
-valores enum y constantes de limites; actualizar switches exhaustivos. APIs
-anteriores conservan sus politicas/resultados, observed_processes vacio en ellas.
-Sin formato de persistencia ni GUI nuevo; historial durable no integrado aqui.
+**0.x layout change:** LinuxProcessNetworkSnapshot adds observed_processes
+and LinuxNetworkObservedProcess is a new type. Types containing the snapshot,
+including SystemSnapshot, also change layout. Rebuild the library and ALL
+consumers; do not mix older objects or binaries with new headers. Enum values
+and limit constants were added; update exhaustive switches. Earlier APIs
+retain their policies and results, with observed_processes empty. No new
+persistence format or GUI; durable history is not integrated here.
 
-## Verificacion
+## Verification
 
-linux-process-network conserva fixtures anteriores y agrega observado: vacio con
-dos asociaciones, mixto actor vacio/activo, primer bucket sin tasa, ordenes distintos,
-IDs local/kernel separados, varias cookies/update repetido sin duplicar UID, maximo
-16x16=256filas del proyector y23frames invalidos (identidades, duplicados, calidad,
-inactividad imposible, cardinalidad, cookie0, bytes/UID/seq/formato ambiguo). Proyector
-no publica resultados parciales. Test Monitor confirma rechazo observado sin
-llamar proveedor, no falso soporte. Consumer instalado enlaza tipo/modo/limites
-nuevos y verifica consentimiento/sin captura. Los256positivos son fixtures.
+linux-process-network retains prior fixtures and adds observed-mode cases:
+empty traffic with two associations, idle and active actors together, first
+bucket without a rate, different orders, separate local/kernel IDs, several
+cookies and repeated update without duplicate UID accounting, the projection
+limit of 16×16=256 rows, and 23 invalid frames involving identities,
+duplicates, quality, impossible inactivity, cardinality, zero cookies,
+bytes/UID/sequence, or ambiguous structure. Projection publishes no partial
+results. At revision 83 the Monitor test confirms observed mode is rejected
+without calling the provider, not falsely supported. The installed consumer
+links the new types, mode, and limits and checks consent without capture.
+The 256 positive rows are fixture data.
 
-Manual --authorized-private-public-observed prueba API PUBLICA con dos hijos
-privados propios autorizados: exige cookie0/default estricto intacto; copia pidfds,
-cierra originales y mueve sampler activo. Metadata conserva actores vacios, primer
-bucket/tardio sin tasa; dos hilos concurrentes por actor producen A TCP12288/12288
-UDP768/768 peek24, B doble. Cuatro tasas por actor/suma UID contra oracle entero,
-padre excluido/fork rechazado/consentimiento update, retiro/readd conserva origen
-retenido y nuevo excluye gap/epochs/reset limpios. Salida de B rechaza grupo dos
-veces, remover B recupera sin cruzar ventana; stop/restart conserva modo observado,
-rechaza cookie declarada y empieza vacio. Ambos hijos terminan, sin fugaFD.
+Manual `--authorized-private-public-observed` tests the PUBLIC API with
+two authorized private children. It requires cookie zero, keeps the strict
+default intact, duplicates pidfds, closes originals, and moves an active
+sampler. Metadata retains idle actors; the first and late buckets have no
+rate. Two concurrent threads per actor produce A TCP 12,288/12,288, UDP
+768/768, and 24 peeks, with twice that for B. Four rates per actor and the
+UID sum are checked against an integer oracle. Checks cover parent exclusion,
+fork rejection, update consent, removal and re-addition preserving retained
+origins and excluding the gap for new captures, and clean epochs and resets.
+B's exit rejects the group twice; removal recovers without crossing a window.
+Stop/restart retains observed mode, rejects a declared cookie, and starts
+empty. Both children exit without FD leaks.
 
-SOLO UN namespace real compartido. Hijo inicializa SO_NETNS_COOKIE para oracle
-independiente, NO lo entrega al productor. No prueba multiples netns reales,
-cookie sin inicializar,16actores/256buckets reales ni todas distros/kernels.
-Watchdogs parent60s/child50s, no cambio persistente/CLI/dependencia/captura global.
-Linux126/126 Release sin skips,3tests20repeticiones cada uno; biblioteca sin
-warnings/consumidor instalado recompilado-enlazado-ejecutado exit0 con encabezado
-y layout nuevos. Regresion nativa publica estricta positiva. MSVC3/3 focalizadas
-de codigo compartido sin nuevos C++ warnings (D9025 esperado asserts activos).
-No suite/consumidor Windows completos nuevos: fallo consumidor revision75 sigue
-abierto N03, no compatibilidad total. Logs: work/network-public-observed-*.
+Only ONE real namespace was shared. The child initializes SO_NETNS_COOKIE
+for an independent oracle and does NOT pass it to the producer. This does
+not test multiple real namespaces, uninitialized cookies, 16 real actors
+or 256 real buckets, or every distro/kernel. Parent/child watchdogs are
+60 s/50 s. No persistent change, CLI, dependency, or global capture.
+Linux Release 126/126 without skips, three tests repeated 20 times each,
+a warning-free library build, and the installed consumer rebuilt, linked,
+and exiting 0 with the new header and layout. The native strict public
+regression passed. MSVC passed 3/3 focused shared-code tests without new
+C++ warnings; expected D9025 keeps assertions active. No new full Windows
+suite or consumer run. The revision 75 consumer failure remains open in
+N03, so full compatibility is not claimed. Logs: work/network-public-observed-*.
 
-F03 permanece abierta: siguiente integrar modo observado en Monitor/Sampler,
-despues politica de seleccion general. H04/J04 siguen abiertas; no rellenar
-ProcessInfo/UserSession/AppHistoryEntry con estos datos parciales como totales.
+At revision 83, F03 remains open. The next step is observed mode in
+Monitor/Sampler, then general selection policy. H04/J04 stay open; do not
+fill ProcessInfo/UserSession/AppHistoryEntry with these partial data as totals.

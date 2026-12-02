@@ -1,109 +1,130 @@
-# OpenGL Linux: GLX actual y capacidades de perfiles declaradas
+# OpenGL on Linux: current GLX context and declared profile capabilities
 
-G05, revision19. Complementa [LINUX_CURRENT_OPENGL.md](LINUX_CURRENT_OPENGL.md)
-con el mismo `SampleOptions.include_current_opengl_context=true` y
-`include_gpus=true`. Default false no consulta ni carga EGL/GLX. Ejecutar sample
-en el hilo con contexto actual: Sampler no hereda el contexto del GUI.
+G05, revision 19. This complements the [EGL provider](LINUX_CURRENT_OPENGL.md)
+with the same `SampleOptions.include_current_opengl_context=true` and
+`include_gpus=true` options. The default false does not query or load
+EGL/GLX. Call sample on the thread with the current context; Sampler
+does not inherit the GUI thread's context.
 
-## Proveedor y datos
+## Provider and data
 
-GLX directo con `GLX_MESA_gl_interop` y `GLX_MESA_query_renderer`, cargado de
-libGLX.so.0 (fallback libGL.so.1). Sin headers/SDK/enlace GLX ni instalación de
-librerías: usa las ya presentes; si faltan, no hay dato. Solo obtiene queries,
-nunca glXCreateContext, MakeCurrent, XOpenDisplay ni funciones de destrucción.
+Direct GLX uses `GLX_MESA_gl_interop` and `GLX_MESA_query_renderer`, loaded
+from libGLX.so.0 with fallback to libGL.so.1. It requires no GLX headers,
+SDK, link dependency, or library installation. It uses libraries already
+present; if they are missing, the data remains absent. It resolves only
+query functions, never glXCreateContext, MakeCurrent, XOpenDisplay, or
+destruction functions.
 
-`GpuInfo.linux_opengl_details` contiene:
+`GpuInfo.linux_opengl_details` contains:
 
-- context_api/provider: origen EGL/GLX y mecanismo de atribución.
-- context_version: GL_VERSION, igual al legacy opengl_version.
-- reported_max_core_profile_version y
-  reported_max_compatibility_profile_version: major.minor declarados por
-  query_renderer, separados del contexto. Ejemplo: contexto4.2, core4.6,
-  compatibilidad4.5. No son una certificación universal de la GPU.
-- core_profile_supported/compatibility_profile_supported: false conocido al
-  devolver0,0; máximo ausente, no versión0.0 fabricada. Fallo/respuesta parcial
-  conserva unknown, no false. Un perfil fallido no elimina GL_VERSION válido.
+- context_api/provider: EGL/GLX source and attribution mechanism.
+- context_version: GL_VERSION, matching the legacy opengl_version field.
+- reported_max_core_profile_version and
+  reported_max_compatibility_profile_version: major.minor values
+  declared by query_renderer, separate from the context. For example:
+  context 4.2, core 4.6, compatibility 4.5. These do not universally
+  certify the GPU's capabilities.
+- core_profile_supported/compatibility_profile_supported: known false
+  when the query returns 0,0. The maximum remains absent rather than
+  becoming a fabricated version 0.0. Failure or a partial response
+  remains unknown, not false. A failed profile query does not remove
+  a valid GL_VERSION.
 
-EGL también rellena details, pero no sus máximos/flags de perfiles. Es sondeo de
-capacidades **declaradas** del renderer identificado, no creación/ejecución de
-perfiles. No exporta memoria/nombre/versión de implementación de esa extensión
-como memoria libre global, nombre comercial o fecha/versión del driver kernel.
+EGL also fills details, but not its profile maxima or flags. This
+queries **declared** capabilities of the identified renderer rather
+than creating or running profiles. The extension's memory, name, and
+implementation version are not exposed as global free memory, a retail
+name, or the kernel driver's date or version.
 
-## Identidad y ABI
+## Identity and ABI
 
-Requiere contexto/display actuales, GLX>=1.4, screen válido, contexto directo y
-ambas extensiones por token exacto. Funciones de extensión mediante
-glXGetProcAddressARB/glXGetProcAddress: nombre despachado
-glXGLInteropQueryDeviceInfoMESA, no export directo de un vendor arbitrario con
-contexto que podría pertenecer a otro vendor GLVND.
+The provider requires a current context and display, GLX 1.4 or later,
+a valid screen, a direct context, and exact tokens for both extensions.
+It resolves extension functions through glXGetProcAddressARB or
+glXGetProcAddress. The dispatched name is glXGLInteropQueryDeviceInfoMESA,
+not a direct export from an arbitrary vendor that may not own the
+current GLVND context.
 
-Solicita exclusivamente ABI v1 de Mesa device-info (7uint32,28bytes), nunca esa
-estructura reducida con versión nueva. Inicializa ubicación/IDs con sentinels
-y exige versión1 devuelta, BDF válida, IDs PCI16bit conocidos y aceleración
-declarada=true. Los IDs de query_renderer deben coincidir con interop; no elige
-GPU por nombre, orden, screen o vendor/device IDs solos.
+It requests only Mesa device-info ABI v1 (seven uint32 values, 28 bytes),
+never passing that smaller structure with a newer version. It initializes
+location and IDs with sentinels and requires returned version 1, a valid
+BDF, known 16-bit PCI IDs, and declared acceleration=true. query_renderer
+IDs must match interop. The provider does not choose a GPU by name,
+order, screen, or vendor/device IDs alone.
 
-Corrobora BDF leyendo vendor/device de /sys/bus/pci/devices/BDF por directorio
-fijado, archivos sin seguir symlinks y lecturas acotadas64bytes. Reabre/verifica
-dev/inode del directorio y relee atributos; distingue denegación explícita antes
-de confirmar de ausencia. El callback de resolución inyectado no certifica sysfs
-real. Tras GL_VERSION y perfiles repite interop completo, IDs, aceleración,
-resolución PCI, contexto/display y screen. Exige exactamente una GPU inventariada
-con ubicación available coincidente y concordancia de IDs adicionales presentes.
+It corroborates BDF by reading vendor and device under
+/sys/bus/pci/devices/BDF through a pinned directory, without following
+attribute symlinks and with reads bounded to 64 bytes. It reopens and
+checks the directory's dev/inode and rereads the attributes. Explicit
+denial is distinguished from absence before confirming the match.
+An injected resolver callback does not establish real sysfs coverage.
+After GL_VERSION and profile queries, it repeats full interop, IDs,
+acceleration, PCI resolution, context, display, and screen checks.
+Exactly one inventoried GPU must have a matching available location,
+and any additional IDs present must agree.
 
-Ubicación estimated/duplicada, otro dominio, software/indirecto, ES, API/extensión
-incompleta o cambio observado no se atribuyen. Si EGL/GLX afirman simultáneamente
-tener contexto actual, el flujo combinado rechaza la ambigüedad de dispatch.
-GL_VERSION usa la validación desktop/longitud/NUL/ASCII compartida con EGL.
+Estimated or duplicate locations, a different domain, software or
+indirect rendering, ES, missing API or extensions, and observed changes
+are not attributed. When EGL and GLX both claim a current context, the
+combined flow rejects ambiguous dispatch. GL_VERSION uses the desktop,
+length, NUL, and ASCII checks shared with EGL.
 
-## Efectos y alcance
+## Effects and scope
 
-Sin nuevas conexiones X11/Wayland, ventanas, procesos, helpers, threads,
-elevación, cambios de API/contexto/display o funciones de export/flush de Mesa.
-Solo se adquieren referencias de biblioteca, liberadas por shared_ptr/dlclose.
-Las consultas GLX pueden comunicarse con el X server por el display del caller
-y afectar su estado de error. No instala X error handler global, no consume
-glGetError ni cambia el modelo de threading Xlib; caller conserva sincronización
-y propiedad del display/contexto. No deadline frente a driver ni snapshot
-atómico ante hotplug. Chequeos antes/después son observaciones, no un bloqueo.
+There are no new X11 or Wayland connections, windows, processes, helpers,
+threads, elevation, API/context/display changes, or Mesa export/flush
+calls. Only library references are acquired and released through
+shared_ptr/dlclose. GLX queries can communicate with the X server
+through the caller's display and affect its error state. The provider
+does not install a global X error handler, consume glGetError, or
+change Xlib's threading model. The caller retains synchronization
+responsibility and owns the display and context. There is no driver
+deadline or atomic snapshot against hotplug. Before-and-after checks
+are observations, not a lock.
 
-Otros vendors GLX sin identidad comprobable quedan sin dato. Tener OpenGL/GLX
-instalado no garantiza atribución por GPU. No abre displays ni crea contextos
-para rescatar un entorno sin contexto actual. No hay cache de otro contexto.
-Sondeo headless independiente y pruebas físicas no se afirman implementados.
-Windows no usa este proveedor; su cobertura sigue en M04. G07/N02 siguen
-responsables de hardware/driver/distribuciones reales, no cubiertos por fixtures.
-API0.x cambia layout GpuInfo: recompilar y relinkar TODOS los consumidores.
+Other GLX vendors without verifiable identity leave data absent.
+Installing OpenGL/GLX does not guarantee per-GPU attribution. The
+provider does not open a display or create a context to rescue an
+environment without a current context. There is no cache from another
+context. Independent headless probing and physical tests are not
+claimed. Windows does not use this provider and remains under M04.
+G07/N02 still cover real hardware, drivers, and distributions, not
+covered by fixtures. The 0.x GpuInfo layout change requires rebuilding
+and relinking all consumers.
 
-Fuentes del ABI: [Mesa device-info/header](https://gitlab.freedesktop.org/mesa/mesa/-/blob/main/include/GL/mesa_glinterop.h),
-[dispatch Mesa GLX](https://chromium.googlesource.com/external/gitlab.freedesktop.org/mesa/mesa/%2B/ea72882df13e275473b2a9c83e93786b58fadc80/src/glx/glxcmds.c).
-Especificación: [GLX_MESA_query_renderer](https://registry.khronos.org/OpenGL/extensions/MESA/GLX_MESA_query_renderer.txt).
+ABI sources: [Mesa device-info header](https://gitlab.freedesktop.org/mesa/mesa/-/blob/main/include/GL/mesa_glinterop.h)
+and [Mesa GLX dispatch](https://chromium.googlesource.com/external/gitlab.freedesktop.org/mesa/mesa/%2B/ea72882df13e275473b2a9c83e93786b58fadc80/src/glx/glxcmds.c).
+Specification: [GLX_MESA_query_renderer](https://registry.khronos.org/OpenGL/extensions/MESA/GLX_MESA_query_renderer.txt).
 
-## Verificación de revisión19 (2026-10-17)
+## Revision 19 verification (2026-10-17)
 
-Linux Release87/87 y Windows105/105; ambos consumidores instalados recompilados,
-relinkados y ejecutados exit0. Cuatro tests EGL/GLX específicos y10 repeticiones
-consecutivas de cada uno (40ejecuciones) aprobados, asserts activos Release.
-Fixture libGLX.so.0 exporta solo consultas/get-proc, carga dinámica positiva
-contexto4.2/core4.6/compat4.5 con identidad inyectada. Escenarios incluyen API
-ausente, extensiones-sufijo, software/indirecto, IDs/rangos/ABI incorrectos,
-permisos, no-coincidencia PCI, dominio distinto/duplicados/estimated,
-contexto/display/screen/identidad cambiantes, versión inválida/ES/sin NUL,
-perfiles fallidos/parciales/0,0 y ambigüedad EGL+GLX.
+Linux Release passed 87/87 and Windows Release passed 105/105. Both
+installed consumers were rebuilt, relinked, and exited 0. Four dedicated
+EGL/GLX tests passed ten consecutive runs each (40 runs), with assertions
+enabled in Release. The libGLX.so.0 fixture exports only query and
+get-proc functions. Dynamic loading produced context 4.2, core 4.6, and
+compatibility 4.5 with injected identity. Cases include missing APIs,
+suffixed extension tokens, software or indirect rendering, invalid IDs,
+ranges or ABI, permission errors, PCI mismatch, different domains,
+duplicate or estimated location, context/display/screen/identity changes,
+invalid/ES/non-NUL-terminated versions, failed, partial, or 0,0 profile
+responses, and EGL+GLX ambiguity.
 
-El lector nativo de PCI también se ejecuta con archivos privados tipo sysfs:
-positivo, ausencia/IDs distintos/texto inválido o truncado, symlink de atributo,
-reemplazo de directorio y cambio de atributos durante la lectura. Es prueba del
-lector real sobre fixture, no hardware PCI positivo. Todos los fixtures se
-eliminan de sus directorios temporales privados al terminar.
-Nativo WSL: contexto GLX ausente,0atribuciones; no se inventa contexto software
-ni se abre un display. Hardware físico/GPU real sigue pendiente en G07/N02.
+The native PCI reader also runs against private sysfs-like files. It
+covers success, absence, mismatched IDs, invalid or truncated text,
+attribute symlinks, directory replacement, and attribute changes during
+reads. This exercises the real reader on fixtures, not real PCI hardware.
+All fixtures are removed from their private temporary directories.
+Native WSL had no current GLX context and zero attributions. No software
+context was invented and no display opened. Physical GPU validation
+remains under G07/N02.
 
-Registros en la raíz de trabajo: work/glx-context-build-linux.log,
+Workspace-root logs: work/glx-context-build-linux.log,
 work/glx-context-final-build-windows.log, work/glx-context-suite-{linux,windows}.log,
-work/glx-context-targeted-linux.log, work/glx-context-repeat-linux.log y
-work/glx-context-native-linux.log. Primer build durante ediciones falló con
-objeto anterior/nuevo símbolo de prueba; log glx-context-initial-build-linux.log
-preservado. Reconstrucción estable posterior completó todo; warnings iniciales
-clock-skew y NOMINMAX no aparecen en builds incrementales finales. No se cambió
-el reloj. Los riesgos CPU/historial anteriores de N03 no se declaran resueltos.
+work/glx-context-targeted-linux.log, work/glx-context-repeat-linux.log, and
+work/glx-context-native-linux.log. An initial build during edits failed
+with an old object and new test symbol. glx-context-initial-build-linux.log
+was retained. A subsequent stable rebuild completed; initial clock-skew
+and NOMINMAX warnings did not appear in the final incremental builds.
+The clock was not changed. Earlier N03 CPU and history risks are not
+claimed resolved.

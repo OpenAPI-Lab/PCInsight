@@ -1,128 +1,132 @@
-# Preparación BTF para contabilidad de red (F03 en curso)
+# BTF preparation for network accounting (F03 in progress)
 
-Módulo interno `src/linux_network_btf.hpp/.cpp`: lee y valida metadatos del
-kernel para preparar un futuro proveedor opcional de actividad de sockets por
-proceso. **No es un capturador de tráfico ni un cargador eBPF.** No hay nueva API
-pública de captura, contador, mapa, programa o enlace adjuntado en esta unidad.
-No se usa clang/libbpf/bpftool ni otra utilidad externa para leer BTF.
+The internal `src/linux_network_btf.hpp/.cpp` module reads and validates kernel
+metadata for a future optional provider of per-process socket activity. **It is
+not a traffic collector or eBPF loader.** This unit adds no public capture API,
+counters, maps, programs, or attached links. It does not use clang, libbpf,
+bpftool, or any other external utility to read BTF.
 
-## Qué resuelve y qué no demuestra
+## What it resolves and what it does not prove
 
-`read_linux_network_btf` abre `/sys/kernel/btf/vmlinux`, con descriptor fijado,
-O_NOFOLLOW/O_CLOEXEC, lectura acotada y comprobación de identidad/metadatos antes
-y después. El parser portable resuelve un LinuxNetworkBtfLayout interno:
+`read_linux_network_btf` opens `/sys/kernel/btf/vmlinux` with a pinned
+descriptor, O_NOFOLLOW/O_CLOEXEC, bounded reads, and identity and metadata
+checks before and after. The portable parser resolves an internal
+LinuxNetworkBtfLayout:
 
-- IDs FUNC exactos y no ambiguos de sock_sendmsg y sock_recvmsg, con definiciones
-  no extern, retorno int32 firmado y argumentos esperados (socket*, msghdr*;
-  recepción añade int32 flags). No acepta un símbolo del mismo nombre con otra
-  firma ni adivina índices del contexto de fexit.
-- Desde revisión28 también exige __sys_sendto: retorno int32 firmado y seis
-  argumentos int32,void*,uint64,unsigned32,sockaddr*,int32. El slot de retorno
-  fexit de esta función es distinto. La prueba real mostró que sock_sendmsg NO
-  observa send/sendto de este kernel: el camino usa __sock_sendmsg, ausente en
-  su BTF (posible inline, no demostrado). Se conserva sock_sendmsg como layout
-  de referencia, no se declara proveedor de envío completo. La prueba privada
-  usa __sys_sendto exclusivamente para envíos; no cubre sendmsg/sendmmsg.
-- Revisión29 añade firmas opcionales inet_sendmsg/inet6_sendmsg: int32,
-  socket*,msghdr*,size_t64. Si no existen, sus IDs internos son0 (no disponibles);
-  firma incorrecta/ambigüedad se rechaza. La prueba clasificada usa estos hooks,
-  no __sys_sendto, y exige ambos para el positivo IPv4/IPv6. No es disponibilidad
-  universal de captura. Ver LINUX_NETWORK_CLASSIFIED.md.
-- socket.sk debe apuntar a struct sock. Resuelve __sk_common.skc_family como
-  uint16 y sk_protocol como uint8/uint16. Guarda offsets/anchura encontrados,
-  **no offsets constantes tomados de otra versión del kernel**.
-- task_struct.group_leader debe apuntar a task_struct; start_boottime uint64 y
-  flags uint32 deben estar alineados y dentro de sus estructuras.
+- Exact, unambiguous FUNC IDs for sock_sendmsg and sock_recvmsg, with non-extern
+  definitions, signed int32 returns, and the expected arguments (socket* and
+  msghdr*, plus int32 flags for receive). It does not accept a same-named symbol
+  with a different signature or guess fexit context indices.
+- From revision 28, it also requires __sys_sendto: a signed int32 return and six
+  arguments of types int32, void*, uint64, unsigned32, sockaddr*, and int32.
+  This function has a different fexit return slot. The real test showed that
+  sock_sendmsg does NOT observe send/sendto on this kernel: the path uses
+  __sock_sendmsg, which was absent from its BTF (possibly inlined, but not
+  proven). sock_sendmsg remains a reference layout, not a complete send
+  provider. The private test uses __sys_sendto exclusively for sends and does
+  not cover sendmsg/sendmmsg.
+- Revision 29 adds optional inet_sendmsg/inet6_sendmsg signatures: int32 return
+  and socket*, msghdr*, and 64-bit size_t arguments. Missing symbols have internal
+  ID 0 (unavailable); incorrect or ambiguous signatures are rejected. The
+  classified test uses these hooks rather than __sys_sendto and requires both
+  for a positive IPv4/IPv6 result. This is not universal capture availability.
+  See [classified counters](LINUX_NETWORK_CLASSIFIED.md).
+- socket.sk must point to struct sock. The parser resolves __sk_common.skc_family
+  as uint16 and sk_protocol as uint8 or uint16. It stores the offsets and width
+  it finds, **not fixed offsets copied from another kernel version**.
+- task_struct.group_leader must point to task_struct. The uint64 start_boottime
+  and uint32 flags fields must be aligned and within their structures.
 
-Son tipos, firmas y offsets verificados en BTF, no valores de la memoria del
-kernel. No prueba que fexit esté habilitado, que la función tenga trampoline
-usable, que el verificador acepte bytecode o que el usuario pueda cargar/adjuntar
-sondas. Support::available significa exclusivamente que este layout compatible
-se resolvió; no autoriza convertir ausencia de captura en una tasa0.
+These are BTF-verified types, signatures, and offsets, not kernel memory values.
+They do not prove fexit is enabled, that a usable trampoline exists, that the
+verifier will accept bytecode, or that the user can load and attach probes.
+Support::available means only that this compatible layout was resolved. It
+does not justify turning absent capture into a zero rate.
 
-No se reutilizan estos IDs/offsets en otro kernel/boot ni se exponen como tokens
-de identidad de procesos. start_boottime de task_struct tampoco se presenta como
-start_ticks de procfs: cualquier conversión/relación con relojes/namespaces y
-la identificación del actor de eventos requieren trabajo posterior.
+These IDs and offsets are not reused across kernels or boots or exposed as
+process identity tokens. task_struct.start_boottime is not presented as procfs
+start_ticks. Relating the two to clocks and namespaces and identifying event
+actors requires later work.
 
-## Validación y límites
+## Validation and limits
 
-BTFv1 en el byte order nativo, header extensible acotado y flags conocidos.
-Regiones de tipos/cadenas dentro del blob y sin solapamiento; tabla de cadenas
-con NUL inicial/final, offsets y terminación de nombres comprobados. Cada tipo
-tiene longitud de payload acorde al kind/vlen; no se salta a ciegas un kind nuevo.
-Se interpretan los19kinds estándar para avanzar y comprobar referencias/nombres.
-Esto no pretende sustituir el verificador BTF del kernel para todos los tipos.
+The parser accepts BTF v1 in native byte order with a bounded extensible header
+and known flags. Type and string regions must be inside the blob and must not
+overlap. The string table must start and end with NUL, and offsets and name
+termination are checked. Each type's payload length must match its kind and vlen;
+unknown new kinds are not blindly skipped. The parser handles the 19 standard
+kinds to advance and check references and names. It does not replace the kernel's
+BTF verifier for all types.
 
-IDs referenciados deben existir. typedef/const/volatile/restrict/type_tag se
-desenvuelven con profundidad máxima32; ciclos no causan bucles infinitos. Los
-campos seleccionados no pueden ser bitfields, no alineados, fuera de la
-estructura o con anchura/signo inesperados. Tipos/funciones con nombres
-seleccionados ambiguos se rechazan, no se elige el primero arbitrariamente.
-El layout inicial requiere punteros de kernel64bits: builds nativos32bits no
-se declaran compatibles ni se les aplican offsets de64bits.
+Referenced IDs must exist. typedef/const/volatile/restrict/type_tag are unwrapped
+to a maximum depth of 32, preventing infinite loops on cycles. Selected fields
+cannot be bitfields, misaligned, outside their structure, or of unexpected width
+or signedness. Ambiguous selected type or function names are rejected instead of
+choosing the first. The initial layout requires 64-bit kernel pointers; native
+32-bit builds are not declared compatible or given 64-bit offsets.
 
-Máximo64MiB de fuente,1000000tipos, nombres4096B,4reintentos EINTR del lector.
-Se conserva memoria acotada por esos límites, sin caché global ni background.
-No se promete un deadline duro de I/O/parsing. Falta de fuente/denegación/
-incompatibilidad devuelve ausencia motivada; EPERM/EACCES del lector conserva
-permission_required. Backends no Linux no leen la fuente y devuelven ausencia.
-Se confía en la fuente del sistema; no es autenticación contra root que sustituya
-montajes ni una firma criptográfica del kernel.
+Limits: 64 MiB of source data, 1,000,000 types, 4,096-byte names, and four EINTR
+retries in the reader. These bounds limit memory use, with no global cache or
+background work. There is no hard I/O or parsing deadline. Missing sources,
+denials, and incompatibilities yield absence with a reason; reader EPERM/EACCES
+preserves permission_required. Non-Linux backends do not read the source and
+return absence. The system source is trusted; this is not authentication against
+root replacing mounts or a cryptographic kernel signature.
 
-## Autorización y siguiente paso
+## Authorization and next step
 
-Inspección read-only del entorno WSL: usuario1000, CapEff=0,
-unprivileged_bpf_disabled=2, kernel6.6.114.1-microsoft-standard-WSL2 y BTF legible.
-En la unidad read-only revisión26 no se modificó ese sysctl, no se asignaron
-capacidades ni se ejecutó como root. Revisión28 usa un proceso root temporal
-autorizado para la prueba privada; no cambia sysctl/capacidades permanentes.
-La lectura BTF positiva no implica permiso para BPF.
+Read-only WSL inspection found UID 1000, CapEff=0, unprivileged_bpf_disabled=2,
+kernel 6.6.114.1-microsoft-standard-WSL2, and readable BTF. Read-only revision 26
+did not modify that sysctl, assign capabilities, or run as root. Revision 28
+uses an authorized temporary root process for its private test without changing
+sysctls or permanent capabilities. Reading BTF successfully does not imply BPF
+permission.
 
-En revisión26 se solicitó autorización explícita al usuario para una prueba temporal
-de sondas filtradas a procesos privados, retiradas al terminar, sin firewall ni
-instalar utilidades. Fue concedida explícitamente el2026-10-18. En revisión26 no
-se llama bpf/perf_event_open, no se cargan/adjuntan programas ni mapas y no se
-capturan contenidos o eventos de procesos. El futuro cargador y sus filtros,
-contabilidad TCP/UDP, pérdidas/overflow/ventanas, identidad/UID/namespaces y
-limpieza del proveedor de producción siguen pendientes. La prueba manual de
-revisión28 se describe en LINUX_NETWORK_PROBE.md; no hay elevación automática.
+Revision 26 requested explicit authorization for temporary probes filtered to
+private processes and removed afterward, without firewall changes or tool
+installation. The user explicitly granted it on 2026-10-18. Revision 26 does not
+call bpf/perf_event_open, load or attach programs or maps, or capture contents or
+process events. The production loader, filters, TCP/UDP accounting, losses,
+overflow and windows, identity/UID/namespaces, and cleanup remained pending.
+See the [revision 28 manual probe test](LINUX_NETWORK_PROBE.md). There is
+no automatic elevation.
 
-F03 permanece E, J04/H04 abiertos y red legacy ausente. No se añade una subtarea
-ya resuelta para sumar porcentaje por el parser. La validación de esta unidad
-es preparación de layout; no validación positiva de captura TCP/UDP por app.
+At this checkpoint F03 remains E, J04/H04 remain open, and legacy network data
+is absent. No completed subtask is added to raise progress for the parser.
+This verifies layout preparation, not positive per-app TCP/UDP capture.
 
-## Pruebas
+## Tests
 
-Revisión28: fixture ampliado a la firma __sys_sendto y punteros void, con
-rechazos por count/anchura/pointee/ambigüedad. BTF nativo final Passed (no skip)
-y suite Linux100/100,Windows114/114; prueba eBPF manual limitada aparte en
-LINUX_NETWORK_PROBE.md. No se transforma compatibilidad BTF en disponibilidad
-universal de captura.
+Revision 28 extends fixtures for the __sys_sendto signature and void pointers,
+with rejection cases for argument count, width, pointee, and ambiguity. Native
+BTF passed without a skip, and Linux passed 100/100 and Windows 114/114. The
+[manual eBPF test](LINUX_NETWORK_PROBE.md) is separate and limited. BTF
+compatibility is not universal capture availability.
 
-Fixtures portables: layout correcto y offsets, typedef y ciclo, otros kinds,
-header/byteorder/flags/regiones/cadenas/truncamiento/IDs malformados, tipos,
-firmas/linkage, campos fuera de estructura/no alineados/bitfield, nombres de
-hook ambiguos, signo/anchura y punteros32bits incompatibles.
-La prueba nativa solo lee el BTF real e imprime el layout o skip77 motivado;
-skip no cuenta como positivo. Resultado final: Linux98/98 y Windows112/112 en
-Release; ambos consumidores instalados relinkados/ejecutados exit0. La prueba
-BTF nativa pasó (no skip) en WSL6.6.114.1: send FUNC126968, recv FUNC126963,
-socket.sk24, sock.family16, sock.protocol516/2, task.group_leader2480,
-task.start_boottime2728, task.flags44. Son observaciones de ese kernel, no
-constantes reutilizables ni evidencia de captura.
+Portable fixtures cover valid layouts and offsets, typedefs and cycles, other
+kinds, malformed headers/byte order/flags/regions/strings/truncation/IDs, types,
+signatures/linkage, out-of-structure or misaligned fields and bitfields,
+ambiguous hook names, signedness/width, and incompatible 32-bit pointers.
+The native test only reads real BTF and prints the layout or reports skip 77
+with a reason. A skip does not count as a pass. Final results: Linux 98/98 and
+Windows 112/112 in Release; both installed consumers were relinked and exited 0.
+Native BTF passed without a skip on WSL 6.6.114.1: send FUNC 126968, recv FUNC
+126963, socket.sk 24, sock.family 16, sock.protocol 516/2, task.group_leader
+2480, task.start_boottime 2728, and task.flags 44. These are observations from
+that kernel, not reusable constants or evidence of capture.
 
-El fixture válido falló inicialmente en ambos sistemas: `std::string{1,'\0'}`
-seleccionaba initializer_list y producía bytes1,NUL, no un único NUL. Se corrigió
-a `std::string(1,'\0')`, sin relajar el parser; se añadió comprobación explícita
-del NUL inicial. Pruebas enfocadas finales2/2 Linux y1/1 Windows. Logs bajo
-`work/network-btf-focused-{linux,windows}.log` conservan los fallos iniciales;
-`network-btf-verified-focused-*`, `network-btf-verified-build-*`,
-`network-btf-suite-*` y `network-btf-native-linux.log` conservan verificación
-posterior y layout. Builds finales sin warnings. N03 sigue abierto: suites
-verdes no identifican ni corrigen sus fallos intermitentes históricos.
+The valid fixture initially failed on both systems: `std::string{1,'\0'}`
+selected initializer_list and produced bytes 1 and NUL rather than a single
+NUL. It was corrected to `std::string(1,'\0')` without relaxing the parser;
+an explicit initial-NUL check was added. Final focused tests passed 2/2 on
+Linux and 1/1 on Windows. Initial failures are retained in
+`work/network-btf-focused-{linux,windows}.log`. Later verification and
+layout output are in `network-btf-verified-focused-*`,
+`network-btf-verified-build-*`, `network-btf-suite-*`, and
+`network-btf-native-linux.log`. Final builds had no warnings. N03 remains
+open; passing suites do not identify or fix its historical intermittent failures.
 
-Referencias primarias: [formato BTF](https://www.kernel.org/doc/html/latest/bpf/btf.html),
-[firmas de sockets](https://github.com/torvalds/linux/blob/master/include/linux/net.h),
-[implementación de envío/recepción](https://github.com/torvalds/linux/blob/master/net/socket.c),
-[tipos de programa BPF](https://www.kernel.org/doc/html/v6.16/bpf/libbpf/program_types.html).
+Primary references: [BTF format](https://www.kernel.org/doc/html/latest/bpf/btf.html),
+[socket signatures](https://github.com/torvalds/linux/blob/master/include/linux/net.h),
+[send/receive implementation](https://github.com/torvalds/linux/blob/master/net/socket.c),
+and [BPF program types](https://www.kernel.org/doc/html/v6.16/bpf/libbpf/program_types.html).

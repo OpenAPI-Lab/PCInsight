@@ -1,89 +1,105 @@
-# Run new task Linux: lanzamiento y errores reales
+# Run new task on Linux: process launch and error reporting
 
-Unidad funcional: `SystemActions::launch_process` valida el request antes de
-crear un hijo y recibe errores de chdir/execve por un pipe O_CLOEXEC. La versión
-anterior devolvía éxito inmediatamente después de fork, aunque execvp/chdir
-fallaran; además asignaba memoria C++ en el hijo y execvp podía invocar un shell
-implícito para texto ejecutable sin formato reconocido.
+Functional unit: `SystemActions::launch_process` validates the request
+before creating a child and receives chdir/execve errors through an
+O_CLOEXEC pipe. The earlier version returned success immediately after
+fork even if execvp or chdir failed. It also allocated C++ memory in the
+child, and execvp could implicitly invoke a shell for executable text
+in an unrecognized format.
 
-## Contrato
+## Contract
 
-- Executable no vacío; rutas y argumentos son bytes Linux, no se exige UTF-8.
-  Se rechazan NUL embebidos en executable, arguments y working_directory.
-- Rutas que contienen `/` se intentan directamente. Nombres simples se buscan
-  por PATH capturado del caller. PATH vacío/componentes vacíos usan cwd del hijo.
-  Si PATH está ausente se consulta `_CS_PATH` a la libc; no se incluye cwd por
-  suposición. Rutas relativas se resuelven después del working_directory.
-- `arguments` contiene argumentos literales posteriores a argv[0]. No se
-  interpreta quoting, expansión, redirección ni sintaxis de shell. Se usa
-  execve, nunca execvp ni system: ENOEXEC no dispara `/bin/sh`. Un script con
-  shebang sí puede invocar su intérprete mediante el kernel, o el consumidor
-  puede solicitar explícitamente un intérprete; esto no es una sandbox.
-- Working_directory vacío hereda cwd. No se llama chdir en el padre. No requiere
-  extensiones posix_spawn_file_actions de glibc ni aplicaciones externas.
-- Se prepara argv, candidatos y copia del entorno antes de fork; el hijo solo
-  utiliza close/chdir/execve/write/_exit, sin allocations/streams/locks C++.
-- ENOENT/ENOTDIR -> not_found, EACCES/EPERM -> permission_denied,
-  E2BIG/EINVAL/ENAMETOOLONG/ENOEXEC -> invalid_argument; otros -> system_error.
-  En búsqueda PATH, EACCES no impide intentar una entrada posterior; se conserva
-  permission_denied si ninguna funciona y alguna fue inaccesible.
-- Elevated=true se rechaza si geteuid no es 0. Si ya es 0 usa sus credenciales
-  actuales; no solicita sudo/pkexec, no modifica UID/GID y no eleva privilegios.
+- Executable must not be empty. Paths and arguments are Linux byte strings;
+  UTF-8 is not required. Embedded NUL is rejected in executable, arguments,
+  and working_directory.
+- Paths containing `/` are tried directly. Bare names are searched using
+  PATH captured from the caller. An empty PATH or an empty component uses
+  the child's working directory. If PATH is absent, the library queries
+  libc for `_CS_PATH`; it does not assume the working directory is included.
+  Relative paths resolve after applying working_directory.
+- `arguments` contains literal arguments after argv[0]. Quoting, expansion,
+  redirection, and shell syntax are not interpreted. The library uses
+  execve, never execvp or system, so ENOEXEC does not invoke `/bin/sh`.
+  The kernel can invoke an interpreter for a script with a shebang, and
+  the consumer can explicitly request an interpreter. This is not a sandbox.
+- An empty working_directory inherits the current directory. The parent
+  does not call chdir. No glibc posix_spawn_file_actions extensions or
+  external applications are required.
+- The library prepares argv, candidate paths, and an environment copy
+  before fork. The child uses only close/chdir/execve/write/_exit, without
+  C++ allocations, streams, or locks.
+- ENOENT/ENOTDIR map to not_found, EACCES/EPERM to permission_denied,
+  E2BIG/EINVAL/ENAMETOOLONG/ENOEXEC to invalid_argument, and other errors
+  to system_error. During a PATH search, EACCES does not prevent trying
+  later entries. If none succeeds and one was inaccessible, the result
+  preserves permission_denied.
+- Elevated=true is rejected unless geteuid is 0. If already 0, the process
+  uses its current credentials. It does not request sudo/pkexec, change
+  UID/GID, or elevate privileges.
 
-## PID y propiedad del hijo
+## PID and child ownership
 
-`ActionResult::process_id` contiene el PID en un lanzamiento exitoso (Linux y
-Windows). Las otras operaciones y rechazos previos usan cero. Linux devuelve
-también PID si falla inesperadamente la lectura del canal: el resultado es
-system_error, el estado del hijo es desconocido y el consumidor conserva su
-responsabilidad. Los errores comunicados por el hijo se recolectan mediante
-waitpid del PID exacto antes de retornar, nunca con waitpid(-1).
+`ActionResult::process_id` contains the PID on a successful launch on
+Linux and Windows. Other operations and pre-launch rejections use zero.
+Linux also returns the PID if reading the error channel fails unexpectedly.
+The result is system_error, the child's state is unknown, and the
+consumer retains responsibility for it. If the child reports an error,
+the library reaps that exact PID with waitpid before returning, never
+with waitpid(-1).
 
-El consumidor debe recolectar los hijos exitosos con waitpid o su supervisor
-existente. PCInsight no instala SIGCHLD, no crea un reaper oculto ni cambia
-configuración global. La creación no prueba readiness: la aplicación puede
-fallar inmediatamente, incluso con exit 127, y eso no convierte el lanzamiento
-en un error retrospectivo. PID no protege contra reutilización futura.
+The consumer must reap successfully launched children with waitpid or
+its existing supervisor. PCInsight installs no SIGCHLD handler, creates
+no hidden reaper, and changes no global configuration. Creation does
+not prove readiness: the application may fail immediately, even with
+exit status 127, without making the launch retrospectively fail. A PID
+does not protect against later reuse.
 
-EOF del pipe indica que no llegó un error pre-exec. Normalmente resulta del
-cierre CLOEXEC, pero una señal fatal o fallo externo antes de exec también puede
-cerrar el canal sin error. No se presenta como una garantía absoluta de exec
-ni de inicialización. La llamada es síncrona y no tiene deadline global:
-fork/exec sobre almacenamiento lento, handlers pthread_atfork del host y la
-espera de un hijo fallido detenido externamente pueden demorarla. No cancelar
-automáticamente un hijo ni cerrar recursos del caller como supuesto rollback.
+EOF on the pipe means no pre-exec error was received. It normally comes
+from CLOEXEC closing the pipe, but a fatal signal or external failure
+before exec can also close it without an error report. EOF is not an
+absolute guarantee of exec or initialization. The call is synchronous
+with no overall deadline. Fork/exec on slow storage, the host's
+pthread_atfork handlers, or waiting for a failed child that was externally
+stopped can delay it. Do not automatically cancel a child or close the
+caller's resources as an assumed rollback.
 
-## Límites e integración
+## Limits and integration
 
-Máximo 4096 argumentos y candidatos PATH; cada cadena hasta 131071 bytes,
-request hasta 1 MiB, candidatos hasta 1 MiB, entorno hasta 2 MiB/32768 entradas.
-El kernel puede imponer un ARG_MAX menor o requisitos de formato/permisos.
-PATH duplicado o entorno excesivo se rechazan antes de fork. Linux requiere
-pipe2/O_CLOEXEC (kernel 2.6.27+); fallo del API se propaga, sin fallback inseguro.
+At most 4,096 arguments and PATH candidates; each string is limited to
+131,071 bytes, the request and candidate paths to 1 MiB each, and the
+environment to 2 MiB or 32,768 entries. The kernel may impose a smaller
+ARG_MAX or additional format or permission requirements. Duplicate PATH
+or an oversized environment is rejected before fork. Linux requires
+pipe2/O_CLOEXEC (kernel 2.6.27 or later). Failure of that API propagates
+without an unsafe fallback.
 
-El host debe coordinar setenv/unsetenv, chdir, SIGCHLD/recolección y cierre de
-descriptores si otros threads los modifican. Se heredan credenciales, máscaras
-de señales, grupo de procesos, stdio y descriptores sin FD_CLOEXEC; el consumidor
-debe configurar sus recursos con CLOEXEC cuando no deban filtrarse. No se
-ofrece terminal independiente, aislamiento, entorno personalizado ni helper UAC.
-Struct pública 0.x ampliada: reconstruir librería y consumidores compatibles.
+The host must coordinate setenv/unsetenv, chdir, SIGCHLD handling and
+reaping, and descriptor closes if other threads modify them. Credentials,
+signal masks, process group, stdio, and descriptors without FD_CLOEXEC
+are inherited. Set CLOEXEC for resources that should not leak to children.
+No separate terminal, isolation, custom environment, or UAC helper is
+provided. A public 0.x struct was expanded; rebuild the library and
+compatible consumers.
 
-## Verificación
+## Verification
 
-2026-10-14: Linux Release 16/16 y Windows Release 27/27. Paquetes instalados y
-consumidores externos reconstruidos/ejecutados en ambos sistemas. El consumidor
-comprueba la API nueva con request inválido, sin iniciar ninguna aplicación.
+On 2026-10-14, Linux Release passed 16/16 and Windows Release passed 27/27.
+Packages were installed, and external consumers were rebuilt and run on
+both systems. The consumer checks the new API with an invalid request
+without launching an application.
 
-Prueba Linux con el propio ejecutable C++ de tests, nunca una aplicación del
-usuario: argumentos vacíos/espacios/quotes/newlines/Unicode y sintaxis de shell
-literal, cwd privado sin cambiar padre, rutas relativas/PATH, PATH vacío/ausente,
-permisos, formato inválido sin shell, NUL/límites, 32 errores sin zombies,
-exit 7 luego de creación correcta y cuatro llamadas concurrentes. El decorador
-AuditedActions conserva PID y emite ambos eventos. Archivos privados /tmp se
-eliminan al concluir. La prueba Windows de CreateProcess es inyectada y verifica
-PID estructurado; no inicia ninguna aplicación Windows.
+The Linux test uses its own C++ test executable, never an application
+belonging to the user. It checks empty arguments, spaces, quotes, newlines,
+Unicode, literal shell syntax, a private working directory without changing
+the parent's, relative paths and PATH, empty or absent PATH, permissions,
+invalid executable format without a shell, NUL and limits, 32 errors without
+zombies, exit status 7 after successful creation, and four concurrent calls.
+The AuditedActions decorator preserves the PID and emits both events.
+Private files under /tmp are removed at the end. The Windows CreateProcess
+test uses injection and verifies the structured PID without launching
+a Windows application.
 
-Referencias: [fork y restricciones multithread](https://man7.org/linux/man-pages/man2/fork.2.html),
+References: [fork and multithreaded restrictions](https://man7.org/linux/man-pages/man2/fork.2.html),
 [execve](https://man7.org/linux/man-pages/man2/execve.2.html),
 [pipe2/CLOEXEC](https://man7.org/linux/man-pages/man2/pipe.2.html),
-[execvp y fallback shell](https://man7.org/linux/man-pages/man3/exec.3.html).
+[execvp and shell fallback](https://man7.org/linux/man-pages/man3/exec.3.html).

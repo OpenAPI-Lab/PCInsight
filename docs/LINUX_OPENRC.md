@@ -1,82 +1,93 @@
-# OpenRC: lector nativo de marcas de estado
+# OpenRC: native state marker reader
 
-Desde revisión131 existe también el [catálogo init.d/runlevels](LINUX_OPENRC_CATALOG.md),
-separado de estas marcas. No implica control, estado efectivo o aceptación real.
+Revision 131 also adds the separate [init.d/runlevels catalog](LINUX_OPENRC_CATALOG.md).
+It does not establish control, effective state, or acceptance on a real system.
 
-Revisión130, unidad de K03. API pública `pcinsight/linux_openrc.hpp`:
+Revision 130, part of K03. Public API: `pcinsight/linux_openrc.hpp`.
 
 ```cpp
 auto inventory = pcinsight::query_linux_openrc_markers("/run/openrc");
-if (!inventory.value) { /* mostrar support/note, no inventar cero */ }
+if (!inventory.value) { /* show support/note; do not invent zero */ }
 else {
-    // Consultar complete, diagnostics y disponibilidad por entrada.
-    // entries describe marcas, NO todos los servicios instalados ni PIDs vivos.
+    // Check complete, diagnostics, and per-entry availability.
+    // entries describes markers, NOT all installed services or live PIDs.
 }
 ```
 
-El llamador selecciona explícitamente un árbol runtime de confianza. No se
-autodetecta OpenRC ni se cambia Monitor/proveedor systemd. La consulta es
-read-only por syscalls: no ejecuta rc-status, rc-service, shell, scripts o librc,
-ni instala dependencias. No crea el root o categorías ausentes. No usa variables
-de entorno para elegir el árbol. El host serializa fork/setns/cambios de credenciales.
+The caller explicitly selects a trusted runtime tree. The provider does not
+autodetect OpenRC or change Monitor or the systemd provider. The query is
+read-only through syscalls. It does not run rc-status, rc-service, a shell,
+scripts, or librc, and installs no dependencies. It does not create missing
+roots or categories or choose a tree through environment variables. The host
+serializes fork/setns/credential changes.
 
-Se observan siete categorías: started, stopping, starting, inactive, failed,
-hotplugged y wasinactive. La máscara propia usa respectivamente bits 1, 2, 4, 8,
-16, 32 y 64: **NO son los bits RC_SERVICE de librc**. Solo se aceptan entradas
-symlink; no se lee, abre, valida ni sigue su destino. Una marca con destino roto
-puede aparecer. Un archivo regular, directorio, FIFO o device se rechaza sin
-abrirlo, hace incompleto el inventario y deja desconocidos los estados derivados.
-Se omiten nombres ocultos. Las categorías deben ser directorios reales, no links.
-El root admite links normales pero no magic links. Requiere openat2; si no está
-disponible no hace fallback inseguro. No hay autenticación de OpenRC por el path.
+Seven categories are observed: started, stopping, starting, inactive, failed,
+hotplugged, and wasinactive. The internal mask uses bits 1, 2, 4, 8, 16, 32,
+and 64 respectively. These are **NOT librc RC_SERVICE bits**. Only symlink
+entries are accepted. Their targets are not read, opened, validated, or
+followed, so a marker with a broken target can appear. A regular file,
+directory, FIFO, or device is rejected without opening it, makes the
+inventory incomplete, and leaves derived states unknown. Hidden names are
+skipped. Categories must be real directories, not links. Ordinary links
+are allowed for the root, but magic links are not. openat2 is required;
+there is no unsafe fallback. The path does not authenticate OpenRC.
 
-`marked_state` describe únicamente una marca primaria no ambigua entre las
-cuatro primeras categorías. Si faltan todas, hay conflicto, bits no reconocidos
-o la consulta es parcial/inestable, queda UNKNOWN. `decode_linux_openrc_markers`
-expone esta regla pura, sin consultar el sistema. Las flags complementarias
-permanecen en la máscara; no prueban procesos caídos o readiness.
+`marked_state` describes only an unambiguous primary marker among the
+first four categories. If all are absent, there is a conflict, bits are
+unrecognized, or the query is partial or unstable, it remains UNKNOWN.
+`decode_linux_openrc_markers` exposes this pure rule without querying the
+system. Supplementary flags remain in the mask; they do not prove process
+failure or readiness.
 
-**started marcado NO equivale a running vivo.** No hay PID o identidad de proceso
-verificados, tiempo de actividad, descripción, grupo Windows, scheduled o crashed.
-No existe inferencia de stopped por ausencia: las apps detenidas/sin marcas no
-pertenecen al universo de este censo. Empty significa ninguna marca observada,
-no cero servicios instalados, y no demuestra que OpenRC esté instalado/activo.
+**A started marker does NOT establish that the process is running.** There
+is no verified PID or process identity, uptime, description, Windows group,
+or scheduled/crashed classification. Absence does not imply stopped:
+stopped or unmarked apps are outside this inventory's scope. An empty
+result means no markers were observed, not zero installed services, and
+does not prove OpenRC is installed or active.
 
-Se hacen dos pasadas sobre descriptores de directorio, comparando conjuntos de
-nombre/máscara, metadata de categorías y selección del root. Se comprueba contexto
-boot/procfs/PID/inicio/UID/namespaces/eUID antes y después. Contexto cambiado
-descarta el resultado; cambios de árbol/errores/bounds conservan observaciones
-raw con `complete=false`, soporte estimated y estados derivados UNKNOWN. Esto
-no es snapshot atómico ni detecta todo ABA/cambio entre muestras; tampoco ofrece
-deadline duro de I/O. Evitar presentar estas observaciones como API rc_service_state.
+Two passes over directory descriptors compare name/mask sets, category
+metadata, and root selection. Boot/procfs/PID/start/UID/namespaces/eUID
+context is checked before and after. A context change discards the result.
+Tree changes, errors, and bounds retain raw observations with
+`complete=false`, estimated support, and UNKNOWN derived states. This is
+not an atomic snapshot, does not detect every ABA change or change between
+samples, and sets no hard I/O deadline. Do not present these observations
+as the rc_service_state API.
 
-Límites por pasada: 16384 entradas visitadas contando ocultas y dot, máximo de
-nombres solicitado 1..4096 (1024 por defecto), payload de nombres 8MiB. Como solo
-hay dos pasadas, el trabajo y diagnósticos quedan acotados. Resultados por nombre
-ordenados; truncado/error nunca se anuncia como censo completo. Categoría que no
-existe se observa vacía; categoría inaccesible/no-directorio no equivale a vacía.
+Per-pass limits: 16,384 visited entries including hidden and dot entries,
+a requested maximum of 1–4,096 names (default 1,024), and an 8 MiB name
+payload. Two passes bound the work and diagnostics. Results are sorted by
+name; truncated or errored results are never reported as complete. A
+missing category is observed as empty; an inaccessible or non-directory
+category is not equivalent to an empty one.
 
-## Evidencia y trabajo pendiente
+## Evidence and remaining work
 
-`tests/linux_openrc.cpp`: decoder cuatro estados/flags/conflictos/unknown,
-argumentos/bounds, root ausente sin creación, root vacío sin cambios, symlinks
-rotos y ocultos, orden y flags, límite visible, archivo/FIFO rechazados sin
-bloqueo, categorías symlink/FIFO rechazadas, magic link y recuento FD sin fuga.
-Datos y árbol son PRIVADOS bajo /tmp; no se ejecuta OpenRC ni toca servicios reales.
-MSVC solo comprueba contratos puros/fallback no-Linux, no soporte Windows nuevo.
+`tests/linux_openrc.cpp` covers the decoder's four states, flags, conflicts,
+and unknown cases; arguments and bounds; a missing root without creation;
+an empty root without changes; broken and hidden symlinks; ordering and flags;
+reported limits; file/FIFO rejection without blocking; rejection of
+symlink/FIFO categories and magic links; and no FD leaks. The data and tree
+are PRIVATE under /tmp. The tests do not run OpenRC or touch real services.
+MSVC checks pure contracts and non-Linux fallback only, not new Windows
+support.
 
-K03 sigue abierta: inventario de servicios instalados/runlevels, PID/liveness,
-control OpenRC real e integración no están implementados por este lector; tampoco
-es aceptación en un sistema OpenRC real. runit real y adaptadores s6/SysV siguen
-pendientes. No se debe escribir una marca para simular start/stop del servicio.
+At this revision, K03 remains open. This reader does not implement installed
+service/runlevel inventory, PID/liveness, real OpenRC control, or integration,
+and is not acceptance on a real OpenRC system. Real runit testing and
+s6/SysV adapters are still pending at this checkpoint. Do not write a
+marker to simulate starting or stopping a service.
 
-## Fuentes primarias revisadas
+## Primary sources reviewed
 
-El [código librc](https://raw.githubusercontent.com/OpenRC/openrc/master/src/librc/librc.c)
-crea las marcas con symlinks y consulta estado con comprobaciones adicionales;
-su consulta de descripción emplea shell, por lo que NO se invoca aquí. Además,
-algunas aperturas librc crean directorios; este observador no replica esa conducta.
-El [header público](https://raw.githubusercontent.com/OpenRC/openrc/master/src/librc/rc.h.in)
-define estados/flags y runtime Linux; las categorías se contrastaron con el
-[header interno](https://raw.githubusercontent.com/OpenRC/openrc/master/src/librc/librc.h).
-No se copia la implementación ni se asume equivalencia con su API.
+The [librc code](https://raw.githubusercontent.com/OpenRC/openrc/master/src/librc/librc.c)
+creates markers as symlinks and checks additional conditions when querying
+state. Its description lookup uses a shell, so it is NOT invoked here.
+Some librc open operations also create directories; this observer does not
+replicate that behavior. The
+[public header](https://raw.githubusercontent.com/OpenRC/openrc/master/src/librc/rc.h.in)
+defines states, flags, and the Linux runtime location. Categories were
+cross-checked against the
+[internal header](https://raw.githubusercontent.com/OpenRC/openrc/master/src/librc/librc.h).
+The implementation is not copied, and API equivalence is not assumed.

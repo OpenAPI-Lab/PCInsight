@@ -1,10 +1,11 @@
-# Editor declarado de startup Linux
+# Declared publisher for Linux startup entries
 
-I05: proveedor opcional AppStream, integrado en Monitor. No ejecuta programas,
-gestores de paquetes, appstreamcli, shells ni utilidades externas; no instala
-software ni descarga metadatos. La biblioteca sigue funcionando sin libxml2.
+I05 provides an optional AppStream provider integrated into Monitor.
+It does not run programs, package managers, appstreamcli, shells, or
+external utilities. It does not install software or download metadata.
+The library still works without libxml2.
 
-## Uso y significado
+## Usage and meaning
 
 ```cpp
 #include <pcinsight/monitor.hpp>
@@ -13,137 +14,152 @@ software ni descarga metadatos. La biblioteca sigue funcionando sin libxml2.
 pcinsight::Monitor monitor;
 pcinsight::SampleOptions options;
 options.include_startup_entries = true;
-options.include_linux_startup_publisher = true; // opt-in independiente
+options.include_linux_startup_publisher = true; // Separate opt-in.
 auto snapshot = monitor.sample(options);
 for (const auto& entry : snapshot.startup_entries) {
-    // Comprobar entry.publisher_label.value y mostrar support/note.
-    // publisher es solo shorthand; cadena vacia NO significa editor inexistente.
+    // Check entry.publisher_label.value and show support/note.
+    // publisher is only shorthand; an empty string does not mean no publisher exists.
 }
 
-// Alternativa explicita: consultar y aplicar al inventario que ya tiene el GUI.
+// Explicit alternative: query and apply to inventory the GUI already holds.
 auto declared = pcinsight::read_linux_startup_publishers();
 pcinsight::apply_linux_startup_publishers(snapshot.startup_entries, declared);
 ```
 
-Solo se une el basename de la entrada XDG efectiva con un launchable AppStream
-de tipo desktop-id exactamente igual, case-sensitive. No se busca coincidencia
-por Name, Exec, PID, username, nombre del paquete ni nombre del archivo XML.
-No se ejecuta ni resuelve el comando para demostrar quien lo publico.
-Una entrada desconocida/malformada no recibe una etiqueta por esa coincidencia.
-Una entrada disabled valida si puede tener editor declarado.
+The only join is an exact, case-sensitive match between the effective XDG
+entry's basename and an AppStream launchable of type desktop-id. Name,
+Exec, PID, username, package name, and XML filename are not matching keys.
+The provider does not run or resolve the command to establish who published
+it. An unknown or malformed entry receives no label from such a match.
+A valid disabled entry can still have a declared publisher.
 
-El resultado es estimated: developer_label es el desarrollador/equipo declarado,
-no necesariamente una empresa editora, firmante ni titular del ejecutable actual.
-Un .desktop personalizado puede conservar el basename y cambiar Exec. La etiqueta
-NO autentica esa entrada. publisher_source_executable queda ausente en Linux.
-publisher_label.note y LinuxStartupPublisher conservan componente/fuente.
-No usar estos datos para autorizar ejecucion, elevacion ni confiar en un binario.
+The result is estimated. developer_label is the declared developer or team,
+not necessarily a publishing company, signer, or owner of the current
+executable. A customized .desktop file can keep its basename and change
+Exec. The label does not authenticate that entry. publisher_source_executable
+remains absent on Linux. publisher_label.note and LinuxStartupPublisher
+retain component and source information. Do not use this data to authorize
+execution, elevation, or trust in a binary.
 
-Se lee developer/name moderno y developer_name legacy; se selecciona solo la
-forma predeterminada sin xml:lang, incluida herencia del idioma. Traducciones no
-se eligen implicitamente segun el locale. Etiquetas duplicadas, vacias, con
-controles o modernas/legacy incompatibles se rechazan. Identidades y etiquetas
-admitidas hasta4096B. El lector no es un validador completo del esquema AppStream.
+The reader accepts modern developer/name and legacy developer_name. It selects
+only the default form without xml:lang, accounting for inherited language.
+Translations are not chosen implicitly by locale. Duplicate, empty, or
+control-containing labels, or conflicting modern and legacy labels, are
+rejected. Identities and labels are bounded to 4,096 B. This is not a full
+AppStream schema validator.
 
-## Fuentes, condiciones y ausencias
+## Sources, conditions, and missing data
 
-Se resuelven XDG_DATA_HOME (fallback HOME/.local/share) y XDG_DATA_DIRS (fallback
-/usr/local/share:/usr/share) del proceso llamador. HOME ausente/invalido consulta
-geteuid/passwd; no se obtiene el entorno de otras sesiones. Los componentes
-relativos/vacios se ignoran; directorios normalizados se deduplican.
-En cada base se consulta metainfo y el directorio legacy appdata; extensiones
-.metainfo.xml/.appdata.xml. Esto es una politica de fuentes explicita de PCInsight,
-no una promesa de reproducir todos los caches/precedencias de AppStream.
+The provider resolves the calling process's XDG_DATA_HOME (fallback
+HOME/.local/share) and XDG_DATA_DIRS (fallback /usr/local/share:/usr/share).
+An absent or invalid HOME falls back to geteuid/passwd. It does not obtain
+another session's environment. Relative or empty components are ignored;
+normalized directories are deduplicated. Each base is checked for metainfo
+and legacy appdata directories and .metainfo.xml/.appdata.xml extensions.
+This is PCInsight's explicit source policy, not a promise to reproduce
+every AppStream cache or precedence rule.
 
-Un solo component upstream por XML, sin namespace, type=desktop-application.
-No se leen catalogos components, YAML DEP-11, archivos comprimidos, caches,
-datos remotos ni bases internas de gestores de paquetes. XML con namespace,
-DTD/declaraciones de entidades o instrucciones de procesamiento queda ausente;
-no se infiere un editor alternativo. Otros tipos de component no aportan filas.
-Flatpak/Snap solo se ven si publican metadatos regulares en los directorios
-consultados y con una coincidencia explicita; no se recorren sus instalaciones
-privadas ni se siguen exportaciones symlink como fallback.
+Each XML document must contain a single upstream component, without a
+namespace, of type desktop-application. The provider does not read components
+catalogs, DEP-11 YAML, compressed files, caches, remote data, or internal
+package-manager databases. XML with namespaces, DTDs, entity declarations,
+or processing instructions yields absence, not an inferred publisher.
+Other component types contribute no rows. Flatpak or Snap is visible only
+when it publishes regular metadata files in the queried directories with
+an explicit match. Private installations are not traversed, and symlink
+exports are not followed as fallback.
 
-Las condiciones startup ya soportadas siguen separadas del editor: flags,
-OnlyShowIn/NotShowIn/TryExec, AutostartCondition por archivos/GSettings/GNOME3
-session. Ver XDG_ELIGIBILITY.md, XDG_FILE_CONDITION.md, XDG_GSETTINGS.md y
-XDG_SESSION_CONDITION.md. No se inventa soporte para condiciones vendor nuevas.
-Otros origenes de arranque (cron @reboot, perfiles shell, scripts de sesion KDE,
-jobs de otros init, unidades de usuario o extensiones propias) no se mezclan
-como apps XDG equivalentes. Servicios pertenecen a su inventario K03/K04;
-atribucion automatica/captura temprana de impacto sigue en I07. Esta unidad
-amplia el proveedor de metadatos y documenta ausencias; no cierra esas tareas
-ni afirma un inventario universal de todos los mecanismos de inicio Linux.
+Supported startup conditions remain separate from publisher: flags,
+OnlyShowIn/NotShowIn/TryExec, and AutostartCondition based on files, GSettings,
+or a GNOME3 session. See [XDG eligibility](XDG_ELIGIBILITY.md),
+[file conditions](XDG_FILE_CONDITION.md), [GSettings](XDG_GSETTINGS.md),
+and [GNOME session conditions](XDG_SESSION_CONDITION.md). The provider
+does not invent support for new vendor conditions. Other startup mechanisms
+(cron @reboot, shell profiles, KDE session scripts, jobs from other init
+systems, user units, or custom extensions) are not treated as equivalent
+XDG apps. Services belong to K03/K04 inventory; automatic attribution and
+early impact capture remain under I07. This work extends metadata and
+documents absence. It does not close those tasks or claim universal
+inventory of Linux startup mechanisms.
 
-Si mas de un documento declara el mismo desktop-id, el overlay no selecciona
-un ganador ni toma el primer editor: ese match queda desconocido. Un scan con
-errores de parseo/lectura/limite no publica un conjunto parcial como unico; se
-rechaza el informe entero. Asi, un archivo defectuoso no relacionado tambien
-puede dejar sin etiquetas todo el inventario en esa muestra: politica conservadora.
-Directorio inexistente es fuente sin documentos; EACCES/EPERM preserva
-permission_required. Una lista vacia solo describe estas fuentes, no demuestra
-que las aplicaciones carezcan de editor. No se conserva una etiqueta vieja si
-el nuevo informe es ausente, ambiguo o invalido.
+When multiple documents declare the same desktop-id, the overlay does not
+pick a winner or take the first publisher. The match stays unknown. A scan
+with parsing, reading, or limit errors rejects the whole report rather than
+publishing a partial set as unique. Under this conservative policy, an
+unrelated defective file can leave the whole inventory without labels for
+that sample. A missing directory is a source with no documents. EACCES
+and EPERM retain permission_required. An empty list describes only these
+sources and does not prove apps have no publisher. An old label is not
+retained when the new report is absent, ambiguous, or invalid.
 
-## Biblioteca XML y limites de lectura
+## XML library and read limits
 
-Se carga libxml2.so.2 (fallback libxml2.so) del sistema mediante dlopen solo al
-consultar este proveedor. No requiere headers/paquete de desarrollo para compilar.
-Sin biblioteca/simbolos necesarios devuelve unsupported; no instala un reemplazo.
-El host administra su biblioteca y rutas de carga de confianza. No se cambian
-callbacks, opciones globales ni se llama xmlCleanupParser en una biblioteca ajena.
+The provider dlopens the system's libxml2.so.2, falling back to libxml2.so,
+only when queried. It does not require development headers or packages at
+build time. Missing library or symbols yields unsupported rather than
+installing a replacement. The host manages its library and trusted loader
+paths. PCInsight does not change callbacks or global options or call
+xmlCleanupParser on another user's library state.
 
-Entrada UTF-8 acotada, sin NUL; DTD/ENTITY se rechazan antes de entrar al parser.
-Lector en memoria sin URL base, NONET/NOERROR/NOWARNING y sin NOENT, DTDLOAD,
-DTDATTR, DTDVALID, XINCLUDE, HUGE ni RECOVER. No se siguen URLs de releases,
-screenshots, iconos o includes. El limite/guardas son propios; la correccion del
-parser y su mantenimiento dependen de la biblioteca del sistema.
+Input is bounded UTF-8 without NUL. DTD and ENTITY are rejected before
+parsing. The in-memory reader uses no base URL and sets NONET, NOERROR,
+and NOWARNING. It does not enable NOENT, DTDLOAD, DTDATTR, DTDVALID,
+XINCLUDE, HUGE, or RECOVER. It does not follow release, screenshot, icon,
+or include URLs. PCInsight imposes its own limits and guards; parser
+correctness and maintenance depend on the system library.
 
-Hasta128directorios,8192entradas visitadas,1MiB por archivo,16MiB de bytes de
-entrada y16MiB de cadenas de salida,8192filas,100000nodos/archivo y profundidad64.
-No son un limite exacto de RSS ni deadline de syscalls. No hay cache persistente;
-cada consulta vuelve a muestrear. El loader se resuelve una vez por proceso.
+Limits are 128 directories, 8,192 visited entries, 1 MiB per file, 16 MiB
+of input bytes, 16 MiB of output strings, 8,192 rows, 100,000 nodes per
+file, and depth 64. These are not an exact RSS cap or syscall deadline.
+There is no persistent cache; each query resamples. The loader is resolved
+once per process.
 
-Directorios fijados mediante fd, archivos openat/O_NOFOLLOW/O_NONBLOCK; solo
-regulares. No se sigue el symlink final y un FIFO no bloquea. Metadatos de fd
-y pathname relativos se revalidan (dev/inode/mode/nlink/size/mtime/ctime).
-La enumeracion no es atomica: altas/bajas, sustitucion de directorios/ancestros
-y cambios ABA pueden escapar; estimated no es una garantia de identidad.
-No es sandbox para helpers elevados con rutas hostiles. Consultar en contexto
-de usuario y coordinar cambios de environ del propio proceso.
+Directories are pinned by fd. Files are opened with openat/O_NOFOLLOW/
+O_NONBLOCK and must be regular. A final symlink is not followed, and a
+FIFO does not block. Relative fd and pathname metadata are revalidated:
+dev, inode, mode, nlink, size, mtime, and ctime. Enumeration is not atomic.
+Additions, removals, directory or ancestor replacement, and ABA changes
+can go undetected. Estimated is not an identity guarantee. This is not
+a sandbox for elevated helpers with hostile paths. Query in the user's
+context and coordinate changes to the process's own environ.
 
-## Compatibilidad y verificacion
+## Compatibility and verification
 
-API adicional linux_startup_publisher.hpp; nuevo flag al final de SampleOptions
-en version0.2 en desarrollo: recompilar TODOS los consumidores por cambio de
-layout de opciones. No cambia el layout de StartupEntry (se reutiliza el Metric
-de etiqueta con su nota), ABI virtual ni formato de historial. Windows conserva
-su proveedor VERSIONINFO/Authenticode y no consulta AppStream implicitamente.
+The additional API is in linux_startup_publisher.hpp. The new flag at the
+end of SampleOptions in development version 0.2 changes its layout, so
+rebuild **all** consumers. StartupEntry layout is unchanged: the label
+Metric and note are reused. The virtual ABI and history format are
+unchanged. Windows retains VERSIONINFO/Authenticode and does not query
+AppStream implicitly.
 
-Pruebas: tests/linux_startup_publisher.cpp (assertions activas en Release),
-fixtures privados para XML moderno/legacy, entidades predefinidas/numericas,
-CDATA, idioma heredado, duplicados/conflictos, XML invalido, DTD/XXE rechazado,
-limites, permisos, symlink/FIFO; scan publico y Monitor opt-in/opt-out con XDG
-privado del proceso. No se inicia ninguna app ni se modifica autostart real.
-Prueba separada de biblioteca XML con simbolos incompletos: unsupported sin
-scan/etiqueta. Windows verifica join/contexto portables y ausencia del proveedor,
-no captura XML Linux. Si falta libxml2 el positivo XML se omite explicitamente
-con exit77, nunca se declara positivo nativo por un skip.
+tests/linux_startup_publisher.cpp keeps assertions active in Release.
+Private fixtures cover modern and legacy XML, predefined and numeric
+entities, CDATA, inherited language, duplicates and conflicts, invalid
+XML, rejection of DTD/XXE, limits, permissions, symlinks, and FIFOs.
+The public scan and Monitor opt-in/opt-out use the test process's private
+XDG context. No app is started and real autostart is not changed.
+A separate XML-library test with incomplete symbols yields unsupported
+without scanning or producing labels. Windows tests portable joins and
+context and provider absence, not native Linux XML collection. If
+libxml2 is missing, the positive XML test explicitly exits 77; a skip
+is not counted as native success.
 
-Verificado2026-10-19: positivo nativo Ubuntu WSL con libxml2 ya instalada,
-consulta publica/Monitor y archivos regulares privados reales; exit0, no skip.
-Linux104/104 y Windows117/117 Release aprobadas; builds finales sin warnings.
-Paquetes reinstalados y consumidores externos de ambos sistemas recompilados/
-relinkados/ejecutados exit0 con el header/API nuevos. Logs work/startup-publisher-*
-(native-linux, build/suite/install/consumer por plataforma). Se corrigio tambien
-una advertencia preexistente de NOMINMAX duplicado en tests/windows_app_history.cpp
-con guard de macro, sin modificar la logica/aserciones de esa prueba.
+On 2026-10-19, native Ubuntu WSL with already installed libxml2 passed
+the public query and Monitor tests on real private regular files, with
+exit 0 rather than a skip. Linux Release passed 104/104 and Windows
+passed 117/117. Final builds had no warnings. Packages were reinstalled,
+and rebuilt, relinked external consumers on both systems exited 0 with
+the new header and API. Logs: work/startup-publisher-* (native-linux
+and build/suite/install/consumer per platform). A preexisting duplicate
+NOMINMAX warning in tests/windows_app_history.cpp was fixed with a
+macro guard without changing test logic or assertions.
 
-Cierre I05: ampliacion de proveedores (AppStream moderno/legacy) y politica
-explicita de fuentes/condiciones ausentes, con positivo publico y rechazos.
-No cambia los criterios de I07/K03 ni declara soporte universal de vendors.
-Riesgos historicos N03 siguen abiertos; estas suites verdes no prueban su causa.
+I05 completion covers the expanded modern and legacy AppStream sources,
+explicit source and unsupported-condition policy, positive public
+verification, and rejections. It does not change I07/K03 criteria or
+claim universal vendor support. Historical N03 risks remain open; passing
+suites do not establish their cause.
 
-Fuentes primarias: [AppStream upstream, developer y launchable](https://www.freedesktop.org/software/appstream/docs/chap-Metadata.html),
+Primary sources: [AppStream upstream developer and launchable metadata](https://www.freedesktop.org/software/appstream/docs/chap-Metadata.html),
 [libxml2 XMLReader](https://gnome.pages.gitlab.gnome.org/libxml2/html/xmlreader_8h.html),
-[opciones del parser](https://gnome.pages.gitlab.gnome.org/libxml2/html/parser_8h.html).
+and [parser options](https://gnome.pages.gitlab.gnome.org/libxml2/html/parser_8h.html).

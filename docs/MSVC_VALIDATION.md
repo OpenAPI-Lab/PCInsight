@@ -1,17 +1,17 @@
-# Validacion local MSVC x64
+# Local MSVC x64 validation
 
-Unidad M01, revision51, 2026-10-21. Este documento distingue validacion de
-compilador de soporte de hardware y CI. La version de la biblioteca sigue0.2.0;
-no declara API/ABI1.0 ni se habilitan proveedores experimentales.
+M01 unit, revision 51, 2026-10-21. This document distinguishes compiler
+validation from hardware support and CI. The library remains at version
+0.2.0. It does not declare API/ABI 1.0 or enable experimental providers.
 
-## Entorno y reproduccion
+## Environment and reproduction
 
-Visual Studio18 Community, MSVC19.51.36260.0 (toolset14.51.36231), SDKWindows
-10.0.26100.0, CMake4.4.2, generador Visual Studio18 2026, plataforma x64.
-Se usan herramientas ya instaladas, sin descargas ni cambios de configuracion
-del sistema. Todos los artefactos de verificacion quedan en work/.
+Visual Studio 18 Community, MSVC 19.51.36260.0 (toolset 14.51.36231), Windows
+SDK 10.0.26100.0, CMake 4.4.2, Visual Studio 18 2026 generator, and x64
+platform. The tests use installed tools, without downloads or system
+configuration changes. All verification artifacts stay under work/.
 
-Desde la raiz del workspace, con cmake/ctest en PATH:
+From the workspace root, with cmake and ctest on PATH:
 
 ```powershell
 cmake -S outputs/pcinsight -B work/build-msvc-release -G "Visual Studio 18 2026" -A x64 -DCMAKE_CXX_FLAGS_INIT=/MP2
@@ -23,102 +23,106 @@ cmake --build work/consumer-msvc --config Release --parallel 2
 & ./work/consumer-msvc/Release/consumer.exe
 ```
 
-Comprobar el codigo de salida de CADA etapa antes de continuar. El generador es
-multiconfiguracion: Release se selecciona al compilar, probar e instalar, no con
-CMAKE_BUILD_TYPE. Las aserciones de los tests originales se mantienen con /UNDEBUG;
-el test de encoding nuevo usa static_assert, independiente de NDEBUG.
+Check the exit code of EVERY stage before continuing. The generator is
+multi-configuration: select Release when building, testing, and installing,
+not through CMAKE_BUILD_TYPE. Existing test assertions stay active with
+/UNDEBUG. The new encoding test uses static_assert, independent of NDEBUG.
 
-/MP2 es solo una opcion de esta verificacion, no un requisito de la biblioteca.
-Con dos proyectos simultaneos limita a cuatro procesos de compilacion. Se
-inicializa CMAKE_CXX_FLAGS_INIT, conservando los flags de plataforma/excepciones;
-no sustituir CMAKE_CXX_FLAGS completo por /MP2. Una cache antigua puede requerir
-reconfiguracion explicita; no reutilizar el mismo build para MinGW y MSVC.
-[Contrato /MP](https://learn.microsoft.com/en-us/cpp/build/reference/mp-build-with-multiple-processes).
+/MP2 is an option for this verification only, not a library requirement.
+With two simultaneous projects it limits compilation to four processes.
+Initialize CMAKE_CXX_FLAGS_INIT to preserve platform and exception flags;
+do not replace all of CMAKE_CXX_FLAGS with /MP2. An older cache can need
+explicit reconfiguration. Do not reuse the same build for MinGW and MSVC.
+[The /MP contract](https://learn.microsoft.com/en-us/cpp/build/reference/mp-build-with-multiple-processes).
 
-## Correcciones verificables
+## Verifiable fixes
 
-La compilacion inicial nativa detecto que winternl.h del SDKMicrosoft no declara
-NtSetInformationFile, FILE_RENAME_INFORMATION ni FileRenameInformation que el
-proveedor de Startup usaba a traves de los headers MinGW. No se instala WDK:
-el proveedor ahora declara internamente la firma/estructura ABI documentadas,
-carga el MISMO simbolo dinamicamente y mantiene clase10, RootDirectory fijado
-por handle y ReplaceIfExists=false. Se comprueban tamano/offsets de los campos
-y del selector de clase. En MinGW se comparan tambien con sus declaraciones
-independientes. No se cambia a MoveFile/rutas, copy/delete ni otro fallback.
-No se cambia la identidad comprobada, alcance, privilegios o consentimiento.
-Referencias: [NtSetInformationFile](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/nf-ntifs-ntsetinformationfile)
-y [FILE_RENAME_INFORMATION](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/ns-ntifs-_file_rename_information).
-No usar el formato wire SMB/RDP como sustituto de este layout nativo.
+The initial native build found that Microsoft SDK winternl.h does not declare
+NtSetInformationFile, FILE_RENAME_INFORMATION, or FileRenameInformation,
+which the Startup provider used through MinGW headers. No WDK is installed.
+The provider now declares the documented ABI signature and structure internally,
+loads the SAME symbol dynamically, and retains class 10, a handle-pinned
+RootDirectory, and ReplaceIfExists=false. It checks field and class-selector
+sizes and offsets. MinGW also compares them with its independent declarations.
+There is no switch to MoveFile or pathname-based operation, copy/delete, or
+another fallback. Checked identity, scope, privileges, and consent are unchanged.
+References: [NtSetInformationFile](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/nf-ntifs-ntsetinformationfile)
+and [FILE_RENAME_INFORMATION](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/ns-ntifs-_file_rename_information).
+Do not substitute the SMB/RDP wire format for this native layout.
 
-CMake fija /utf-8 para C++ en los targets de este proyecto, no para el compilador
-de recursos ni como requisito exportado al consumidor. Evita depender de la
-pagina de codigos del usuario para fuentes/literales narrow de protocolo.
-tests/utf8_literals.cpp verifica bytes UTF-8 esperados de literales directos y
-escapados, ademas de wide/UTF-32, al compilar. Es una proteccion explicita de
-portabilidad, no una afirmacion de que se reprodujo corrupcion de texto en este
-host antes del cambio. [Contrato /utf-8](https://learn.microsoft.com/en-us/cpp/build/reference/utf-8-set-source-and-executable-character-sets-to-utf-8).
+CMake sets /utf-8 for C++ on this project's targets, not for the resource
+compiler or as an exported consumer requirement. This avoids depending on
+the user's code page for source and narrow protocol literals.
+tests/utf8_literals.cpp checks the expected UTF-8 bytes of direct and escaped
+literals and wide/UTF-32 forms at compile time. It is an explicit portability
+guard, not a claim that text corruption was reproduced on this host before
+the change. [The /utf-8 contract](https://learn.microsoft.com/en-us/cpp/build/reference/utf-8-set-source-and-executable-character-sets-to-utf-8).
 
-Se corrigen advertencias de tipos sin desactivar warnings: tamanos de arrays
-NVML fijos128/256 convertidos explicitamente a unsigned, constantes de IDs y
-buffers con tipo unsigned/uint8_t, variable local de frecuencia renombrada y
-conversion explicita del GUID ASCII devuelto por StringFromGUID2. No se cambian
-algoritmos de telemetria ni se marcan estimaciones como valores exactos.
-No cambian headers publicos, firmas, layouts, vtables ni formatos persistidos.
-Actualizar biblioteca/consumidores juntos sigue siendo la politica0.x existente.
+Type warnings were fixed without disabling diagnostics: fixed NVML array
+sizes 128/256 explicitly converted to unsigned, ID and buffer constants typed
+as unsigned/uint8_t, a local frequency variable renamed, and the ASCII GUID
+from StringFromGUID2 explicitly converted. Telemetry algorithms are unchanged,
+and estimates are not relabeled exact. No public headers, signatures, layouts,
+vtables, or persisted formats change. Updating the library and consumers
+together remains the existing 0.x policy.
 
-MSVC tambien detecto un fallo de COMPILACION en el test windows_history_store:
-construia un system_clock::time_point desde -1ns, no representable implicitamente
-con el clock100ns de esa STL. Ahora usa un tick nativo negativo; conserva la
-exigencia de rechazarlo antes de normalizar a milisegundos. No se usa un cast
-que lo redondee a0 ni se cambia el almacen, su formato o sus validadores.
-Se revisaron HISTORY.md y WINDOWS_HISTORY_STORE.md antes de ajustar la prueba.
-El warning de conversion ASCII del nombre de servicio privado se corrige de
-forma explicita; el ejecutable SCM manual se compila, NO se ejecuta en esta
-unidad ni se reutiliza consentimiento anterior para crear otro servicio.
+MSVC also found a BUILD failure in windows_history_store. The test constructed
+a system_clock::time_point from -1 ns, which cannot be represented implicitly
+by that STL's 100 ns clock. It now uses one negative native tick, retaining
+the requirement to reject it before millisecond normalization. No cast rounds
+it to zero, and the store, format, and validators are unchanged.
+[History](HISTORY.md) and [Windows history store](WINDOWS_HISTORY_STORE.md)
+were reviewed before changing the test. The private service-name ASCII conversion
+warning is fixed explicitly. The manual SCM executable is built, NOT run for
+this unit, and prior consent is not reused to create another service.
 
-## Evidencia y limites
+## Evidence and limits
 
-Resultados finales Release: MSVC127/127, MinGW127/127 y Linux111/111. Tres
-instalaciones separadas, consumidores externos recompilados/relinkados/ejecutados
-exit0, sin mezclar .lib MSVC con .a MinGW. Repeticiones20 de UTF8/control de
-archivo Startup/historialWindows/PDH en MSVC(80ejecuciones); UTF8/frecuenciaCPU/
-NVML/discoveryDRM/historialWindows en Linux(100ejecuciones).
+Final Release results: MSVC 127/127, MinGW 127/127, and Linux 111/111. Three
+separate installations, with external consumers rebuilt, relinked, and exiting
+0. MSVC .lib and MinGW .a are not mixed. MSVC repeated UTF-8, Startup file
+control, Windows history, and PDH tests 20 times each (80 runs). Linux repeated
+UTF-8, CPU frequency, NVML, DRM discovery, and Windows history tests 20 times
+each (100 runs).
 
-work/msvc-verified-build-windows.log y msvc-native-suite-windows.log son el build
-MSVC completo corregido y su suite; msvc-repeat-windows.log las80repeticiones,
-msvc-native-positive-windows.log el control de archivo privado positivo y
-lectura CPU/firmware, msvc-install-windows.log y msvc-consumer-*-windows.log el
-paquete/consumidor separado. Regresion final MinGW/Linux en
-msvc-post-clock-{build,suite}-{mingw,linux}.log y consumidores finales en
-msvc-final-consumer-{mingw,linux}.log. Los intentos previos se preservan y NO
-son suites aprobadas. El build antes de arreglar el test del reloj acabo con
-errorC2440; el build posterior termina exit0.
+work/msvc-verified-build-windows.log and msvc-native-suite-windows.log record
+the corrected full MSVC build and suite. msvc-repeat-windows.log records the
+80 repetitions. msvc-native-positive-windows.log records positive private file
+control and CPU/firmware reads. msvc-install-windows.log and
+msvc-consumer-*-windows.log record the package and separate consumer. Final
+MinGW/Linux regression logs are msvc-post-clock-{build,suite}-{mingw,linux}.log;
+final consumer logs are msvc-final-consumer-{mingw,linux}.log. Earlier attempts
+are retained and are NOT counted as passing suites. The build before the clock
+test fix ended with C2440; the later build exited 0.
 
-No se desactivan warnings. Las advertencias C de tipos/declaraciones detectadas
-se corrigieron. MSVC mantiene el diagnostico de linea de comandos D9025 al
-sobrescribir /DNDEBUG con /UNDEBUG en tests para mantener assertions Release;
-no se vende como build sin ninguna advertencia. MinGW/Linux finales sin warnings.
+No warnings were disabled. Detected C type and declaration warnings were
+fixed. MSVC still emits command-line diagnostic D9025 because /UNDEBUG
+overrides /DNDEBUG to keep Release assertions enabled. It is not described
+as a build with no warnings at all. Final MinGW/Linux builds had no warnings.
 
-El control Startup MSVC se verifica positivamente solo en sus fixtures privadas:
-retiro/restauracion, bytes, recovery/conflictos/identidad/auditoria y limpieza.
-No Startup real modificado, no accion SCM manual ni mutacion Run HKLM real.
-El test de integracion reporta Ryzen9 7950X,32procesadores logicos,RAM DDR5 DIMM,
-5200MT/s y2/4dispositivos representados por firmware; datos de este host, no
-matriz universal. El mecanismo multigrupo PDH se prueba con modelo y consulta
-nativa, no con un equipo multigrupo fisico certificado. M01 sigue abierta por
-compresion estable/validacion multigrupo; no hay nuevo cierre ni credito parcial.
+Positive MSVC Startup control is verified only in private fixtures:
+removal/restoration, bytes, recovery/conflicts/identity/audit, and cleanup.
+No real Startup data was modified, no manual SCM action was run, and no real
+HKLM Run entry was changed. The integration test reports a Ryzen 9 7950X,
+32 logical processors, DDR5 DIMM RAM at 5,200 MT/s, and 2/4 devices represented
+by firmware. Those are host-specific data, not a universal matrix. Multi-group
+PDH is tested with a model and native queries, not on certified physical
+multi-group hardware. M01 remains open for stable compression and multi-group
+validation, with no new closure or partial credit.
 
-El primer build dentro del sandbox no avanzo de la regla inicial y fue
-interrumpido; el build con acceso nativo al compilador si avanzo. No se ha
-demostrado la causa concreta del bloqueo ni se configura UAC/ACL/antivirus para
-sortearlo. El primer build nativo tambien se interrumpio despues de registrar
-errores de declaraciones y warnings. Un intento de añadir /MP2 sustituyendo
-CMAKE_CXX_FLAGS perdio /EHsc y genero C4530: se interrumpio y reconfiguro
-con FLAGS_INIT conservando excepciones. No se certifica aquel intento.
+The first sandboxed build did not progress past the initial rule and was
+interrupted. The build with native compiler access did progress. The precise
+cause of the stall was not established, and UAC, ACLs, and antivirus were not
+reconfigured to bypass it. The first native build was also interrupted after
+recording declaration errors and warnings. An attempt to add /MP2 by replacing
+CMAKE_CXX_FLAGS dropped /EHsc and produced C4530. It was interrupted and
+reconfigured with FLAGS_INIT, preserving exception support. That attempt is
+not certified.
 
-Una suite local MSVC no es CI remota (N01), ni valida ARM64/x86, otras versiones
-de SDK/MSVC o un equipo con varios grupos de CPU. No convierte el proveedor
-experimental de compresion en estable/documentado. En esta configuracion no
-se encontraron headers Vulkan con MSVC; las funciones dependientes conservan
-su disponibilidad declarada. No certifica todas las APIsGPU, K03 ni matrices
-fisicas G07/N02. M05 continua aplazada por eleccion explicita del usuario.
+A local MSVC suite is not remote CI (N01), nor does it validate ARM64/x86,
+other SDK/MSVC versions, or hardware with multiple CPU groups. It does not
+make the experimental compression provider stable or documented. Vulkan
+headers were not found with MSVC in this configuration, and dependent
+features retain their declared availability. This does not certify every
+GPU API, K03, or the G07/N02 physical matrices. M05 remains deferred by
+explicit user choice.

@@ -1,20 +1,20 @@
-# Seguridad y reportes
+# Security and reporting
 
-**Idioma:** Español · [English](SECURITY.en.md)
+**Language:** [Español](SECURITY.es.md) · English
 
-PCInsight 0.2.0 está en desarrollo y no se presenta como componente auditado
-para una frontera de seguridad privilegiada. No ofrece elevación implícita.
-Los rechazos de permisos y las funciones no soportadas no deben sustituirse
-por shell, señales a PIDs no verificados u operaciones más permisivas.
+PCInsight 0.2.0 is under development and has not been presented as an audited
+component for a privileged security boundary. It does not implicitly elevate
+privileges. When an operation is denied or unsupported, do not fall back to a
+shell, signal an unverified PID, or substitute a more permissive operation.
 
-Si detectas un fallo que pueda exponer datos o ejecutar acciones no autorizadas,
-no adjuntes credenciales, archivos privados, trazas de otros usuarios ni un
-exploit contra servicios reales en un issue público. Usa el canal privado de
-reportes del repositorio si el mantenedor lo ha habilitado. Si no existe,
-solicita al mantenedor un canal privado antes de enviar los detalles sensibles.
-No se anuncia aquí una dirección de contacto o servicio que aún no existe.
+If you find a flaw that could expose data or allow unauthorized actions, do
+not include credentials, private files, other users' traces, or an exploit
+against real services in a public issue. Use the repository's private
+reporting channel if the maintainer has enabled it. Otherwise, ask the
+maintainer for a private channel before sending sensitive details. No
+separate contact address or reporting service is advertised here.
 
-Los informes ordinarios de métricas incorrectas o hardware sin datos pueden
-seguir [la guía de validación](docs/LINUX_HARDWARE_EVIDENCE.md), tras revisar
-los datos compartidos. El verificador de hardware oculta varios textos, pero
-no garantiza anonimato de un perfil de hardware.
+For ordinary reports about incorrect metrics or missing hardware data, follow
+the [hardware validation guide](docs/LINUX_HARDWARE_EVIDENCE.md) and review
+what you share. The hardware verifier omits several text fields, but it does
+not guarantee that a hardware profile is anonymous.

@@ -1,89 +1,99 @@
-# Captura SELF acotada al namespace del socket
+# SELF capture scoped to the socket namespace
 
-Revision65, F03 en curso. La sesion privada admite ahora
-`start(authorized, expected_socket_netns_cookie)`. El valor no cero declara el
-unico namespace de sockets aceptado; no selecciona otro PID ni amplifica el
-alcance SELF. Cero conserva el modo anterior sin restriccion de namespace y se
-devuelve como campo opcional ausente, no como una identidad valida.
+Revision 65, F03 in progress. The private session now supports
+`start(authorized, expected_socket_netns_cookie)`. A nonzero value declares
+the only accepted socket namespace. It neither selects another PID nor
+widens SELF scope. Zero retains the prior unrestricted-namespace mode and is
+returned as an absent optional field, not a valid identity.
 
-## Identidad y BTF
+## Identity and BTF
 
-El resolver BTF comprueba la ruta real del kernel:
+The BTF resolver checks the actual kernel path:
 `socket.sk -> sock.__sk_common.skc_net.net -> net.net_cookie`.
-Valida tipos, anchos unsigned64, puntero a struct net, wrappers/typedefs, limites
-de contenedores y offsets acotados a1MiB. El layout es opcional: kernel sin ese
-campo/CONFIG_NET_NS, duplicados, puntero incorrecto o wrapper invalido deja
-ausente esta capacidad, sin inventar offset0 ni impedir las pruebas antiguas.
-El modo con cookie la exige exacta antes de crear mapas/cargar programas.
+It validates types, unsigned 64-bit widths, the struct net pointer, wrappers
+and typedefs, container bounds, and offsets bounded to 1 MiB. The layout is
+optional. A missing field or CONFIG_NET_NS, duplicates, an incorrect pointer,
+or an invalid wrapper leaves this capability absent. It does not invent a
+zero offset or prevent older tests. Cookie mode requires an exact layout
+before creating maps or loading programs.
 
-La identidad procede del **socket de la operacion**, no current->nsproxy,
-getpid, inode de /proc/.../ns/net, nombre de interfaz ni netns del observador.
-Los sockets pueden sobrevivir a cambios de namespace o pasarse entre procesos;
-la pertenencia actual del proceso no certifica la del socket.
+Identity comes from the **socket used by the operation**, not current->nsproxy,
+getpid, the /proc/.../ns/net inode, an interface name, or the observer's
+network namespace. Sockets can survive namespace changes or be passed between
+processes; the process's current namespace does not establish the socket's.
 
-El codigo usa lecturas BPF acotadas y offsets del BTF vivo, no direcciones
-constantes del kernel ni el helper de netns cookie de otra clase de programa.
-No requiere utilidades ni SDK de telemetria. El cookie es opaco, no un puntero.
-El campo de salida `expected_socket_network_namespace_cookie` expresa la
-restriccion declarada por el caller, **no** un inventario observado de namespaces.
-Un mapa nuevo puede contener cero antes de que haya alguna operacion coincidente;
-no prueba que exista un socket en el namespace declarado ni su cobertura total.
+The code uses bounded BPF reads and offsets from live BTF, not fixed kernel
+addresses or a namespace-cookie helper for a different program type.
+It needs no utilities or telemetry SDK. The cookie is opaque, not a pointer.
+The output field `expected_socket_network_namespace_cookie` represents the
+restriction declared by the caller, **not** an observed namespace inventory.
+A fresh map can contain zero before any matching operation occurs. This
+does not prove a socket exists in the declared namespace or that coverage
+is complete.
 
-## Rechazo y coherencia
+## Rejection and consistency
 
-Despues del filtro temprano TGID y del token inicio/UID, cada retorno positivo
-comprueba socket/sk/net/cookie. Un nulo, lectura fallida, cookie0 o distinto fija
-un fallo de calidad bajo la misma guarda escritor/secuencia. Es sticky: las
-lecturas posteriores quedan ausentes hasta retirar/recrear la captura.
-No se suman bytes de namespaces distintos ni se ignora el fallo como actividad0.
-Incluso recepciones PEEK/TRUNC/ERRQUEUE positivas pasan primero la comprobacion
-de namespace; si coinciden se cuentan como excluidas, nunca como payload util.
-Operaciones fallidas o retorno0 siguen sin aportar bytes. Un TGID ajeno sale
-antes de leer contexto/socket. No se capturan contenidos ni direcciones de red.
+After the early TGID filter and start/UID token check, each positive return
+checks socket/sk/net/cookie. A null, failed read, zero cookie, or mismatch
+sets a quality failure under the same writer/sequence guard. It is sticky:
+later reads remain absent until capture is removed and recreated. Bytes
+from different namespaces are not summed, and failures are not treated as
+zero activity. Even positive PEEK/TRUNC/ERRQUEUE receives first undergo the
+namespace check. If they match, they count as exclusions, never as useful
+payload. Failed operations and zero returns still contribute no bytes.
+An unrelated TGID exits before reading context or socket data. No payload
+contents or network addresses are captured.
 
-Este modo falla cerrado ante mezcla: **no** implementa aun buckets dinamicos por
-cada netns. No resuelve multiples actores, cambios intermedios de UID, join
-procfs/apps/usuarios, cobertura de todos los caminos I/O, integracion con
-reductor/Monitor/tasas/historial. Ningun campo total de ProcessInfo/UserSession
-se rellena con estos acumulados experimentales. H04/J04 siguen abiertos.
+This mode fails closed on mixed namespaces. It does **not** yet implement
+dynamic buckets for each netns. At this checkpoint, it does not handle
+multiple actors, intervening UID changes, joins with procfs/apps/users,
+coverage of all I/O paths, or reducer/Monitor/rate/history integration.
+These experimental totals do not populate total fields in
+ProcessInfo/UserSession. H04/J04 remain open.
 
-Revision78 agrega un modo SEPARADO de [buckets declarados](LINUX_PROCESS_NETWORK_BUCKETS.md)
-al proveedor publico: cookies no cero ajenos se excluyen sin escribir en el mapa,
-sin cambiar este modo estricto. Varias filas por proceso/cookies disjuntos, no
-descubrimiento automatico ni prueba de existencia de namespace declarado.
+Revision 78 adds a SEPARATE [declared-bucket mode](LINUX_PROCESS_NETWORK_BUCKETS.md)
+to the public provider: other nonzero cookies are excluded without writing
+to the map, leaving this strict mode unchanged. It supports multiple rows
+per process with disjoint cookies, not automatic discovery or proof that a
+declared namespace exists.
 
-## Verificacion
+## Verification
 
-Fixtures ampliados existentes, sin nuevo ID de tarea ni dependencia:
+Existing fixtures were extended without a new task ID or dependency:
 
-- BTF: ruta positiva y10 corrupciones de puntero/anchos/alineacion/duplicados/
-  wrappers/ciclos/limites/campo ausente; la capacidad opcional falla cerrada.
-- Interprete de bytecode: IPv4/IPv6, TCP/UDP, send/receive, cookie64 con bits
-  altos, nulo/0/distinto/lectura fallida, flags excluidos y TGID ajeno.
-- Sesion: rechazo de layout ausente/estimated, metadato declarado, fallo sticky
-  y stop/reinicio sin conservar la restriccion del mapa anterior.
+- BTF: the valid path and ten corruptions involving pointers, widths,
+  alignment, duplicates, wrappers, cycles, bounds, or a missing field.
+  The optional capability fails closed.
+- Bytecode interpreter: IPv4/IPv6, TCP/UDP, send/receive, 64-bit cookies
+  with high bits, null/zero/mismatch/read failure, excluded flags, and
+  unrelated TGIDs.
+- Session: rejection of absent or estimated layouts, declared metadata,
+  sticky failure, and stop/restart without carrying over the old map's
+  restriction.
 
-El modo manual `--authorized-self-namespace-session` usa la autorizacion temporal
-WSL privada ya recibida. Obtiene SO_NETNS_COOKIE de un socket UDP propio, ejecuta
-la matriz loopback y despues prueba un valor deliberadamente distinto. No
-crea otro namespace, ejecuta setns/unshare ni configura interfaces. El negativo
-prueba desacuerdo de cookie real contra valor declarado, **no** dos namespaces
-reales a la vez. Sin bandera no se carga captura y retorna77.
+Manual mode `--authorized-self-namespace-session` uses the prior temporary
+private WSL authorization. It obtains SO_NETNS_COOKIE from its own UDP
+socket, runs the loopback matrix, and then tests a deliberately different
+value. It does not create another namespace, call setns/unshare, or configure
+interfaces. The negative case tests a real cookie against a mismatched
+declared value, **not** two real namespaces at once. Without the flag,
+capture is not loaded and the test returns 77.
 
-Prueba nativa autorizada exit0, WSL x86_64: cookie1 corroborado, TCP6144/6144B,
-UDP384/384B,12peeks, hijo excluido/threads propios, detach/stop/reinicio sin fuga
-de descriptores; cookie distinto invalida lectura de forma persistente. Modo
-anterior sin restriccion tambien exit0. Logs `work/network-netns-native-linux.log`
-y `work/network-netns-legacy-native-linux.log`. No es certificacion universal
-de kernels, memoria/arquitecturas ni contenedores con namespaces distintos.
+The authorized native test exited 0 on WSL x86_64: cookie 1 confirmed,
+TCP 6,144/6,144 B, UDP 384/384 B, 12 peeks, child exclusion and own threads,
+and detach/stop/restart with no descriptor leaks. A different cookie
+persistently invalidated reads. The previous unrestricted mode also exited 0.
+Logs: `work/network-netns-native-linux.log` and
+`work/network-netns-legacy-native-linux.log`. This does not certify all
+kernels, memory models, architectures, or containers with separate namespaces.
 
-Regresion Linux Release116/116;8pruebas de red repetidas20veces cada una,
-consumidor instalado reconstruido y ejecutado exit0. Build sin warnings.
-Logs adicionales `work/network-netns-{build,focused,suite,repeat,install,consumer}-linux.log`.
-No se ejecutaron builds/capturas Windows en esta unidad, ni se cambio API publica.
+Linux Release regression: 116/116; eight network tests repeated 20 times
+each; installed consumer rebuilt and exiting 0. No build warnings.
+Additional logs: `work/network-netns-{build,focused,suite,repeat,install,consumer}-linux.log`.
+No Windows builds or captures were run for this unit, and no public API changed.
 
-Fuentes primarias revisadas: [struct net/possible_net_t Linux6.6](https://raw.githubusercontent.com/torvalds/linux/v6.6/include/net/net_namespace.h)
-y [SO_NETNS_COOKIE Linux6.6](https://raw.githubusercontent.com/torvalds/linux/v6.6/net/core/sock.c).
-El layout efectivo se valida contra BTF del kernel ejecutado, no contra offsets
-de esas fuentes. [Ciclo de vida](LINUX_NETWORK_SESSION.md) y
-[guardas](LINUX_NETWORK_QUALITY.md) conservan las limitaciones previas.
+Primary sources reviewed: [Linux 6.6 struct net/possible_net_t](https://raw.githubusercontent.com/torvalds/linux/v6.6/include/net/net_namespace.h)
+and [Linux 6.6 SO_NETNS_COOKIE](https://raw.githubusercontent.com/torvalds/linux/v6.6/net/core/sock.c).
+The effective layout is validated against BTF from the running kernel, not
+offsets from those sources. [Lifecycle](LINUX_NETWORK_SESSION.md) and
+[guards](LINUX_NETWORK_QUALITY.md) retain the earlier limitations.

@@ -1,12 +1,13 @@
-# Run HKLM: vistas explicitas y control transaccional
+# HKLM Run: explicit views and transactional control
 
-Revision48, 2026-10-19. Consulta/listado nativos positivos de HKLM32/64; control
-implementado y probado con modelo transaccional inyectado, pero **mutacion nativa
-positiva pendiente**: la prueba privada recibe6801/ERROR_RM_NOT_ACTIVE sin writes.
-No se modifica HKLM real, StartupApproved, configuracion KTM ni permisos para
-forzar disponibilidad. M05 no se cierra por esta unidad.
+Revision 48, 2026-10-19. Native HKLM32/64 reads and listings succeeded.
+Control is implemented and tested with an injected transaction model, but
+**successful native mutation is still pending**: the private test returns
+6801/ERROR_RM_NOT_ACTIVE without writes. Real HKLM, StartupApproved, KTM
+configuration, and permissions are not changed to force availability.
+This component does not close M05.
 
-## API y alcance
+## API and scope
 
 ```cpp
 #include <pcinsight/startup.hpp>
@@ -14,124 +15,137 @@ auto machine32 = pcinsight::list_windows_machine_run_registrations(
     pcinsight::WindowsMachineRunView::registry32);
 auto machine64 = pcinsight::list_windows_machine_run_registrations(
     pcinsight::WindowsMachineRunView::registry64);
-// Las filas contienen el ID winrun:hklm:32:HEX o winrun:hklm:64:HEX.
-// Reconsultar por ID antes de ofrecer una accion:
+// Rows contain a winrun:hklm:32:HEX or winrun:hklm:64:HEX ID.
+// Query the ID again before offering an action:
 // auto observed = pcinsight::read_windows_run_registration(row.entry_id);
-// Mostrar HKLM/TODOS LOS USUARIOS + vista + limitaciones, pedir consentimiento.
+// Show HKLM / ALL USERS, the view, and the limitations; obtain consent.
 // auto result = audited.set_windows_run_registration_enabled(*observed.value, false);
 ```
 
-list_windows_run_registrations() y el informe include_windows_managed_run de
-Monitor/Sampler siguen siendo SOLO HKCU/shared. No incorporan automaticamente
-datos de maquina. El nuevo listado selecciona una sola vista por llamada; no
-mezcla errores de una vista con filas supuestamente completas de otra. Enum
-invalido deja Metric sin valor. En AMD64 se permiten32/64; en x86 nativo solo32,
-sin reinterpretar64 como32; ARM64 sigue no soportado por la politica del proveedor.
-Linux/otros devuelven requires Windows, no una lista vacia medida.
+list_windows_run_registrations() and the Monitor/Sampler
+include_windows_managed_run report still cover ONLY HKCU/shared. They do
+not automatically include machine data. The new listing selects one view
+per call. It does not mix errors from one view with supposedly complete
+rows from another. An invalid enum leaves the Metric without a value.
+AMD64 supports both 32 and 64; native x86 supports only 32 and does not
+reinterpret 64 as 32. ARM64 remains unsupported under provider policy.
+Linux and other platforms report requires Windows, not a measured empty list.
 
-read_windows_run_registration y la accion explicita existente reconocen IDs
-HKCU/shared y HKLM/32/64. Cambio de comportamiento0.x: un ID HKLM antes rechazado
-puede ahora solicitar mutacion si el caller ya tiene permisos y KTM funciona.
-El host debe informar del impacto sobre TODOS LOS USUARIOS y obtener consentimiento.
-No es aprobacion efectiva de Windows, elegibilidad, autenticacion de editor,
-prueba de quien creo un respaldo ni garantia de lanzamiento. La accion generica
-set_startup_enabled de Windows no se redirige al proveedor.
+read_windows_run_registration and the existing explicit action recognize
+HKCU/shared and HKLM/32/64 IDs. This is a 0.x behavior change: a previously
+rejected HKLM ID can now request mutation if the caller already has
+permission and KTM works. The host must disclose the ALL USERS impact
+and obtain consent. This is not effective Windows approval, eligibility,
+publisher authentication, proof of who created a backup, or a launch
+guarantee. Generic Windows set_startup_enabled does not route to this provider.
 
-## Hive, vista y respaldo
+## Hive, view, and backup
 
-HKLM abre Software con un handle ordinario de solo lectura, en la vista elegida;
-las operaciones posteriores son relativas a ese handle. No usa apertura vacia
-de una clave predefinida como supuesto handle nuevo. Cada open/create de hijo
-conserva explicitamente KEY_WOW64_32KEY o KEY_WOW64_64KEY; no construye rutas
-Wow6432Node ni cambia la redireccion del proceso. Ver [contrato de vistas](https://learn.microsoft.com/en-us/windows/win32/winprog64/accessing-an-alternate-registry-view)
-y [RegOpenKeyEx](https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regopenkeyexw).
+The provider opens HKLM Software with an ordinary read-only handle in
+the selected view. Later operations are relative to that handle. It does
+not use an empty open of a predefined key as though it returned a new
+handle. Each child open/create explicitly retains KEY_WOW64_32KEY or
+KEY_WOW64_64KEY. It does not construct Wow6432Node paths or change process
+redirection. See the [view contract](https://learn.microsoft.com/en-us/windows/win32/winprog64/accessing-an-alternate-registry-view)
+and [RegOpenKeyEx](https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regopenkeyexw).
 
-Run es HKLM/Software/Microsoft/Windows/CurrentVersion/Run y el respaldo es
-HKLM/Software/PCInsight/StartupDisabled/v1/Run, ambos en la MISMA vista. No usa
-HKCU como respaldo de una entrada HKLM, ni viceversa. HKCU conserva su mecanismo
-anterior con RegOpenCurrentUser. Las etiquetas hive/vista del ID seleccionan
-el destino solicitado; no son tokens criptograficos ni autorizacion. Si se
-fabrica otro ID para una entrada distinta con identico estado/texto/bytes, la
-comparacion de contenido no demuestra procedencia historica de la observacion.
-No usar datos de un caller no confiable como permiso de un helper elevado (L05).
+Run is HKLM/Software/Microsoft/Windows/CurrentVersion/Run and backup is
+HKLM/Software/PCInsight/StartupDisabled/v1/Run, both in the SAME view.
+HKCU is not used as backup for an HKLM entry, or vice versa. HKCU keeps
+its prior RegOpenCurrentUser mechanism. The ID's hive and view labels
+select the requested target; they are not cryptographic tokens or
+authorization. If another ID is fabricated for a different entry with
+identical state, text, and bytes, the content comparison does not prove
+the observation's historical provenance. Do not use untrusted caller data
+as permission for an elevated helper (L05).
 
-El lector toma dos observaciones de Run/respaldo y el listado dos enumeraciones
-de ambos, conserva bytes REG_SZ/REG_EXPAND_SZ sin expandir ni ejecutar. Estados
-registered/disabled_by_pcinsight/conflict/absent tienen el mismo significado
-[limitado](WINDOWS_RUN_CONTROL.md). Datos invalidos, permisos o cambios detectados
-dejan el Metric sin valor; ausencia de las dos claves tras abrir Software permite
-una lista vacia conocida. Estimated/no atomico: no prueba ausencia de ABA ni
-inmutabilidad despues del retorno. Lectura no crea claves ni requiere KTM.
+The reader takes two observations of Run and backup; the listing
+enumerates both twice. REG_SZ and REG_EXPAND_SZ bytes are preserved
+without expansion or execution. registered, disabled_by_pcinsight,
+conflict, and absent retain the same [limited meaning](WINDOWS_RUN_CONTROL.md).
+Invalid data, permission failures, or detected changes leave the Metric
+without a value. If both keys are absent after opening Software, a known
+empty list is possible. The result is estimated and non-atomic: it does
+not rule out ABA changes or prove immutability after return. Reading does
+not create keys or require KTM.
 
-## Acciones, permisos y auditoria
+## Actions, permissions, and auditing
 
-El mismo proveedor transaccional verifica estado/texto/tipo/bytes dentro de la
-transaccion, escribe destino sin reemplazar y elimina el origen, con commit
-unico. Fallos abandonan/rollback/cierran; commit fallido requiere reconsulta,
-sin afirmar rollback confirmado. Se mantienen limites:64KiB de valor,10000filas
-por pasada,16MiB de input/output del listado y260unidades UTF-16 para comandos
-mutables. No se relajan limites para HKLM ni se añade fallback no transaccional.
+The same transactional provider checks state, text, type, and bytes
+within the transaction, writes the destination without replacement, and
+deletes the source with a single commit. Failures abandon, roll back, and
+close; a failed commit requires a new query without claiming confirmed
+rollback. Limits remain 64 KiB per value, 10,000 rows per pass, 16 MiB
+of listing input/output, and 260 UTF-16 code units for commands that can
+be changed. HKLM does not relax limits or add a nontransacted fallback.
 
-Se solicita KEY_READ en Software, QUERY_VALUE para leer hijos y QUERY_VALUE/
-SET_VALUE para acciones; crear respaldo depende tambien de la ACL del padre.
-No se exige una raiz HKLM escribible ni se activan privilegios. ACL puede denegar
-incluso a un proceso con capacidad de lectura; AccessDenied/PrivilegeNotHeld se
-conservan como permiso requerido/permission_denied, no cero/deshabilitado.
-RegCreate puede comprobar el descriptor del padre independientemente de la
-mascara del handle; ver [RegOpenKeyEx, permisos](https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regopenkeyexw).
+The provider requests KEY_READ on Software, QUERY_VALUE to read children,
+and QUERY_VALUE/SET_VALUE for actions. Creating a backup key also depends
+on the parent ACL. A writable HKLM root is not required and privileges
+are not enabled. An ACL can deny a process that can read.
+AccessDenied/PrivilegeNotHeld retain a permission-required or
+permission_denied result, not zero or disabled. RegCreate can check the
+parent descriptor independently of the handle mask; see
+[RegOpenKeyEx permissions](https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regopenkeyexw).
 
-No UAC, impersonacion automatica, otros perfiles, RunOnce/paquetes, herramienta
-externa, cambios de ACL/reflection/KTM, reintentos elevados ni reparacion del
-gestor de recursos. Poder enumerar no prueba que la accion se pueda ejecutar.
+No UAC, automatic impersonation, other profiles, RunOnce/packages,
+external tools, ACL/reflection/KTM changes, elevated retries, or resource
+manager repair. Successful enumeration does not establish action availability.
 
-SystemActions y AuditedActions usan el metodo explicito existente, sin nuevo
-virtual/enum AuditOperation. El target identifica hive/vista; command/native_data
-siguen fuera del evento. Ahora se copia TODA la solicitud antes del callback
-requested, fijando tambien hive/vista/contenido frente a cambios posteriores
-del objeto original desde ese callback. No protege contra carreras durante
-la copia; otros metodos mantienen sus propios contratos. Se conservan politica
-fail-closed/best-effort, errores de sink y excepciones; no se inventa rollback.
-ID/actor siguen siendo sensibles/no autenticados. No log persistente automatico.
+SystemActions and AuditedActions use the existing explicit method with
+no new virtual method or AuditOperation value. The target identifies
+hive/view; command and native_data stay out of the event. The ENTIRE
+request is now copied before the requested callback, including hive,
+view, and content, so later changes to the original object from that
+callback do not change it. This does not prevent races during copying.
+Other methods retain their own contracts. Fail-closed and best-effort
+policies, sink errors, and exceptions are preserved; rollback is not
+invented. ID and actor remain sensitive and unauthenticated. No automatic
+persistent log.
 
-API libre/enum adicionales, sin nuevos layouts de snapshots/opciones/payloads,
-vtables ni formatos persistidos en esta unidad. Actualizar/recompilar consumidores
-para el simbolo adicional; no se declara API/ABI1.0 cerrada.
+The free API and enum are additive. This component changes no snapshot,
+option, or payload layouts, vtables, or persisted formats. Update and
+rebuild consumers for the new symbol. This does not finalize API/ABI 1.0.
 
-El alcance describe la vista solicitada a Win32 en el contexto del host, no una
-prueba universal de almacenamiento fisico/global. No se han certificado hosts
-legacy32bits con virtualizacion del registro ni MSIX: pueden presentar otras
-capas/vistas fusionadas. El host debe controlar su manifiesto/contexto; la
-biblioteca no cambia esa configuracion ni atribuye autores a respaldos. Ver
-[virtualizacion de compatibilidad](https://learn.microsoft.com/en-us/windows/win32/sysinfo/registry-virtualization).
+The scope describes the view requested from Win32 in the host context,
+not universal proof of physical or global storage. Legacy 32-bit hosts
+with registry virtualization and MSIX are not certified; they can present
+other layers or merged views. The host controls its manifest and context.
+The library does not change those settings or attribute backup authorship.
+See [compatibility virtualization](https://learn.microsoft.com/en-us/windows/win32/sysinfo/registry-virtualization).
 
-## Evidencia
+## Evidence
 
-tests/windows_machine_run.cpp: redirige solo Software HKLM32/64 a dos ramas
-privadas diferentes en HKCU, fuera de Startup. Las lecturas/enumeraciones son
-reales; verifican bytes/datos distintos, backup-only, vistas en cada apertura,
-sin API user/KTM, errores iniciales/tardios/privilegios inyectados, vista invalida,
-x86/ARM64 simulados y cierre de handles. La separacion de ramas privadas no es
-una mutacion de las vistas HKLM reales. El probe transaccional privado conserva
-6801 sin writes en ambas; si un host permite transacciones, el test valida
-retirada/restauracion solo en esas ramas privadas. Limpieza por claves/valores
-exactos, sin borrado recursivo ni permisos de administrador.
+tests/windows_machine_run.cpp redirects only HKLM32/64 Software to two
+distinct private HKCU branches outside Startup. Reads and enumerations
+are native. Tests cover distinct data/bytes, backup-only entries, view
+flags on each open, no user/KTM API in those reads, injected initial and
+late errors and privilege failures, invalid views, simulated x86/ARM64,
+and handle cleanup. Private branch separation is not mutation of real
+HKLM views. The private transaction probe retains error 6801 with no
+writes in both branches. If a host supports transactions, the test
+validates removal/restoration only in those private branches. Cleanup
+uses exact keys and values, without recursive deletion or administrator rights.
 
-tests/windows_run_control.cpp ejecuta el modelo transaccional completo tambien
-para HKLM32/64: bytes exactos, set/delete/commit fallidos, rollback despues de
-writes preparados, observaciones obsoletas/conflictos, limites y handles; exige
-la vista correcta en TODOS los open/create. Es modelo, no validacion nativa
-positiva de mutacion. windows_run_audit agrega regresion de callback que intenta
-cambiar ID a HKLM y bytes: el backend recibe la copia anterior.
+tests/windows_run_control.cpp also runs the full transaction model for
+HKLM32/64: exact bytes, failed set/delete/commit, rollback after prepared
+writes, stale observations and conflicts, limits, and handles. It requires
+the correct view on EVERY open/create. This is a model, not successful
+native mutation validation. windows_run_audit adds a callback regression
+that attempts to change the ID to HKLM and alter bytes; the backend
+receives the earlier copy.
 
-Consulta HKLM real read-only en este host:32bits1fila,64bits4filas y lectura
-individual positiva en ambas sin KTM. Puede variar con el equipo/momento. No
-se modifican valores HKLM reales ni se prueban ACL reales de escritura, UAC,
-MSVC/ARM64/x86 fisicos u otros sistemas. Consumidores instalados enlazan el
-nuevo listado sin acciones sobre entradas validas. Logs work/machine-run-*;
-resultados finales en work/machine-run-pinned-*.log.
+Read-only real HKLM results on this host: one row in the 32-bit view,
+four in the 64-bit view, and successful individual reads in both without
+KTM. Counts can vary by machine and time. No real HKLM values were changed,
+and no real write ACLs, UAC, physical MSVC/ARM64/x86 configurations, or
+other systems were tested. Installed consumers link the new listing
+without acting on valid entries. Logs: work/machine-run-*; final results
+in work/machine-run-pinned-*.log.
 
-Resultado final Release: Windows126/126,Linux110/110;20repeticiones de machine-run,
-run-control y run-audit Windows(60ejecuciones),20de run-audit Linux. Ambos
-consumidores instalados recompilados/relinkados/ejecutados exit0. Builds finales
-sin warnings, sin claves de fixtures residuales. Linux valida stub y auditoria,
-no registro Windows; no equivale a CI remota ni corrige6801.
+Final Release: Windows 126/126 and Linux 110/110. Twenty repetitions
+each of machine-run, run-control, and run-audit on Windows (60 runs) and
+twenty run-audit repetitions on Linux. Both installed consumers were
+rebuilt, relinked, and run with exit code 0. Final builds had no warnings
+or leftover fixture keys. Linux validates the stub and auditing, not the
+Windows registry. This is not remote CI and does not fix 6801.

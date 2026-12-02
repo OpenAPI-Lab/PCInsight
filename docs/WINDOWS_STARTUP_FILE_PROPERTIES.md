@@ -1,90 +1,102 @@
-# Properties del archivo fuente de Startup Windows
+# Windows Startup source-file properties
 
-`get_startup_properties(entry.id)` ahora admite `winfolder:user:...` y
-`winfolder:common:...`, además de Run. Entrega datos del **archivo de Startup**,
-no del ejecutable al que pudiera apuntar. Consulta explícita de solo lectura,
-sin GUI del sistema, shell/COM, resolución de destinos, iconos, firma, CompanyName,
-expansión de variables, lanzamiento, elevación ni cambio de habilitación.
+`get_startup_properties(entry.id)` now accepts `winfolder:user:...` and
+`winfolder:common:...` as well as Run entries. It returns data about the
+**Startup file**, not the executable it might point to. This explicit
+read-only query does not open system UI, use shell or COM, resolve targets,
+load icons, query signatures or CompanyName, expand variables, launch
+anything, elevate privileges, or change enablement.
 
-## Identidad y campos
+## Identity and fields
 
-Selecciona el ID exacto dentro de un inventario recién obtenido de las carpetas
-conocidas de Startup del caller. No decodifica un ID como permiso para abrir una
-ruta arbitraria. Verifica scope, hex canónico y correspondencia exacta ID/source;
-ID desconocido -> not_found. Otro contexto de carpetas o usuario puede invalidarlo.
-El inventario se vuelve a consultar antes de terminar: entrada ausente/cambiada
--> stale_target. Una falla del inventario no se confunde con carpeta vacía.
+The query selects the exact ID from a fresh inventory of the caller's
+known Startup folders. It does not decode an ID as permission to open
+an arbitrary path. It checks scope, canonical hex, and exact ID/source
+matching. An unknown ID yields not_found. A different folder or user
+context can invalidate it. The inventory is queried again before
+completion; an absent or changed entry yields stale_target. Inventory
+failure is not mistaken for an empty folder.
 
-`StartupProperties.source_file_size_bytes` devuelve tamaño lógico observado,
-también si es0; no tamaño del destino ni espacio físico ocupado. El legacy
-file_size_bytes continúa Linux-only. fields tiene grupo `Windows Startup file`:
-path, scope, size_bytes, attributes_raw, creation_filetime_100ns y
-last_write_filetime_100ns. Atributos son el bitmask Win32 en decimal. Fechas son
-los FILETIME crudos reportados (intervalos100ns desde1601), no una promesa de
-precisión/disponibilidad uniforme entre filesystems. No se devuelve last-access,
-porque leer el archivo puede actualizarlo.
+`StartupProperties.source_file_size_bytes` returns the observed logical
+size, including zero, not the target size or physical space used. The
+legacy file_size_bytes remains Linux-only. fields has a
+`Windows Startup file` group: path, scope, size_bytes, attributes_raw,
+creation_filetime_100ns, and last_write_filetime_100ns. Attributes are the
+Win32 bitmask in decimal. Dates are the raw reported FILETIME values
+(100 ns intervals since 1601), not a guarantee of uniform precision or
+availability across filesystems. Last access is not returned because
+reading the file can update it.
 
-Entry mantiene nombre/ruta/ID actuales, command vacío, status unknown e impacto
-not_measured. No promociona registro a autorun aprobado ni a acción autorizada.
-La función no reusa metadata opcional de otro muestreo/handle.
+The entry retains its current name/path/ID, empty command, unknown
+status, and not_measured impact. Registration does not imply approved
+autorun or authorized action. The function does not reuse optional
+metadata from another sample or handle.
 
-## Metadatos guardados de accesos directos
+## Saved shortcut metadata
 
-En `.lnk` y `.url` de hasta1MiB lee bytes por el mismo handle utilizado para
-consultar propiedades y llena `entry.windows_shortcut` con los parsers existentes:
-[Shell Link](WINDOWS_SHORTCUT.md) e [InternetShortcut](WINDOWS_INTERNET_SHORTCUT.md).
-La consulta Properties es explícita: no requiere los flags de SampleOptions de
-Monitor. Un formato inválido/no soportado deja windows_shortcut sin valor y nota,
-pero no elimina propiedades válidas del archivo. Archivos mayores de1MiB conservan
-tamaño/atributos/fechas sin leer contenido; otros tipos nunca leen el contenido.
-Metadatos de destino, argumentos y URLs son texto no confiable, nunca permisos de
-ejecución/navegación ni prueba de un destino vigente. No se abre el destino.
+For `.lnk` and `.url` files up to 1 MiB, it reads bytes through the same
+handle used to query properties and fills `entry.windows_shortcut` with
+the existing [Shell Link](WINDOWS_SHORTCUT.md) and
+[InternetShortcut](WINDOWS_INTERNET_SHORTCUT.md) parsers. Properties is
+an explicit query and does not require Monitor's SampleOptions flags.
+An invalid or unsupported format leaves windows_shortcut without a value
+and with a note; valid file properties are retained. Files larger than
+1 MiB retain size, attributes, and dates without reading content. Other
+types never have their content read. Target metadata, arguments, and URLs
+are untrusted text, not execution or navigation permission or proof of
+a current target. The target is not opened.
 
-## Consistencia, errores y límites
+## Consistency, errors, and limits
 
-CreateFileW GENERIC_READ, FILE_SHARE_READ, OPEN_EXISTING y
-FILE_FLAG_OPEN_REPARSE_POINT; exige archivo de disco y rechaza reparse point final,
-directorio o device. Requiere permiso de lectura de datos incluso si el tipo no
-necesita contenido. Compartición restrictiva puede fallar si ya hay un escritor.
-Compara metadatos antes/después (atributos, tamaño, creación/escritura y par
-volumen/file-index64). Luego reabre la ruta y compara otra vez, manteniendo el
-primer handle abierto. Los handles se cierran por RAII en éxito/error.
+CreateFileW uses GENERIC_READ, FILE_SHARE_READ, OPEN_EXISTING, and
+FILE_FLAG_OPEN_REPARSE_POINT. A disk file is required; final-component
+reparse points, directories, and devices are rejected. Data-read permission
+is required even if the file type does not need a content read. Restrictive
+sharing can fail if a writer is already open. The query compares metadata
+before and after (attributes, size, creation/write times, and the volume/
+64-bit file-index pair). It then reopens the path and compares again while
+keeping the first handle open. RAII closes handles on success and errors.
 
-Esto es detección de cambios, no snapshot atómico, identidad histórica/futura,
-inmutabilidad universal ni token de control. File-index64 depende del filesystem
-y no es identidad única garantizada en ReFS; no sirve de autorización. No detecta
-todo ABA/cambio con metadatos iguales. El host puede sustituir el archivo tras la
-consulta. Una carpeta conocida redirigida, unidad mapeada o reparse intermedio
-puede producir IO de red: no hay promesa de almacenamiento exclusivamente local.
+This detects changes but is not an atomic snapshot, historical or future
+identity, universal immutability, or a control token. The 64-bit file
+index depends on the filesystem and is not a guaranteed unique identity
+on ReFS; it is not authorization. The query cannot detect every ABA change
+or a change with identical metadata. The host can replace the file after
+the query. A redirected known folder, mapped drive, or intermediate reparse
+point can cause network I/O; local-only storage is not promised.
 
-Permiso denegado -> permission_denied; archivo/ID ausente inicialmente -> not_found;
-cambios detectados, lectura acortada o ruta no revalidable -> stale_target. Errores
-nativos no clasificados -> system_error con código. Sintaxis/identidad inconsistente
--> invalid_argument; API incompleta/tipo no disco -> not_supported. Si falla IO del
-contenido no se devuelve un resultado parcialmente actualizado. Formato de acceso
-directo no soportado, en cambio, no es un fallo de IO.
+Access denied yields permission_denied; an initially absent file or ID
+yields not_found. Detected changes, a short read, or a path that cannot
+be revalidated yield stale_target. Unclassified native errors yield
+system_error with a code. Inconsistent syntax or identity yields
+invalid_argument; an incomplete API or non-disk type yields not_supported.
+A content I/O failure does not return a partially refreshed result.
+An unsupported shortcut format, by contrast, is not an I/O failure.
 
-Máximo20000 filas del inventario por consulta de selección (dos observaciones),
-ID262160B, source131068B UTF-8 y32765 wchar_t, nombre32768B. El proveedor nativo de
-inventario conserva sus propios límites de carpetas/texto. Contenido como máximo
-1MiB, lecturas de hasta64KiB, máximo256 llamadas ReadFile. Metadatos de archivos
-grandes pueden devolver tamaños64bit sin leer el contenido. Sin deadline duro de
-API ni bloqueo de todos los cambios de filesystem. Consumidores API0.x deben
-recompilar; ninguna dependencia runtime nueva.
+Limits: 20,000 inventory rows per selection query (two observations),
+262,160 B for the ID, 131,068 UTF-8 bytes and 32,765 wchar_t units for
+source, and 32,768 B for the name. The native inventory retains its own
+folder and text limits. Content is limited to 1 MiB, reads to 64 KiB
+each, and ReadFile calls to 256. Large-file metadata can return 64-bit
+sizes without reading content. There is no hard API deadline or guarantee
+of blocking every filesystem change. Consumers of the 0.x API must
+rebuild. No new runtime dependency.
 
-## Verificación
+## Verification
 
-2026-10-15: Windows72/72, Linux54/54 Release y consumidores instalados ejecutados
-exit0. Windows: consulta pública de3 entradas reales de Startup; fixture `.url`
-privado temporal, leído con proveedor de archivo nativo e inventario inyectado,
-sin añadirlo a Startup ni abrir su URL. Se eliminó solo ese fixture al terminar.
-Pruebas inyectadas de tamaño64bit/0-lecturas en otros tipos, parser inválido,
-archivo grande, permisos/IO, reparse/directorio/device/tipo pipe, cambio/desaparición/
-sustitución, inventario duplicado/erróneo, IDs y límite de llamadas de lectura,
-con cierre de recursos. Linux verifica regresiones XDG, no estas APIs Win32.
-MSVC, más equipos, filesystems y red requieren validación adicional.
+2026-10-15: Windows 72/72 and Linux 54/54 Release; installed consumers
+ran with exit code 0. On Windows, the public query read three real
+Startup entries. A private temporary `.url` fixture was read through
+the native file provider with injected inventory, without adding it to
+Startup or opening its URL. Only that fixture was removed afterward.
+Injected tests cover 64-bit sizes and no reads for other types, invalid
+parsing, large files, permissions and I/O, reparse points, directories,
+devices, pipe types, changes, disappearance, replacement, duplicate or
+failed inventory, IDs, read-call limits, and resource cleanup. Linux
+tests XDG regressions, not these Win32 APIs. MSVC, more hosts, filesystems,
+and network paths need further validation.
 
-Fuentes oficiales:
+Official sources:
 [GetFileInformationByHandle](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getfileinformationbyhandle),
-[límites de identidad y fechas BY_HANDLE_FILE_INFORMATION](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/ns-fileapi-by_handle_file_information),
-[CreateFileW y flags](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew).
+[BY_HANDLE_FILE_INFORMATION identity and date limits](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/ns-fileapi-by_handle_file_information),
+[CreateFileW and flags](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew).

@@ -1,19 +1,20 @@
-# Publicar PCInsight como repositorio independiente
+# Publish PCInsight as a standalone repository
 
-**Idioma:** Español · [English](INDEPENDENT_REPOSITORY.en.md)
+**Language:** [Español](INDEPENDENT_REPOSITORY.es.md) · English
 
-La raíz del repositorio debe ser esta carpeta, la que contiene `CMakeLists.txt`,
-`include/pcinsight`, `src`, `README.md` y `LICENSE`. No uses como raíz el workspace
-ni el proyecto grande del GUI. No hay dependencia de ese proyecto consumidor.
+The repository root must be this directory: the one containing
+`CMakeLists.txt`, `include/pcinsight`, `src`, `README.md`, and `LICENSE`.
+Do not use the workspace or the larger GUI project as the root.
+PCInsight does not depend on that consumer project.
 
-## Antes del primer commit
+## Before the first commit
 
-1. Revisa [soporte y faltantes](SUPPORT_STATUS.md), [uso desde C++](GETTING_STARTED_CPP.md), `CONTRIBUTING.md` y `LICENSE`.
-2. Comprueba que no haya builds, SDK binarios, logs privados, credenciales ni datos de hardware sin revisar. El `.gitignore` ayuda, pero no elimina archivos ya rastreados.
-3. Revisa la lista de archivos exacta con `git status --short` y, tras preparar el índice, `git diff --cached --stat` y `git diff --cached`. No subas el workspace entero.
-4. La documentación histórica incluye referencias a pruebas locales y registros internos no distribuidos; no se anuncian como resultados de GitHub Actions.
+1. Review the [support and gaps](SUPPORT_STATUS.md), [C++ getting-started guide](GETTING_STARTED_CPP.md), [contribution guide](../CONTRIBUTING.md), and [license](../LICENSE).
+2. Check for build outputs, binary SDKs, private logs, credentials, and unreviewed hardware data. The `.gitignore` helps but does not remove already tracked files.
+3. Check the exact file list with `git status --short`, then review `git diff --cached --stat` and `git diff --cached` after staging. Do not upload the whole workspace.
+4. Historical documentation refers to local tests and internal logs that are not distributed. It does not present them as GitHub Actions results.
 
-Desde esta raíz, cuando quieras crear el primer commit:
+From this root, when you are ready to create the first commit:
 
 ```sh
 git rev-parse --show-toplevel
@@ -24,17 +25,17 @@ git diff --cached
 git commit -m "Initial PCInsight SDK: Linux implementation, tests and documented limitations"
 ```
 
-Si todavía no es un repositorio, ejecuta `git init` antes. Si Git solicita nombre
-y correo para el commit, configura los que quieras usar para este repositorio;
-no hace falta cambiar la identidad global de otros proyectos.
+If this is not yet a Git repository, run `git init` first. If Git asks for a
+commit name and email address, configure the identity you want to use for this
+repository. You do not need to change the global identity used by other projects.
 
-El commit es local. Para publicar, crea o elige un repositorio remoto separado,
-confirma su visibilidad y conecta su URL. No se proporciona una URL inventada
-ni se añade un remoto automáticamente. Revisa los resultados de CI cuando lo
-subas; la verificación local no predice todos los resultados del runner remoto.
+The commit is local. To publish it, create or choose a separate remote
+repository, confirm its visibility, and connect its URL. These instructions
+do not supply a placeholder remote URL or add a remote automatically.
+Review the CI results after pushing; local verification does not predict
+every result on the remote runner.
 
-La licencia MIT se limita al material de PCInsight: no subas el código del GUI
-ni otros proyectos para conceder esa licencia sobre ellos. Si más adelante
-consumes PCInsight como submódulo o dependencia desde el proyecto grande,
-conserva ambos repositorios y su configuración separados.
-
+The MIT license applies only to PCInsight material. Do not include GUI code
+or other projects to put them under that license. If the larger project
+later consumes PCInsight as a submodule or dependency, keep the repositories
+and their configurations separate.

@@ -1,17 +1,18 @@
-# Vulkan Windows por adaptador
+# Windows Vulkan by adapter
 
-## Actualizacion revision53: ruta de cabeceras y MSVC
+## Revision 53 update: header path and MSVC
 
-La deteccion Windows ahora acepta `PCINSIGHT_VULKAN_INCLUDE_DIR`, igual que
-Linux, y busca tambien `VULKAN_SDK/Include` si ese entorno esta configurado.
-Antes solo comprobaba el include implicito del compilador: MinGW encontraba
-Vulkan, pero el build MSVC verificado en revision52 lo dejaba `not built`.
-La ruta se usa exclusivamente para compilar la biblioteca y su prueba interna;
-no se exporta al consumidor, no se enlaza el loader ni se descarga un SDK.
+Windows detection now accepts `PCINSIGHT_VULKAN_INCLUDE_DIR`, as Linux does,
+and also searches `VULKAN_SDK/Include` when that environment is configured.
+Previously it only checked the compiler's implicit include path: MinGW
+found Vulkan, but the MSVC build verified in revision 52 left it
+`not built`. The path is used only to build the library and its internal
+test. It is not exported to consumers, the loader is not linked, and
+no SDK is downloaded.
 
-Ejemplo con una copia de cabeceras ya presente (ruta al directorio que contiene
-`vulkan/vulkan_core.h`, no al archivo). En un build que ya habia guardado el
-resultado negativo, limpiar solo esa prueba de CMake para que se repita:
+Example using an existing copy of the headers. Pass the directory that
+contains `vulkan/vulkan_core.h`, not the file itself. If the build cached
+a negative result, clear just that CMake check so it runs again:
 
 ```powershell
 cmake -S outputs/pcinsight -B work/build-msvc-release `
@@ -19,103 +20,115 @@ cmake -S outputs/pcinsight -B work/build-msvc-release `
   -DPCINSIGHT_VULKAN_INCLUDE_DIR:PATH=C:/ruta/Vulkan-Headers/include
 ```
 
-Se mantiene `-DPCINSIGHT_HAS_VULKAN_HEADERS=OFF` como desactivacion explicita,
-incluso si la ruta existe. Sin cabeceras el resto de la biblioteca sigue
-compilando; no se inventa una version ni se instala nada automaticamente.
-El cache de comprobacion de CMake no se invalida automaticamente al cambiar
-la ruta: usar `-U` como arriba o un build nuevo, no forzar `ON` sin comprobar.
+`-DPCINSIGHT_HAS_VULKAN_HEADERS=OFF` remains an explicit opt-out, even
+when the path exists. Without headers, the rest of the library still
+builds. No version is fabricated and nothing is installed automatically.
+Changing the path does not automatically invalidate the cached CMake
+check. Use `-U` as shown above or a fresh build; do not force `ON`
+without checking.
 
-Tambien se corrige una ambiguedad en el destino: dos filas GPU con el mismo
-ID DXGI no reciben una misma lectura Vulkan. Ambas quedan desconocidas,
-borrando el valor previo; otra fila unica conserva su lectura. Una fila de ID
-vacio tampoco recibe resultado. Esto complementa la deteccion ya existente de
-LUID repetidos entre dispositivos Vulkan, sin convertir hotplug en transaccion.
+Destination ambiguity is also handled: two GPU rows with the same DXGI
+ID do not receive the same Vulkan reading. Both become unknown and any
+previous value is cleared; another row with a unique ID keeps its reading.
+A row with an empty ID receives no result. This complements the existing
+check for duplicate LUIDs across Vulkan devices without making hotplug
+transactional.
 
-Verificacion local Release de esta unidad: Windows MinGW128/128 y MSVC128/128,
-Linux111/111; veinte repeticiones de `windows-gpu-vulkan` por compilador Windows,
-incluyendo los nuevos casos inyectados. MSVC y MinGW consultan nativamente la
-RX7900XT y obtienen Vulkan1.4.349 por LUID; no es solo compilar el stub. Se
-comprueba tambien el build MinGW con proveedor explicitamente OFF (1/1 prueba).
-Tres consumidores externos instalados reconstruidos y ejecutados, sin ruta
-Vulkan en el target CMake exportado. Registros: `work/vulkan-portable-*`.
-MSVC conserva D9025 intencional por /UNDEBUG de tests; no se apagan warnings.
-Sin API/layout/vtable ni formatos nuevos; M04 sigue abierta por memoria global
-disponible y cobertura real de adaptadores/vendors, no certificadas por esto.
+Local Release verification for this component: Windows MinGW 128/128
+and MSVC 128/128, Linux 111/111. Twenty repetitions of `windows-gpu-vulkan`
+per Windows compiler included the new injected cases. MSVC and MinGW
+queried the RX 7900 XT natively and obtained Vulkan 1.4.349 by LUID; this
+was not merely a stub build. A MinGW build with the provider explicitly
+OFF was also checked (1/1 test). Three installed external consumers were
+rebuilt and run; the exported CMake target contained no Vulkan path.
+Logs: `work/vulkan-portable-*`. MSVC retains the intentional D9025 from
+test /UNDEBUG; warnings are not disabled. No new API, layout, vtable, or
+formats. M04 remains open for global available memory and real adapter
+and vendor coverage, neither of which this work certifies.
 
-Investigacion acotada de memoria libre: la [extension AMD registrada en
+Limited free-memory research: the [AMD extension registered with
 Khronos](https://registry.khronos.org/OpenCL/extensions/amd/cl_amd_device_attribute_query.txt)
-describe `CL_DEVICE_GLOBAL_FREE_MEMORY_AMD` en KBytes, pero no detalla ahi el
-tipo/composicion del resultado. Esta revision NO implementa un decoder por
-suposicion ni resta capacidad DXGI menos uso PDH. No se bloquea esta unidad
-de Vulkan a la espera de resolver esa via.
+describes `CL_DEVICE_GLOBAL_FREE_MEMORY_AMD` in KBytes, but does not detail
+the result's type or composition there. This revision does not guess a
+decoder or subtract PDH usage from DXGI capacity. Resolving that approach
+is not a prerequisite for this Vulkan component.
 
-## Contrato del proveedor
+## Provider contract
 
-`Monitor.sample(include_gpus=true)` completa `GpuInfo.vulkan_version` con
-`VkPhysicalDeviceProperties.apiVersion` del dispositivo físico correspondiente.
-No es la versión del loader ni la versión habilitada por una aplicación. Se
-conserva major.minor.patch de Vulkan variante 0, versión mayor 1; no se asigna la
-versión más alta de todo el sistema a todas las tarjetas.
+`Monitor.sample(include_gpus=true)` fills `GpuInfo.vulkan_version` with
+`VkPhysicalDeviceProperties.apiVersion` from the corresponding physical
+device. This is not the loader version or the version enabled by an
+application. The major.minor.patch is retained for Vulkan variant 0,
+major version 1. The highest version in the system is not assigned to
+every card.
 
-## Identidad y consulta
+## Identity and query
 
-Se carga `vulkan-1.dll` solamente desde System32 y se resuelven los cinco
-entrypoints core necesarios antes de crear una instancia. El loader existente
-debe ofrecer Vulkan 1.1. La instancia solicita 1.1, sin capas ni extensiones
-explícitas, sin superficies, dispositivos lógicos, colas ni carga gráfica. Las
-capas implícitas configuradas por el sistema siguen bajo control del loader.
-No se instala nada ni se ejecuta un programa externo.
+`vulkan-1.dll` is loaded only from System32, and the five required core
+entry points are resolved before creating an instance. The existing loader
+must offer Vulkan 1.1. The instance requests 1.1, with no explicit layers
+or extensions, surfaces, logical devices, queues, or graphics workload.
+System-configured implicit layers remain under loader control. Nothing
+is installed and no external program runs.
 
-La cadena `VkPhysicalDeviceProperties2 -> VkPhysicalDeviceIDProperties` devuelve
-deviceLUID. Solo se compara con el ID DXGI si deviceLUIDValid es exactamente
-VK_TRUE y deviceNodeMask tiene un único bit. No se empareja por nombre, vendor,
-device ID, orden ni UUID inventado. Dispositivos CPU se omiten. Un LUID que
-aparece en varios dispositivos (p. ej., nodos enlazados o ICDs alternativos) es
-ambiguo y queda sin valor: no se escoge el primero ni el máximo.
+The `VkPhysicalDeviceProperties2 -> VkPhysicalDeviceIDProperties` chain
+returns deviceLUID. It is compared to the DXGI ID only when deviceLUIDValid
+is exactly VK_TRUE and deviceNodeMask has one bit. Matching does not use
+the name, vendor, device ID, order, or an invented UUID. CPU devices are
+skipped. A LUID shared by multiple devices, such as linked nodes or
+alternative ICDs, is ambiguous and gets no value. The first or highest
+result is not chosen.
 
-La enumeración tiene límite de 256 dispositivos y tres intentos por
-VK_INCOMPLETE. Errores, lista truncada, count fuera del buffer, handles nulos o
-duplicados y metadatos de identidad malformados descartan toda la consulta.
-Los resultados solo se publican tras validar la lista; no se oculta un duplicado
-con una salida parcial. ID ausente o versión inválida dejan ese campo sin valor.
-No desaparece el inventario DXGI ni se invalidan otros proveedores GPU.
+Enumeration is limited to 256 devices and three attempts for VK_INCOMPLETE.
+Errors, a truncated list, counts outside the buffer, null or duplicate
+handles, and malformed identity metadata invalidate the whole query.
+Results are published only after the list is validated; partial output
+does not hide duplicates. A missing ID or invalid version leaves that
+field absent. This does not remove DXGI inventory or invalidate other GPU
+providers.
 
-Loader/entrypoints ausentes, versión 1.0 o errores Vulkan producen un valor
-ausente, no versión cero ni prueba de que el hardware carezca de Vulkan. Una
-denegación Win32 al cargar la DLL se marca permission_required. Los errores
-Vulkan no tienen equivalencia fiable a permisos Win32 y no se reclasifican.
-Instancia y módulo se liberan por RAII. No hay caché permanente ni workers;
-hotplug/driver entre APIs no constituye una transacción atómica y un driver
-bloqueado no tiene timeout impuesto por esta implementación.
+A missing loader or entry point, version 1.0, or a Vulkan error yields no
+value, not version zero or proof the hardware lacks Vulkan. Win32 access
+denied when loading the DLL is marked permission_required. Vulkan errors
+do not reliably map to Win32 permissions and are not reclassified.
+The instance and module are released through RAII. There is no permanent
+cache or worker. Hardware or driver changes between APIs are not handled
+as an atomic transaction, and this implementation imposes no timeout on
+a blocked driver.
 
-## Construcción sin dependencia obligatoria
+## Building without a mandatory dependency
 
-CMake comprueba que los headers Vulkan disponibles incluyan las estructuras,
-funciones y macros requeridas. No descarga paquetes ni exige un SDK. Si faltan,
-el resto de PCInsight compila y el campo queda sin valor con nota `not built`.
-`-DPCINSIGHT_HAS_VULKAN_HEADERS=OFF` permite desactivar explícitamente este
-proveedor al compilar. Las cabeceras y bibliotecas públicas instaladas no
-dependen de headers Vulkan ni requieren enlazar vulkan-1. El consumidor tampoco
-necesita instalar un loader si solo desea otras métricas.
+CMake checks that the available Vulkan headers include the required
+structures, functions, and macros. It does not download packages or
+require an SDK. If headers are absent, the rest of PCInsight builds and
+the field stays absent with a `not built` note.
+`-DPCINSIGHT_HAS_VULKAN_HEADERS=OFF` explicitly disables this provider at
+build time. Installed public headers and libraries do not depend on Vulkan
+headers or require linking vulkan-1. Consumers do not need to install a
+loader if they only want other metrics.
 
-## Verificación
+## Verification
 
-Windows Release 51/51 y Linux 35/35; paquetes instalados y consumidores externos
-ejecutados en ambos. Prueba `windows-gpu-vulkan`: GPU distintas con versiones
-distintas, LUID signed high, loader 1.0/error, create fallido/nulo, cleanup,
-API faltante, conteos fuera de límite/buffer, handles nulos/duplicados,
-INCOMPLETE persistente/recuperado, LUID ausente/inválido/ambiguo, máscara inválida,
-versión cero/otra variante, CPU y lista vacía. Consulta nativa y Monitor off/on/off.
-También compilación separada con PCINSIGHT_HAS_VULKAN_HEADERS=OFF y su prueba.
+Windows Release 51/51 and Linux 35/35; installed packages and external
+consumers were exercised on both. The `windows-gpu-vulkan` test covers
+distinct GPUs with distinct versions, a signed LUID high half, loader 1.0
+or error, failed or null creation, cleanup, missing APIs, counts beyond
+the limit or buffer, null or duplicate handles, persistent or recovered
+INCOMPLETE, absent/invalid/ambiguous LUIDs, invalid masks, version zero
+or another variant, CPU devices, and an empty list. Native query and
+Monitor off/on/off were tested. A separate build with
+PCINSIGHT_HAS_VULKAN_HEADERS=OFF and its test were also run.
 
-RX 7900 XT nativa: Vulkan `1.4.349`. Observación del driver instalado, no constante.
-No validación física de multiGPU, otros vendors, loader antiguo ni hotplug.
-OpenCL/OpenGL Windows y temperatura permanecen pendientes.
+Native RX 7900 XT: Vulkan `1.4.349`. This is an observation from the
+installed driver, not a constant. No physical validation of multi-GPU
+systems, other vendors, old loaders, or hotplug. At this stage, Windows
+OpenCL/OpenGL and temperature were still pending.
 
-Actualización Linux: LINUX_GPU_VULKAN.md elimina el fallback global del loader
-y añade correspondencia PCI única, verificada con API/loader sintéticos. Falta
-validación física DRM en Linux; la prueba Windows no la sustituye.
+Linux update: the [Linux Vulkan guide](LINUX_GPU_VULKAN.md) describes
+removal of the global loader fallback and addition of unique PCI matching,
+verified with a synthetic API and loader. Physical DRM validation in
+Linux is still needed; the Windows test does not substitute for it.
 
-Fuentes: [deviceLUID y correspondencia DXGI](https://docs.vulkan.org/refpages/latest/refpages/source/VkPhysicalDeviceIDProperties.html),
-[versión de dispositivo frente a instancia](https://docs.vulkan.org/spec/latest/chapters/extensions.html),
-[exports core del loader Windows](https://github.com/KhronosGroup/Vulkan-Loader/blob/main/loader/vulkan-1.def).
+Sources: [deviceLUID and DXGI matching](https://docs.vulkan.org/refpages/latest/refpages/source/VkPhysicalDeviceIDProperties.html),
+[device versus instance version](https://docs.vulkan.org/spec/latest/chapters/extensions.html),
+[Windows loader core exports](https://github.com/KhronosGroup/Vulkan-Loader/blob/main/loader/vulkan-1.def).

@@ -1,14 +1,15 @@
-# OpenRC en ServiceInfo: candidatos y marcas separados
+# OpenRC in ServiceInfo: separate candidates and markers
 
-Revisión143/K03. Consulta explícita y de solo lectura; no cambia Monitor ni
-systemd/SysV/runit/s6. Sin librc, CLI, shell, instalación o ejecución de scripts.
+Revision 143/K03. An explicit, read-only query that does not change Monitor
+or the systemd/SysV/runit/s6 providers. No librc, CLI, shell, installation,
+or script execution.
 
 ```cpp
 #include <pcinsight/linux_openrc_services.hpp>
 auto result = pcinsight::query_linux_openrc_service_inventory(
     "/etc/init.d", "/etc/runlevels", "/run/openrc");
 if (pcinsight::metric_is_known(result)) {
-    // Dos vistas ServiceInfo de fuentes independientes, NO identidad combinada.
+    // Two ServiceInfo views from independent sources, NOT a combined identity.
     const auto& configured = result.value->configured_services;
     const auto& marked = result.value->marked_services;
     (void)configured;
@@ -16,92 +17,111 @@ if (pcinsight::metric_is_known(result)) {
 }
 ```
 
-Rutas de ejemplo, no precedencia universal de configuración. El llamador elige
-los tres ámbitos explícitos. Cada colector mantiene sus guardas de contexto,
-pins/metadata/dos censos y límites anteriores. El host serializa cambios de
-credenciales/setns/fork. Son observaciones sucesivas independientes, no snapshot
-combinado/atómico ni prueba de que corresponden a la misma instalación/boot.
+The paths are examples, not universal configuration precedence. The caller
+chooses all three scopes explicitly. Each collector retains its existing
+context, pin, metadata, and two-pass inventory checks and limits. The host
+serializes credential changes, setns, and fork. These are independent,
+successive observations, not a combined or atomic snapshot or proof that
+they describe the same installation or boot.
 
-## Sin unir identidades por nombre
+## No identity joins by name
 
-`catalog` conserva el Metric original del catálogo131; `markers`, el Metric del
-lector de marcas130. `configured_services[i]` corresponde a catalog.scripts[i];
-`marked_services[i]`, a markers.entries[i], solo en esta llamada. La vista de una
-fuente no disponible queda vacía, conservando su error/permiso en el Metric fuente.
+`catalog` retains the original Metric from the [revision 131 catalog](LINUX_OPENRC_CATALOG.md);
+`markers` retains the Metric from the [revision 130 marker reader](LINUX_OPENRC.md).
+`configured_services[i]` corresponds to catalog.scripts[i], and
+`marked_services[i]` to markers.entries[i], only within this call. The
+view of an unavailable source stays empty, preserving its error or
+permission status in the source Metric.
 
-Un archivo alpha y una marca alpha producen DOS filas distintas, nunca una fila
-fusionada. Los enlaces de marcas no se siguen ni autentican su target: el nombre
-no demuestra que una marca describa ese candidato ni su versión actual. Una marca
-ghost sin candidato y un candidato beta sin marca se conservan por separado.
-No se deduce estado stopped de la ausencia de marcas ni se borra una observación.
+A file named alpha and a marker named alpha yield TWO separate rows, never
+one merged row. Marker symlinks are not followed and their targets are not
+authenticated. A name does not establish that a marker describes that
+candidate or its current version. A ghost marker with no candidate and a
+beta candidate with no marker remain separate. Missing markers do not imply
+stopped state or erase an observation.
 
-IDs opacos `openrc-file:` y `openrc-mark:` más hex de los bytes del nombre,
-sin colisiones dentro de cada vista y distintos entre roles. Scope es el catálogo
-de dos raíces o la raíz runtime, respectivamente; no ID global, path, comando ni
-token de acción. La GUI debe escapar/representar nombres con bytes no UTF-8 o
-controles. No se sugiere fusionar por el texto de name.
+Opaque IDs use `openrc-file:` or `openrc-mark:` followed by the name's
+bytes in hexadecimal. They are collision-free within each view and distinct
+between roles. Their scope is the two-root catalog or the runtime root,
+respectively; they are not global IDs, paths, commands, or action tokens.
+The GUI must escape or represent names with non-UTF-8 bytes or control
+characters. Do not merge by the text in name.
 
-## Campos
+## Fields
 
-Proveedor `openrc-file-catalog` o `openrc-runtime-marks`, linux_details estimated:
-observación filesystem, no inventario de un gestor activo autenticado. Nombre
-observado available en su fuente completa/coherente, estimated si parcial.
+The provider is `openrc-file-catalog` or `openrc-runtime-marks`.
+linux_details is estimated: it describes filesystem observations, not
+an inventory from an authenticated active manager. The observed name
+is available when its source is complete and consistent, or estimated
+when partial.
 
-Configurados: status unknown y Metric status sin valor, incluso con execute bits
-o referencias de runlevel. Descripción y grupo vacíos, PID ausente/main_pid UNKNOWN.
-No shell parser para description ni evaluación de dependencias/defaults.
+Configured entries: status is unknown and the status Metric has no value,
+even with execute bits or runlevel references. Description and group are
+empty, PID is absent, and main_pid is UNKNOWN. There is no shell parser for
+description or evaluation of dependencies or defaults.
 
-Marcas: primary única y coherente con mask produce `marked-started`,
-`marked-stopping`, `marked-starting` o `marked-inactive`, Metric estimated.
-Son nombres de marcas, NO running/stopped, proceso vivo, readiness o crashed.
-failed/hotplugged/wasinactive y máscara original se conservan en source, sin
-convertir failed en causa de salida ni hotplugged en grupo. Primary ausente,
-conflictiva, bits desconocidos o estado incoherente -> UNKNOWN. Permisos conservados.
-No PID: no se siguen targets, pidfiles ni /proc por nombre.
+Markers: a single primary marker consistent with the mask yields
+`marked-started`, `marked-stopping`, `marked-starting`, or `marked-inactive`,
+with an estimated Metric. These are marker names, NOT running/stopped,
+liveness, readiness, or crashed state. failed/hotplugged/wasinactive and
+the original mask remain in source. Failed is not turned into an exit
+cause, nor hotplugged into a group. A missing or conflicting primary
+marker, unknown bits, or inconsistent state yields UNKNOWN. Permission
+information is preserved. There is no PID: targets are not followed,
+pidfiles are not read, and /proc is not searched by name.
 
-Ambas vistas: group_kind vacío, slice/load_state/active_state/sub_state/
-unit_file_state UNKNOWN y strings comunes vacíos. Runlevel/stack/directorio no
-se convierten en grupo ni enablement efectivo. No propiedades systemd inventadas.
+Both views: group_kind and common strings are empty; slice/load_state/
+active_state/sub_state/unit_file_state are UNKNOWN. Runlevels, stacks,
+and directories do not become groups or effective enablement. No systemd
+properties are invented.
 
-## Calidad, límites y control
+## Quality, limits, and control
 
-Cada fuente se evalúa por separado. Un catálogo parcial/no disponible NO invalida
-una marca completa independiente, ni una marca parcial invalida nombres de un
-catálogo coherente. Esto no autoriza a asociarlos. Support exterior available
-solo si ambas fuentes están available y completas; estimated si hay al menos una
-fuente conocida pero alguna incompleta/no disponible. Si ninguna tiene datos
-conocidos, no hay resultado; permiso requerido si lo informa alguna.
-Available NO significa cobertura de servicios activos o autorización de control.
+Each source is evaluated separately. A partial or unavailable catalog does
+NOT invalidate an independent complete marker view, nor does a partial
+marker view invalidate names from a consistent catalog. This does not
+authorize associating the views. Outer Support is available only when both
+sources are available and complete, and estimated when at least one source
+is known but one is incomplete or unavailable. If neither has known data
+there is no result; permission is required if either source reports it.
+Available does NOT mean active-service coverage or authorization to control.
 
-`max_entries_per_source`1..4096 (default1024) se aplica independientemente a
-scripts del catálogo y nombres de marcas; hasta8192 filas comunes combinadas,
-no un límite global compartido. Se preservan los límites de visitas/payload/
-runlevels/referencias de cada colector. El proyector puro rechaza raíces/nombres/
-duplicados y bounds incoherentes; sin lecturas de cuerpos, joins o I/O adicional.
+`max_entries_per_source` is 1–4,096 (default 1,024) and applies independently
+to catalog scripts and marker names, yielding up to 8,192 common rows in
+total rather than one shared global limit. Each collector's visit, payload,
+runlevel, and reference limits remain in place. The pure projection rejects
+inconsistent roots, names, duplicates, and bounds. There are no body reads,
+joins, or additional I/O.
 
-No handles ni capabilities. No se pasan IDs/nombres de esta vista a systemd,
-acciones de proceso o scripts. La API no crea directorios runtime, ejecuta librc,
-consulta status por scripts ni llama start/stop/restart. La excepción OpenRC132
-sigue sin autorizarse: «prosigue» no la concede. I07 observador intacto.
-Sin cambios de layout común, persistencia, workers/caché, garantía ABA o deadline
-duro. Refrescar mantiene observación, no identidad permanente de un pathname.
+There are no handles or capabilities. Do not pass IDs or names from this
+view to systemd, process actions, or scripts. This API does not create runtime
+directories, run librc, query status through scripts, or call start/stop/restart.
+At this checkpoint, the OpenRC revision 132 exception was not yet authorized;
+“continue” did not grant it. The I07 observer is unchanged. There are no common
+layout changes, persistence, workers, cache, ABA guarantees, or hard deadlines.
+Refreshing renews the observation, not the permanent identity of a pathname.
 
-## Evidencia y siguiente unidad
+## Evidence and next unit
 
-tests/linux_openrc_services.cpp: vistas separadas de nombre idéntico/IDs distintos,
-cuatro marcas/flags, conflicto/bits inválidos/mismatch, permiso, fuentes parciales/
-no disponibles independientes, duplicados/IDs rawbytes/vacío. Linux privado:
-candidatos con y sin marca, marca sin candidato, targets rotos/no correspondientes
-no seguidos, referencia de runlevel por identidad conservada, bound, marca regular
-rechazada, runtime ausente sin crear, sentinel script nunca ejecutado y FD sin fuga.
-MSVC prueba proyector/argumentos/fallback, NO backend Linux. SDK instalado incluye
-y enlaza el nuevo header/símbolo. No init OpenRC real ni control de servicios.
+tests/linux_openrc_services.cpp covers separate views with identical names
+and distinct IDs, four markers and their flags, conflicts/invalid bits/
+mismatches, permissions, independent partial or unavailable sources,
+duplicates, raw-byte IDs, and empty results. Private Linux tests cover
+candidates with and without a marker, a marker without a candidate,
+broken or nonmatching targets not followed, preservation of a runlevel
+reference matched by identity, bounds, rejection of a regular-file marker,
+a missing runtime without creation, a sentinel script never executed, and
+no FD leaks. MSVC tests projection, arguments, and fallback, NOT the Linux
+backend. The installed SDK consumer includes and links the new header and
+symbol. No real OpenRC init or service control is used.
 
-Validación143: Linux169/169 +30 repeticiones OpenRC, MSVC10 puro/fallback y dos
-consumidores SDK instalado exit0. Builds Linux inicial/final limpios. Logs
-work/openrc-services-*. Pruebas locales, no CI remota ni aceptación OpenRC real.
+Revision 143 validation: Linux 169/169 plus 30 OpenRC repetitions, 10 pure
+and fallback MSVC runs, and two installed SDK consumers exiting 0. Initial
+and final Linux builds were clean. Logs: work/openrc-services-*. These are
+local tests, not remote CI or acceptance on real OpenRC.
 
-K03 sigue E por selección/integración y aceptación con gestores reales/control
-no disponible. Siguiente unidad funcional: selección explícita del proveedor de
-servicios en Monitor, reutilizando estas vistas y preservando el default systemd
-y los límites de cada proveedor; sin acciones nuevas ni fallback silencioso.
+K03 remains E for selection/integration, acceptance with real managers,
+and unavailable control. The next functional unit is explicit service
+provider selection in Monitor, reusing these views while preserving the
+systemd default and each provider's limits, with no new actions or silent
+fallback.

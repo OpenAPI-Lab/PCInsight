@@ -1,81 +1,88 @@
-# Manage user accounts: integración del GUI (J06)
+# Manage user accounts: GUI integration (J06)
 
-`pcinsight/account_management.hpp` proporciona AccountManagementIntegration.
-Es el punto de integración para que el GUI consumidor navegue a su gestor de
-cuentas; **no incluye un gestor de cuentas nativo ni una pantalla de ajustes**.
-No crea/borra usuarios, cambia credenciales, desconecta sesiones ni eleva
-privilegios. No busca/instala aplicaciones ni adivina comandos de GNOME/KDE/
-Windows. Una aplicación puede abrir su propia vista, sin herramienta externa.
+`pcinsight/account_management.hpp` provides AccountManagementIntegration.
+It lets the consuming GUI navigate to its own account manager.
+**It does not include a native account manager or settings page.**
+It does not create or delete users, change credentials, disconnect sessions,
+or elevate privileges. It neither searches for nor installs apps and
+does not guess GNOME, KDE, or Windows commands. An application can open
+its own view without an external tool.
 
-## Contrato
+## Contract
 
-Se configura explícitamente una instancia con dos callbacks de confianza:
-consulta read-only Metric<bool> y apertura ActionResult. No hay registro global,
-autodetección ni ejecución al construir la instancia o muestrear el Monitor.
-Sin ambos callbacks, la capacidad y la acción quedan indisponibles.
+Configure an instance explicitly with two trusted callbacks: a read-only
+Metric<bool> capability query and an ActionResult opener. There is no
+global registry, autodetection, or execution on construction or Monitor
+sampling. Without both callbacks, the capability and action are unavailable.
 
-`capability()` normaliza ausencia/estimated/soporte inválido, notas con NUL o
-excesivas y excepciones. Permission_required conserva el motivo y elimina un
-valor contradictorio. Available+false es indisponibilidad conocida. Solo
-available+true permite request_open; cada llamada vuelve a consultar antes de
-invocar el opener, aunque el GUI hubiera consultado previamente.
+`capability()` normalizes absent, estimated, or invalid support, notes
+containing NUL or exceeding limits, and exceptions. Permission_required
+retains the reason and removes a contradictory value. Available+false
+is known unavailability. Only available+true allows request_open. Each
+call queries again before invoking the opener, even if the GUI checked
+earlier.
 
-`AccountManagementOpenResult.host_invoked` es false cuando no se llamó al
-opener; true incluso si devuelve error o lanza excepción. En ese último caso
-la UI puede haberse abierto antes del fallo: no reintentar automáticamente.
-El error concreto del host se conserva. Éxito significa aceptación del host,
-no prueba de ventana visible ni de modificaciones posteriores en cuentas.
+`AccountManagementOpenResult.host_invoked` is false if the opener was
+not called and true even if it returns an error or throws. In the
+latter case the UI may already have opened, so do not retry automatically.
+The host's specific error is preserved. Success means host acceptance,
+not proof of a visible window or later account changes.
 
-Los callbacks se ejecutan en el thread llamador. El host gestiona el event
-loop, marshalling al thread GUI, sincronización y referencias capturadas.
-No hay background, timeout duro ni cancelación de callbacks. Son código de
-confianza, no un sandbox: el host debe cumplir el contrato de solo navegación,
-sin acciones CRUD/elevación implícitas. Si el host usa launch_process, hereda
-sus validaciones y responsabilidad de reap de hijos Linux; process_id no es
-identidad duradera. No se añaden targets/rutas/comandos aportados por usuarios
-a esta API y no se modifica el vtable de SystemActions/AuditedActions.
+Callbacks run on the calling thread. The host manages the event loop,
+dispatch to the GUI thread, synchronization, and captured references.
+There is no background processing, hard timeout, or callback cancellation.
+Callbacks are trusted code, not sandboxed. The host must honor the
+navigation-only contract without implicit CRUD or elevation. If it
+uses launch_process, it inherits request checks and responsibility for
+reaping Linux children; process_id is not durable identity. This API
+does not accept user-supplied targets, paths, or commands and does not
+change the SystemActions/AuditedActions vtable.
 
-Ejemplo de conexión a una vista que ya pertenece al GUI consumidor:
+Example of connecting to a view already owned by the consuming GUI:
 
 ```cpp
 pcinsight::AccountManagementIntegration accounts(
     [&gui] { return pcinsight::Metric<bool>{gui.has_account_view(),
         pcinsight::Support::available, "account view supplied by host"}; },
     [&gui] {
-        gui.request_account_view(); // El host despacha a su event loop.
+        gui.request_account_view(); // The host dispatches to its event loop.
         return pcinsight::ActionResult{pcinsight::ActionError::none,
             "navigation request accepted"};
     });
-// Solo cuando el usuario selecciona explícitamente Manage user accounts:
+// Only when the user explicitly selects Manage user accounts:
 const auto receipt = accounts.request_open();
 ```
 
-`gui` es pseudocódigo del consumidor, no una clase incluida en PCInsight.
-La instancia no debe sobrevivir a las referencias que captura.
+`gui` is consumer pseudocode, not a class included in PCInsight.
+The instance must not outlive the references it captures.
 
-## Verificación y alcance del cierre
+## Verification and completion scope
 
-tests/account_management.cpp prueba aceptación, ausencia/false/estimated,
-denegación, configuración incompleta, cambios de capacidad, notas inválidas,
-excepciones de ambas fases y errores del opener sin reintentos. También prueba
-el recorrido público con SystemActions::launch_process en Linux/Windows: un
-hijo privado escribe un marcador en un directorio nuevo; el padre comprueba
-aceptación y Linux hace waitpid. **Ese hijo no es un gestor de cuentas real**.
-No se abren ajustes del escritorio ni se cambian usuarios reales.
+tests/account_management.cpp covers acceptance, absence/false/estimated,
+denial, incomplete setup, changing capability, invalid notes, exceptions
+in both phases, and opener errors without retries. It also checks the
+public SystemActions::launch_process path on Linux and Windows: a
+private child writes a marker to a new directory, the parent confirms
+acceptance, and Linux calls waitpid. **That child is not a real account
+manager.** No desktop settings were opened or real users changed.
 
-El consumidor CMake externo incluye/enlaza la nueva cabecera instalada y
-verifica que el estado por defecto no ejecuta nada. Nueva API adicional; sin
-layout público existente/ABI virtual/historial alterados.
+The external CMake consumer includes and links the new installed header
+and verifies that the default state executes nothing. This is an
+additive API; no existing public layout, virtual ABI, or history format
+changes.
 
-J06 exige definir una acción/integración segura para acceder a gestión de
-cuentas y probar capacidades/errores, no construir CRUD. Esta unidad cumple
-ese alcance como integración explícita del host; no se cierra por devolver
-unsupported. El soporte efectivo depende de que el GUI aporte su gestor.
-No se afirma un proveedor automático/universal de paneles de cada escritorio.
+J06 calls for a safe action or integration to access account management
+and tests of capabilities and errors, not account CRUD. This work meets
+that scope through explicit host integration, not simply by returning
+unsupported. Effective support depends on the GUI supplying its own
+manager. It does not provide an automatic or universal desktop panel
+provider.
 
-Verificación2026-10-19: Release Linux102/102 y Windows116/116; builds sin warnings.
-Ambos paquetes reinstalados y consumidores CMake externos recompilados/relinkados/
-ejecutados exit0. Logs work/account-management-suite-{linux,windows}.log,
-account-management-native-* y build/install/consumer con el mismo prefijo.
-N03 previo sigue abierto: la regresión verde no demuestra corregir sus fallos
-intermitentes históricos. No hubo pruebas sobre cuentas/gestores reales.
+Verification on 2026-10-19: Linux Release passed 102/102 and Windows
+Release passed 116/116; builds had no warnings. Both packages were
+reinstalled, and rebuilt, relinked external CMake consumers exited 0.
+Logs include work/account-management-suite-{linux,windows}.log,
+account-management-native-*, and build/install/consumer logs with the
+same prefix. Earlier N03 work remains open. This passing regression
+does not establish a fix for historical intermittent failures. No
+real accounts or account managers were tested.

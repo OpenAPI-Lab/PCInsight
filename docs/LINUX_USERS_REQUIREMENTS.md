@@ -1,71 +1,76 @@
-# N03: Usuarios y sesiones Linux para el GUI
+# N03: Linux users and sessions for the GUI
 
-**Idioma:** Español · [English](LINUX_USERS_REQUIREMENTS.en.md)
+**Language:** [Español](LINUX_USERS_REQUIREMENTS.es.md) · English
 
-Revisión 164, 2026-11-06. Traza R16 y acciones de Users a J01/J02/J04/J05/J06
-y L01. **Una fila de sesión no es una fila de consumo de esa sesión**: CPU/RAM,
-disco y red tienen agrupaciones diferentes. El GUI debe rotular su alcance,
-no sumar filas de sesión ni unir dominios solo porque coincidan nombre o UID.
+Revision 164, 2026-11-06. Maps R16 and Users actions to
+J01/J02/J04/J05/J06 and L01. **A session row is not a resource usage row
+for that session.** CPU/RAM, disk, and network use different groupings.
+Label their scopes in the GUI. Do not sum session rows or join domains
+just because a name or UID matches.
 
-| Campo | API / unidad | Alcance y evidencia |
+| Field | API / unit | Scope and evidence |
 | --- | --- | --- |
-| User | `UserSession.id/username/display_name`, texto | Identidad y etiquetas reportadas por login1/utmp; dos sesiones del mismo nombre siguen siendo dos filas. Ni una etiqueta ni el ID son credenciales. [Inventario](LINUX_USERS.md). |
-| Status | `linux_details.state/active/remote`, estado/bool | Consultar padre y cada Metric. login1 publica estado nativo, actividad de primer plano y origen remoto independientes. `active=false` no es desconexión; `remote=true` no prueba conexión viva. utmp aporta `reported_login`, no estado activo/remoto ni UID inferido. [Contrato](LINUX_SESSION_STATE.md), [pruebas](../tests/linux_session_state.cpp). |
-| Fuente de inventario | `snapshot.linux_session_inventory_source`, texto | Consultar separado de `user_sessions`; lista vacía no acredita ausencia global de sesiones. login1 opcional con fallback utmp según disponibilidad; `prefer_logind_sessions=false` solicita utmp. Fallo de una enumeración encontrada no es éxito vacío. [Contrato](LINUX_SESSION_STATE.md). |
-| CPU | `UserSession.cpu_percent`, % de capacidad visible | Agregado estimado de procesos visibles por **username**; el primer intervalo puede faltar. Repetido en sesiones del mismo nombre, no CPU de cada sesión ni toda la máquina. Ver `resource_scope`. [Contrato](LINUX_USERS.md), [CPU por proceso](LINUX_PROCESS_CPU.md). |
-| Memoria | `UserSession.memory_bytes`, B RSS | Suma estimada visible por **username**; RSS compartido puede contarse varias veces. Ni RAM física única ni memoria atribuida a una sesión. Mismo `resource_scope` que CPU. [Contrato](LINUX_USERS.md). |
-| Disco | `linux_io_details.disk_bytes_per_second`, B/s | Agregado parcial por **UID real reportado**, no username ni por sesión. Ver `scope`, `real_uid`, `matching_processes` y `disk_coverage`. UID validado alrededor de lecturas y entre extremos del intervalo de proceso. No throughput físico. [Contrato](LINUX_USER_IO.md), [pruebas](../tests/linux_user_io.cpp). |
-| Red | `snapshot.linux_user_network`, `partial_*_bytes_per_second`, B/s de payload | Un UID por **dominio del observador** de F03, independiente del inventario; no por sesión ni total en cable. No usar los campos legacy de red de `UserSession` o `linux_io_details` como sustituto. [Contrato](LINUX_USER_NETWORK.md), [pruebas](../tests/linux_user_network.cpp). |
+| User | `UserSession.id/username/display_name`, text | Identity and labels reported by login1 or utmp. Two sessions with the same name are still two rows. Neither the label nor the ID is a credential. [Inventory](LINUX_USERS.md). |
+| Status | `linux_details.state/active/remote`, state/bool | Check the parent and each Metric. login1 exposes native state, foreground activity, and remote origin separately. `active=false` is not disconnection; `remote=true` does not prove a live connection. utmp provides `reported_login`, not active or remote state or an inferred UID. [Contract](LINUX_SESSION_STATE.md), [tests](../tests/linux_session_state.cpp). |
+| Inventory source | `snapshot.linux_session_inventory_source`, text | Read separately from `user_sessions`. An empty list does not establish global absence of sessions. Optional login1 falls back to utmp according to availability; `prefer_logind_sessions=false` requests utmp. Failure of an available enumerator is not a successful empty result. [Contract](LINUX_SESSION_STATE.md). |
+| CPU | `UserSession.cpu_percent`, % of visible capacity | Estimated total for visible processes grouped by **username**; the first interval may be absent. It repeats on sessions with the same name and is not per-session or whole-machine CPU. See `resource_scope`. [Contract](LINUX_USERS.md), [per-process CPU](LINUX_PROCESS_CPU.md). |
+| Memory | `UserSession.memory_bytes`, RSS in B | Estimated visible sum by **username**; shared RSS can be counted more than once. It is neither unique physical RAM nor memory attributed to a session. Uses the same `resource_scope` as CPU. [Contract](LINUX_USERS.md). |
+| Disk | `linux_io_details.disk_bytes_per_second`, B/s | Partial aggregate by **reported real UID**, not username or session. See `scope`, `real_uid`, `matching_processes`, and `disk_coverage`. UID is validated around reads and across process interval endpoints. Not physical throughput. [Contract](LINUX_USER_IO.md), [tests](../tests/linux_user_io.cpp). |
+| Network | `snapshot.linux_user_network`, `partial_*_bytes_per_second`, payload B/s | One UID per F03 **observer domain**, independent of session inventory. Not per-session or total on-wire traffic. Do not substitute legacy network fields from `UserSession` or `linux_io_details`. [Contract](LINUX_USER_NETWORK.md), [tests](../tests/linux_user_network.cpp). |
 
-## Muestreo y cobertura
+## Sampling and coverage
 
-`include_user_sessions=true` solicita inventario. Ocultar `include_processes`
-no evita la recopilación interna para CPU/RAM y disco. Conservar el mismo
-Monitor para deltas. Comprobar soporte y notas; un cero conocido se conserva,
-pero una ausencia o permiso denegado no se vuelve cero. Los scopes visibles
-son parciales por permisos, namespace, NSS y continuidad de muestras. Una
-sesión utmp sin UID no recibe disco por coincidencia de username. Para disco,
-`known` y `missing` describen las coincidencias; `permission_denied` e
-`identity_unverified` son subconjuntos de `missing` que pueden solaparse.
-`overflow` señala que no hay suma representable, no un valor saturado.
+`include_user_sessions=true` requests inventory. Turning off
+`include_processes` does not prevent internal collection for CPU/RAM and
+disk. Keep the same Monitor for deltas. Check support and notes. Keep a
+known zero as zero, but do not convert absence or a permission denial to
+zero. Visible scopes are partial because of permissions, namespaces, NSS,
+and sample continuity. A utmp session with no UID does not get disk metrics
+by matching its username. For disk, `known` and `missing` describe the
+matches. `permission_denied` and `identity_unverified` are potentially
+overlapping subsets of `missing`. `overflow` indicates that the sum cannot
+be represented, not that the value was saturated.
 
-Red requiere `include_linux_user_network` e `include_linux_process_network`
-y una captura F03 observada configurada con autorización previa; las flags
-no la inician. No necesita `include_user_sessions`. Mostrar boot token,
-dominio de usuario del observador y cobertura; el informe también conserva
-productor, época y límites temporales del barrido. No unir por UID aislado
-entre boots, namespaces, observadores o con una sesión reportada por un bus
-de otro entorno. `initial_real_uids` puede contener varias identidades del
-kernel mapeadas a un UID observado. Un UID sin login puede tener fila.
+Network requires `include_linux_user_network` and
+`include_linux_process_network` and an observed F03 capture configured
+with prior authorization. The flags do not start it. It does not require
+`include_user_sessions`. Show the boot token, observer's user domain, and
+coverage. The report also preserves producer, epoch, and time bounds for
+the scan. Do not join by UID alone across boots, namespaces, or observers,
+or with a session reported by a bus in another environment.
+`initial_real_uids` can contain multiple kernel identities mapped to one
+observed UID. A UID without a login can have a row.
 
-Conservar `selected_processes`, `idle_processes`, `observed_buckets` y
-`known/missing/permission_denied/overflow` por TCP envío/recepción y UDP
-envío/recepción. Los agregados son tasas parciales, no contadores acumulados.
-Sin buckets observados no significa tráfico cero; no inferir cobertura total
-de procesos a partir de selección manual. `linux_network_admission`, si existe,
-describe la admisión correspondiente. [API pública](../include/pcinsight/linux_user_network.hpp).
+Keep `selected_processes`, `idle_processes`, `observed_buckets`, and
+`known/missing/permission_denied/overflow` per TCP send/receive and UDP
+send/receive. Aggregates are partial rates, not cumulative counters.
+No observed buckets does not mean zero traffic. Do not infer complete
+process coverage from manual selection. When present,
+`linux_network_admission` describes the corresponding admission.
+[Public API](../include/pcinsight/linux_user_network.hpp).
 
-## Acciones explícitas
+## Explicit actions
 
-| Acción | API y límite |
+| Action | API and limits |
 | --- | --- |
-| Disconnect | `disconnect_user` no está soportado por los adaptadores Linux incluidos. `query_linux_disconnect_capability` y `disconnect_available` permiten mostrar el motivo (false conocido para login1/utmp reconocidos). No usar logout, señal, lock ni otra operación como fallback. [Contrato](LINUX_DISCONNECT.md). |
-| Cerrar sesión | `terminate_user_session(logout_token)` es separado y destructivo; pedir confirmación de pérdida de trabajo. Token del inventario vigente, no ID, PID ni TTY; `logout_available` no prueba permisos. El backend revalida identidad y no eleva. Tras aceptación, un error no prueba ausencia de efectos. Salida del objeto de sesión no certifica salida de todos sus procesos. [Contrato](LINUX_LOGOUT.md), [prueba privada](../tests/linux_logout_native.cpp). |
-| Manage user accounts | `AccountManagementIntegration` es integración opcional del host, no editor nativo. Configurar consulta read-only y callback de navegación de confianza; reconsulta en cada petición, solo `available + true` invoca. No ejecutar comandos de escritorio inferidos ni elevar. `host_invoked` puede ser true aun con error: no reintentar a ciegas. [Contrato](ACCOUNT_MANAGEMENT.md), [pruebas](../tests/account_management.cpp). |
-| Run new task | `launch_process(LaunchRequest)` es la misma acción explícita de los demás paneles; no iniciar como usuario de una fila ni asociar a una sesión por el nombre. [Contrato](LINUX_LAUNCH.md). |
+| Disconnect | `disconnect_user` is unsupported by the included Linux adapters. `query_linux_disconnect_capability` and `disconnect_available` let you show why (known false for recognized login1/utmp). Do not use logout, signals, lock, or another operation as a fallback. [Contract](LINUX_DISCONNECT.md). |
+| Log out | `terminate_user_session(logout_token)` is separate and destructive; confirm the potential loss of work. Use the token from current inventory, not an ID, PID, or TTY. `logout_available` does not establish permission. The backend revalidates identity and does not elevate. After acceptance, an error does not establish that nothing happened. Removal of the session object does not prove that all its processes exited. [Contract](LINUX_LOGOUT.md), [private test](../tests/linux_logout_native.cpp). |
+| Manage user accounts | `AccountManagementIntegration` is an optional host integration, not a native editor. Configure a read-only query and a trusted navigation callback. It queries again for each request; only `available + true` invokes the callback. Do not run inferred desktop commands or elevate. `host_invoked` can be true even on error; do not retry blindly. [Contract](ACCOUNT_MANAGEMENT.md), [tests](../tests/account_management.cpp). |
+| Run new task | `launch_process(LaunchRequest)` is the same explicit action as in other panels. Do not launch as the user in a row or associate a launch with a session by name. [Contract](LINUX_LAUNCH.md). |
 
-## Ejemplo SDK
+## SDK example
 
-[linux_users.cpp](../examples/linux_users.cpp) muestra inventario, métricas
-y red independiente, sin hacer joins o totales de sesiones. No imprime
-`logout_token`, invoca acciones ni activa captura. `--self-test` verifica
-sesiones repetidas, UID/cero válidos, permiso denegado, ausencia de fallback
-legacy y separación de red. `--sample` hace dos observaciones Linux de solo
-lectura; una sesión vacía o una métrica ausente sigue siendo un resultado
-posible. El [consumidor externo](../tests/users_consumer/CMakeLists.txt) usa
-el SDK instalado sin imponer CMake al GUI. Sin cambio de ABI ni biblioteca.
+[linux_users.cpp](../examples/linux_users.cpp) displays inventory, metrics,
+and independent network data without joining or totaling sessions. It
+does not print `logout_token`, invoke actions, or start capture.
+`--self-test` covers repeated sessions, valid UID and zero, permission
+denial, absence of legacy fallback, and separate network data.
+`--sample` makes two read-only Linux observations. Empty session inventory
+or a missing metric is still a possible result. The
+[external consumer](../tests/users_consumer/CMakeLists.txt) uses the
+installed SDK without requiring CMake in the GUI. No ABI or library changes.
 
-Verificación: Linux Release 198/198, dos pruebas del ejemplo repetidas diez
-veces, diez recorridos MSVC portables, 20 enlaces locales comprobados y
-consumidor del SDK instalado con self-test y muestra exit0. Logs
-`work/users-contract-*`. No es nueva validación de cierre de sesiones reales.
+Verification: Linux Release passed 198/198 tests. Both example tests were
+repeated ten times, ten portable MSVC runs passed, and 20 local links were
+checked. The installed SDK consumer exited 0 in self-test and sample modes.
+Logs: `work/users-contract-*`. This does not newly validate real logout.

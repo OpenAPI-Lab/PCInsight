@@ -1,88 +1,100 @@
-# OpenRC: catálogo explícito init.d/runlevels
+# OpenRC: explicit init.d/runlevels catalog
 
-Revisión131, unidad de K03. Nueva función pública en `pcinsight/linux_openrc.hpp`:
+Revision 131, part of K03. New public function in `pcinsight/linux_openrc.hpp`:
 
 ```cpp
 auto catalog = pcinsight::query_linux_openrc_catalog(
     "/etc/init.d", "/etc/runlevels");
-// Examinar value, complete, diagnostics y los Metric individuales.
+// Inspect value, complete, diagnostics, and the individual Metrics.
 ```
 
-Una consulta cubre **un** directorio init.d y **un** directorio runlevels, elegidos
-por el llamador. No descubre rutas de librc, variables de entorno, configuración
-por usuario, precedencias, directorios locales ni servicios arrancados fuera de
-ese scope. Para varios directorios, el host debe consultarlos y decidir cómo
-mostrar conflictos; no se simula la resolución efectiva de OpenRC por nombre.
+One query covers **one** init.d directory and **one** runlevels directory,
+both chosen by the caller. It does not discover librc paths, environment
+variables, per-user configuration, precedence rules, local directories,
+or services started outside that scope. For multiple directories, the host
+must query them separately and decide how to show conflicts. The API does
+not simulate OpenRC's effective name resolution.
 
-## Datos devueltos
+## Returned data
 
-- `scripts`: candidatos regulares o symlinks en init.d, omitiendo ocultos y `.sh`.
-  Links normales se resuelven solo mediante O_PATH/fstat; nunca se lee su cuerpo,
-  ejecuta el script, abre un FIFO/device para I/O o se invoca shell/librc/CLI.
-  `executable_mode` indica cualquier bit de ejecución, no permiso efectivo,
-  validez del intérprete, cabecera OpenRC ni capacidad de lanzar. Un link roto o
-  destino no regular se conserva con metadata UNKNOWN y censo incompleto.
-- `runlevels`: directorios reales directamente bajo el root seleccionado.
-  Symlinks de nivel superior no se tratan como aliases soportados: censo parcial.
-- `references`: links configurados directamente en cada nivel, omitiendo ocultos
-  y `.sh`. Un destino regular tiene forma de referencia a servicio; `script_index`
-  solo está disponible si hay **un único** candidato con igual dispositivo/inodo
-  en este catálogo completo. El nombre no se usa para fingir asociación. Si dos
-  candidatos son hardlinks, no se elige uno arbitrariamente. Un destino externo
-  regular conserva la referencia sin inventar un índice local.
-- `stacked_level`: un link a directorio se asocia únicamente con un nivel de este
-  catálogo mediante dispositivo/inodo. Es arista directa: no hay expansión
-  recursiva, herencia calculada, dependencia ordenada ni detección de causalidad.
-  Ciclos y enlaces a sí mismo no disparan recorridos infinitos. Destino externo
-  o ambiguo queda sin asociación. Referencias rotas/no-link producen UNKNOWN y
-  censo parcial, nunca ausencia conocida.
+- `scripts`: regular-file and symlink candidates in init.d, excluding hidden
+  names and `.sh` files. Ordinary links are resolved only through O_PATH/fstat.
+  The provider never reads their bodies, runs scripts, opens FIFOs or devices
+  for I/O, or invokes a shell, librc, or CLI. `executable_mode` means an
+  execute bit is set, not effective permission, interpreter validity, an
+  OpenRC header, or launch capability. A broken link or nonregular target
+  is retained with UNKNOWN metadata and makes the inventory incomplete.
+- `runlevels`: real directories directly under the selected root. Top-level
+  symlinks are not treated as supported aliases and make the inventory partial.
+- `references`: links configured directly in each level, excluding hidden
+  names and `.sh` files. A regular target has the shape of a service reference.
+  `script_index` is available only if **one unique** candidate in this
+  complete catalog matches the target's device/inode. The name is not used
+  to fabricate an association. If two candidates are hardlinks, neither is
+  picked arbitrarily. An external regular target retains the reference
+  without an invented local index.
+- `stacked_level`: a directory link is associated only with a level in this
+  catalog by device/inode. It is a direct edge: no recursive expansion,
+  computed inheritance, dependency ordering, or causal inference. Cycles
+  and self-links do not trigger infinite traversal. External or ambiguous
+  targets remain unassociated. Broken or non-link references yield UNKNOWN
+  and a partial inventory, never known absence.
 
-Los índices solo valen para el resultado que los contiene: NO son identidades
-persistentes ni autorización para ejecutar. `complete` significa censo acotado
-coherente del scope elegido, no que OpenRC esté instalado/activo. Empty no prueba
-que el sistema entero carezca de servicios. El resultado describe configuración
-filesystem, NO habilitado al boot, runlevel actual, running/PID, readiness o
-descripción. Incluso contenido raw de `single` no se presenta como configuración
-efectiva: OpenRC tiene reglas especiales que este catálogo no ejecuta.
+Indices are valid only within their own result. They are NOT persistent
+identities or authorization to execute. `complete` means a consistent,
+bounded inventory of the selected scope, not that OpenRC is installed
+or active. An empty result does not prove there are no services on the
+system. This describes filesystem configuration, NOT boot enablement, the
+current runlevel, running state/PID, readiness, or descriptions. Even raw
+`single` contents are not reported as effective configuration: OpenRC has
+special rules that this catalog does not execute.
 
-## Consistencia, límites y seguridad
+## Consistency, limits, and safety
 
-Raíces explícitas absolutas, máximo 32768 bytes/sin NUL; max_scripts1..4096
-(1024 por defecto). Hasta 256 niveles y 16384 referencias. Presupuesto global
-de 16384 visitas y 8MiB de nombres por pasada; diagnósticos64 por pasada más
-diagnósticos finales. Hay dos pasadas, cada una con descripción de directorio
-nueva para no reutilizar offsets de dup. Se comparan listas ordenadas y metadata
-de destinos, directorios y raíces; se revalida selección por path/contexto del
-observador (boot/procfs/PID/inicio/UID/namespaces/eUID).
+Roots must be explicit and absolute, at most 32,768 bytes, and contain no
+NUL. max_scripts is 1–4,096 (default 1,024). Up to 256 levels and 16,384
+references are supported. Each pass has a global budget of 16,384 visits,
+8 MiB of names, and 64 diagnostics, plus final diagnostics. Two passes
+use fresh directory descriptions to avoid reusing dup offsets. Sorted
+lists and target/directory/root metadata are compared; path selection and
+observer context (boot/procfs/PID/start/UID/namespaces/eUID) are revalidated.
 
-Requiere openat2, sin magic links; niveles se abren beneath/no-symlinks. Los
-links de configuración pueden apuntar fuera de los roots suministrados pero
-solo se inspeccionan por O_PATH. Esto no autentica configuración/supervisor,
-no ofrece snapshot atómico, no detecta todo ABA ni impone timeout duro de I/O.
-El host serializa fork/setns/credenciales. Raíz faltante/inaccesible, cambios,
-errores o bounds: `complete=false`, soporte estimated y asociaciones/metadatos
-derivados UNKNOWN, conservando nombres observados. Cambio de contexto descarta
-el resultado completo. No se crea ningún directorio o archivo para consultar.
+openat2 is required and magic links are disallowed. Levels are opened with
+beneath/no-symlinks constraints. Configuration links can point outside the
+supplied roots but are inspected only through O_PATH. This does not
+authenticate configuration or the supervisor, provide an atomic snapshot,
+detect all ABA changes, or impose a hard I/O timeout. The host serializes
+fork/setns/credential changes. A missing or inaccessible root, changes,
+errors, or exceeded bounds yield `complete=false`, estimated support,
+and UNKNOWN derived associations and metadata while retaining observed
+names. A context change discards the whole result. The query does not
+create directories or files.
 
-## Validación y pendientes
+## Validation and remaining work
 
-Fixture nativa privada `/tmp`: raíces ausentes sin crearlas, vacío, orden,
-bits ejecutables true/false, archivos ocultos/.sh, directorio/FIFO ignorados en
-init.d, alias por inodo, stacks con ciclo, hardlinks ambiguos, destinos externos,
-broken/magic links, FIFO en nivel sin bloqueo, nivel alias rechazado, bounds,
-repetición y FD sin fuga. No ejecuta scripts ni OpenRC. MSVC solo fallback
-no-Linux; consumidor del SDK verifica nuevos símbolos/header. No se afirma
-aceptación en un sistema OpenRC real ni pruebas de cada posible carrera.
+The private native `/tmp` fixture covers missing roots without creation,
+empty results, ordering, both execute-bit results, hidden and `.sh` files,
+directories/FIFOs ignored in init.d, inode-based alias matching, cyclic
+stacks, ambiguous hardlinks, external targets, broken and magic links,
+nonblocking handling of a FIFO in a level, rejection of a level alias,
+bounds, repetitions, and no FD leaks. It does not run scripts or OpenRC.
+MSVC covers only the non-Linux fallback. The SDK consumer verifies the new
+header and symbols. This does not claim real OpenRC acceptance or tests for
+every possible race.
 
-Se mantiene separado del [lector de marcas](LINUX_OPENRC.md): no se cruzan
-nombres para atribuir vida/causa. K03 sigue abierta por control/PID/liveness,
-integración y aceptación OpenRC real; runit real/s6/SysV siguen pendientes.
-No se escribe una marca de estado para fingir control de un servicio.
+This remains separate from the [marker reader](LINUX_OPENRC.md). Names
+are not joined to infer liveness or causation. At this revision, K03 remains
+open for control/PID/liveness, integration, and real OpenRC acceptance;
+real runit testing and s6/SysV remain pending at this checkpoint. Do not
+write a state marker to pretend to control a service.
 
-Revisión143 añade [vistas explícitas ServiceInfo](LINUX_OPENRC_SERVICES.md):
-candidatos y marcas en listas separadas/IDs distintos, sin unir por nombre ni
-interpretar marcas como vida. Se conservan ambas fuentes y sus errores propios.
+Revision 143 adds [explicit ServiceInfo views](LINUX_OPENRC_SERVICES.md):
+candidates and markers appear in separate lists with distinct IDs, with no
+name-based join or interpretation of markers as liveness. Both sources and
+their respective errors are retained.
 
-Fuentes primarias revisadas: [librc.c](https://raw.githubusercontent.com/OpenRC/openrc/master/src/librc/librc.c)
-(enumeración, resolución y stacks) y [header público](https://raw.githubusercontent.com/OpenRC/openrc/master/src/librc/rc.h.in).
-La API anterior es un catálogo propio, no una reimplementación equivalente de librc.
+Primary sources reviewed:
+[librc.c](https://raw.githubusercontent.com/OpenRC/openrc/master/src/librc/librc.c)
+for enumeration, resolution, and stacks, and the
+[public header](https://raw.githubusercontent.com/OpenRC/openrc/master/src/librc/rc.h.in).
+This is PCInsight's own catalog API, not an equivalent reimplementation of librc.

@@ -1,94 +1,111 @@
-# Ventanas seleccionadas de cookies observados (internas)
+# Internal selected windows for observed cookies
 
-Continuacion revision82: [ventana comun multiactor interna](LINUX_NETWORK_OBSERVED_MULTI.md)
-ya agrega registros de varios actores con reset grupal y updates, sin API publica.
-La evidencia y contrato individual de revision81 se conservan debajo.
+Revision 82 follow-up: the [internal common multi-actor window](LINUX_NETWORK_OBSERVED_MULTI.md)
+now aggregates records for several actors with group-wide resets and
+updates, without a public API. The individual revision 81 contract and
+evidence are retained below.
 
-Revision81 conecta el motor de revision80 a LinuxSelectedNetworkSampler mediante
-start_discovering(authorized,pidfd,pid,start_ticks) y sample_discovered(). No exige
-cookie al llamador. Sigue siendo un proveedor INTERNO para UN actor seleccionado,
-no API publica, seleccion general, Monitor/Sampler, multiactor ni historial.
-Las APIs publicas de cookies declarados no cambian. F03 sigue abierta.
+Revision 81 connects the [revision 80 engine](LINUX_NETWORK_DISCOVERY.md)
+to LinuxSelectedNetworkSampler through
+start_discovering(authorized,pidfd,pid,start_ticks) and sample_discovered().
+The caller does not supply a cookie. This remains an INTERNAL provider for
+ONE selected actor, not a public API, general selection, Monitor/Sampler
+integration, multi-actor capture, or history. Public declared-cookie APIs
+are unchanged. F03 stays open.
 
-## Identidad y ciclo de vida
+## Identity and lifecycle
 
-Consentimiento explicito antes de adquirir recursos; PID/start validos y APIs
-completas. Duplica el pidfd y conserva su propio descriptor, por lo que el llamador
-puede cerrar el original. El join inicial pidfd/procfs proporciona el token kernel
-TGID/UID real inicial/inicio del lider, separado de PID/UID del namespace local.
-La identidad del productor tambien procede del sondeo autenticado existente.
-Misma disciplina de rollback ante ausencia, denegacion y excepciones que el modo
-estricto. No elevacion automatica, CLI, descarga, nueva dependencia ni cambio de
-namespace/configuracion. Serializar llamadas; contextos inyectados deben vivir mas
-que el objeto y no se puede sustituir su tabla de descriptores.
+Explicit consent is required before acquiring resources, along with valid
+PID/start and complete APIs. The sampler duplicates and owns the pidfd, so
+the caller can close the original. The initial pidfd/procfs join supplies
+the kernel TGID, initial real UID, and leader start token, separate from
+the local namespace PID and UID. Producer identity also comes from the
+existing authenticated probe. Missing results, denials, and exceptions
+follow the same rollback rules as strict mode. There is no automatic
+elevation, CLI, download, new dependency, or namespace/configuration change.
+Serialize calls, keep injected contexts alive longer than the object, and
+do not replace its descriptor table.
 
-Cada muestra valida el pidfd y contexto antes y despues del barrido integral del
-mapa. Exige identidad kernel/boot originales y contexto local igual en los dos
-extremos, reloj disponible y bracket ordenado/no solapado de hasta1s. Fork del
-recolector rechaza lectura y cierra los descriptores heredados de su copia. Un
-proceso terminado deja ausencia, no se reasigna un PID reutilizado. No se atribuyen
-filas a un usuario local por coincidencia numerica con UID inicial.
+Each sample validates the pidfd and context before and after sweeping the
+whole map. Original kernel identity and boot must match, local context must
+agree at both endpoints, and the clock bracket must be available, ordered,
+nonoverlapping, and at most one second. A forked collector rejects reads
+and closes its copy's inherited descriptors. An exited process yields
+absence; a reused PID is not reassigned. Rows are not attributed to a local
+user by numeric equality with the initial UID.
 
-## Tasas y calidad
+## Rates and quality
 
-sample_discovered devuelve contadores brutos por cookie, exclusiones, secuencia,
-bracket, contexto local y NetworkAccountingOutput. Coverage interna nueva
-selected_observed_namespace_set: cero a16 cookies observados de UN actor, no
-inventario de sockets ni total de red. La lectura vacia inicial es conocida y no
-inventa cookie0, fila de proceso/usuario ni tasa cero.
+sample_discovered returns raw per-cookie counters, exclusions, sequence,
+bracket, local context, and NetworkAccountingOutput. The new internal
+coverage, selected_observed_namespace_set, means zero to 16 observed
+cookies from ONE actor, not a socket inventory or network total. The initial
+empty read is known and invents no cookie zero, process/user row, or zero rate.
 
-El primer encuentro de CADA cookie establece su baseline, sin inferir tasa desde
-el inicio de captura o desde una muestra vacia. Una segunda observacion limpia
-puede producir cuatro tasas TCPsend/recv UDPsend/recv, incluso cero medido. Tasas
-son estimated: delta payload dividido entre finales nominales del barrido, no
-wire throughput ni exactitud temporal por evento. Bucket nuevo no invalida los
-anteriores; suma UID inicial sigue parcial e informa buckets conocidos/faltantes.
-Una fila con solo recepciones excluidas puede tener payload0 conocido; no equivale
-a ausencia. Contadores de exclusiones no se convierten en payload.
+The first observation of EACH cookie establishes its baseline. No rate is
+inferred from capture start or an empty sample. A second clean observation
+can produce four rates (TCP send/receive and UDP send/receive), including
+measured zero. Rates are estimated: payload delta divided by nominal
+sweep-end intervals, not wire throughput or exact per-event timing. A new
+bucket does not invalidate earlier ones. The initial-UID sum remains
+partial and reports known/missing buckets. An exclusion-only row can
+have known zero payload; this is not absence. Exclusion counts are not
+turned into payload.
 
-Error, soporte estimated del origen, bracket invalido, cambio de contexto durante
-lectura o excepcion descarta TODOS los baselines. Cambio de contexto entre llamadas
-toma nueva baseline. Intervalo mayor60s no genera tasas; discard_window tambien
-descarta tasas sin destruir captura. Stop cierra sondas/mapa/pidfd, borra registro y
-estado; reiniciar requiere consentimiento y genera epoch nuevo/mapa vacio.
+An error, estimated source support, invalid bracket, context change during
+the read, or exception discards ALL baselines. A context change between
+calls starts a new baseline. An interval over 60 s produces no rates;
+discard_window also discards rate baselines without destroying capture.
+Stop closes probes, map, and pidfd and clears registry and state. Restart
+requires consent and creates a new epoch and empty map.
 
-Ademas de las garantias sticky del motor, se verifica que secuencia y acumulados
-no retrocedan y que slots observados no desaparezcan/cambien de cookie. Se conserva
-el ultimo registro validado aun al descartar baselines: no se acepta encubrir una
-regresion como primera muestra tras un error. Metodos clasicos/observados rechazan
-el modo equivocado sin convertir resultados ni cambiar silenciosamente modo.
+In addition to the engine's sticky quality guarantees, the sampler
+checks that sequence and cumulative counters never decrease and that
+observed slots never disappear or change cookies. It keeps the last
+validated registry even when discarding baselines, so a regression cannot
+be disguised as the first sample after an error. Classic and observed
+methods reject the wrong mode without converting results or silently
+switching modes.
 
-## Verificacion y limites
+## Verification and limits
 
-Fixtures linux-network-selected-sampler: consentimiento/argumentos sin llamadas,
-ocho fallos de inicio/excepciones y limpieza, vacio->cookieA->A+B, cuatro tasas y
-suma UID parcial, tasa nueva ausente,16cookies/actividad solo excluida, scope vacio
-valido y rechazo multiactor/17filas. Veintiun fallos de lectura cubren denegacion,
-calidad estimada, deriva entre joins, UID/boot, flags globales/writers, reloj,
-excepciones, secuencia/slot/bytes/exclusiones/registro regresivos y prefijo corrupto;
-recuperacion conserva contadores pero no cruza ventanas invalidas. Contexto entre
-llamadas, discard, intervalo largo, stop/reinicio/cambio de modo y fork simulados.
+linux-network-selected-sampler fixtures cover consent and arguments without
+calls, eight startup failures/exceptions and cleanup, empty → cookie A →
+A+B, four rates and a partial UID sum, a missing rate for a new cookie,
+16 cookies and exclusion-only activity, a valid empty scope, and rejection
+of multiple actors or 17 rows. Twenty-one read failures cover denial,
+estimated quality, drift between joins, UID/boot, global flags/writers,
+clock, exceptions, decreasing sequence/slot/bytes/exclusions/registry,
+and a corrupt prefix. Recovery keeps counters without crossing invalid
+windows. Between-call context changes, discard, long intervals,
+stop/restart/mode changes, and fork are simulated.
 
-Manual --authorized-private-observed-window, fuera de CTest, usa dos hijos privados
-propios y captura solo uno. Cierra pidfds originales tras setup; vacio, despues
-primer cookie sin tasas; trafico adicional de dos hilos concurrentes del mismo
-actor da TCP12288/12288 UDP768/768 y24exclusiones acumuladas. Cuatro tasas y suma UID
-comparadas con oracle entero; otro hijo/padre excluidos, fork rechazado sin afectar
-padre, discard sin tasa, restart vacio/epoch nuevo y proceso terminado rechazado
-dos veces. Sin fugaFD. Watchdogs parent60s/child50s; no plazo duro de carga BPF.
+Manual `--authorized-private-observed-window`, outside CTest, uses two
+private children and captures only one. Original pidfds close after setup.
+The first read is empty, then the first cookie appears without rates.
+Additional traffic from two concurrent threads of the same actor produces
+TCP 12,288/12,288, UDP 768/768, and 24 cumulative exclusions. Four rates
+and the UID sum are checked against an integer oracle. The other child and
+parent are excluded, fork is rejected without affecting the parent,
+discard leaves no rate, restart is empty with a new epoch, and an exited
+process is rejected twice. No FD leaks. Parent/child watchdogs of 60 s/50 s
+are not hard BPF loading deadlines.
 
-SOLO UN namespace real. El hijo inicializa SO_NETNS_COOKIE para oracle independiente,
-NO entrega cookie al start. No demuestra cookies sin inicializar, multiples netns
-reales, otros kernels/drivers, cobertura completa de todos caminos de socket ni
-servicios arbitrarios. Las16cookies son fixtures, no16namespaces fisicos.
+Only ONE real namespace was tested. The child initializes SO_NETNS_COOKIE
+for an independent oracle but does NOT pass a cookie to start. This does
+not demonstrate uninitialized cookies, multiple real namespaces, other
+kernels or drivers, complete socket-path coverage, or arbitrary services.
+The 16-cookie cases are fixtures, not 16 physical namespaces.
 
-Regresion nativa --authorized-private-selected-window positiva; modo estricto no
-cambia. Linux126/126 Release sin skips, dos tests20repeticiones, consumidor instalado
-reconstruido/enlazado/ejecutado exit0. MSVC2/2 focalizadas de codigo compartido;
-no nueva implementacion Windows, ni suite/consumidor Windows generales validados.
-Fallo consumidor general revision75 sigue N03. Logs work/network-discovered-window-*.
-Sin layouts/API publicos, GUI ni persistencia nuevos. F03/H04/J04 abiertas.
+The native `--authorized-private-selected-window` regression passed; strict
+mode is unchanged. Linux Release 126/126 without skips, two tests repeated
+20 times each, and the installed consumer rebuilt, linked, and exiting 0.
+MSVC passed 2/2 focused shared-code tests; this does not establish a new
+Windows implementation or validate the full Windows suite or general
+consumer. The revision 75 consumer failure remains N03. Logs:
+work/network-discovered-window-*. No public layout/API, GUI, or persistence
+changes. F03/H04/J04 remain open.
 
-Siguiente: integrar estos registros dinamicos en la coleccion seleccionada
-multiactor con bracket comun, joins y reset grupal, antes de API/Monitor/Sampler
-observados. No ampliar captura a procesos no autorizados.
+Next: integrate dynamic records into the selected multi-actor collection
+with a common bracket, joins, and group-wide reset before adding observed
+API/Monitor/Sampler support. Do not expand capture to unauthorized processes.

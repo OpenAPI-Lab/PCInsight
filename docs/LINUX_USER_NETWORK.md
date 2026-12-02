@@ -1,152 +1,172 @@
-# Red observada por usuario Linux (J04)
+# Observed Linux network traffic by user (J04)
 
-Revision101, 2026-10-24. La parte de red de J04 se publica en
-`SystemSnapshot::linux_user_network`, independiente del inventario de sesiones.
-El disco conserva `UserSession::linux_io_details` (LINUX_USER_IO.md).
+Revision 101, 2026-10-24. J04 network data is published in
+`SystemSnapshot::linux_user_network`, independently of session inventory.
+Disk data stays in `UserSession::linux_io_details`; see
+[user I/O](LINUX_USER_IO.md).
 
-`pcinsight/linux_user_network.hpp` expone la funcion pura
-`summarize_linux_user_network(frame)` y los tipos `LinuxUserNetworkReport` y
-`LinuxUserNetworkSample`. Proyecta una muestra F03 de modo observado, sin iniciar
-captura, instalar herramientas, ejecutar comandos, consultar NSS ni acceder al
-bus. No hay nuevo requisito de libsystemd/logind ni de paquetes runtime.
+`pcinsight/linux_user_network.hpp` exposes the pure function
+`summarize_linux_user_network(frame)` and the `LinuxUserNetworkReport`
+and `LinuxUserNetworkSample` types. It projects an observed-mode F03 sample
+without starting capture, installing tools, running commands, querying
+NSS, or accessing the bus. It introduces no libsystemd/logind or runtime
+package requirement.
 
-## Identidad: UID observado no es una sesion
+## Identity: an observed UID is not a session
 
-Cada fila representa UN UID real en el user namespace del OBSERVADOR de F03,
-no el UID inicial del kernel. La clave de dominio incluye el boot token y el
-device/inode del user namespace del observador; no usar UID aislado entre hosts,
-boots o namespaces. El reporte conserva observador, productor, epoch y brackets
-F03. En Monitor/Sampler corresponde al MISMO frame que linux_process_network.
-Para cobertura del censo leer linux_network_admission pareado, cuando exista;
-una seleccion manual no demuestra cobertura de todos los procesos del equipo.
+Each row represents **one** real UID in the F03 **observer's** user
+namespace, not the initial kernel UID. The domain key includes the boot
+token and the observer user namespace's device and inode. Do not use
+a UID alone across hosts, boots, or namespaces. The report retains the
+F03 observer, producer, epoch, and sweep brackets. In Monitor/Sampler it
+comes from the **same** frame as linux_process_network. For inventory
+coverage, consult the paired linux_network_admission when present.
+Manual selection does not establish coverage of all host processes.
 
-Se utiliza `row.process.real_uid`, cuya asociacion procfs/kernel F03 autentica
-con pidfds y joins actuales antes/despues del sweep y entre ventanas. La lista
-`initial_real_uids` conserva los UIDs iniciales distintos mapeados a ese UID
-observado. Puede haber varios (por ejemplo, vista restringida/UID de overflow):
-no se afirma que el grupo equivalga a una cuenta global unica. No se traducen
-automaticamente los totales F03 `users` del dominio inicial.
+The projection uses `row.process.real_uid`, whose procfs/kernel
+association F03 verifies through pidfds and current joins before and
+after the sweep and across windows. `initial_real_uids` retains the
+distinct initial UIDs mapped to that observed UID. There can be more
+than one, for example in a restricted view or with an overflow UID.
+The group is not necessarily one globally unique account. The
+projection does not automatically translate F03 `users` totals from
+the initial domain.
 
-El vector users es ordenado y unico por UID. Dos sesiones del mismo UID no
-crean dos filas, ni se suman dos veces sus bytes. No se necesita que el usuario
-tenga una sesion registrada (root, servicios y tareas sin login pueden aparecer).
-No identifica sesiones activas/conectadas ni propietario causal/exclusivo de sockets.
+The users vector is sorted and unique by UID. Two sessions with the
+same UID do not create two rows or double-count their bytes. A
+registered session is not required: root, services, and tasks without
+a login can appear. The report does not identify active or connected
+sessions or the causal or exclusive owner of sockets.
 
-Los campos de red legacy de UserSession/linux_io_details siguen ausentes:
-login1 reporta un UID y utmp un nombre, pero eso no prueba automaticamente el
-mismo dominio que procfs (bus de host expuesto a un contenedor, por ejemplo).
-No se hace join por username ni por coincidencia numerica sin esa evidencia.
-El nuevo informe ES la API autoritativa de red por usuario; el GUI debe mostrar
-su UID/dominio/cobertura separados, no presentar una asociacion de sesion
-verificada donde no la hay. El nombre de cuenta o etiqueta que añada un GUI no
-cambia la clave numerica ni justifica sumar filas de sesiones.
+Legacy network fields in UserSession/linux_io_details remain absent.
+login1 reports a UID and utmp a name, but neither proves the same
+domain as procfs, for example when a host bus is exposed to a container.
+The provider does not join by username or numeric match without that
+evidence. The new report **is** the authoritative per-user network API.
+The GUI should display UID, domain, and coverage separately, rather
+than presenting an unverified session association as verified. A
+GUI-supplied account name or label does not change the numeric key or
+justify adding session rows.
 
-## API y unidades
+## API and units
 
 ```cpp
 #include <pcinsight/monitor.hpp>
 #include <pcinsight/linux_user_network.hpp>
 
 pcinsight::Monitor monitor;
-// Configurar ANTES una captura F03 observada con consentimiento explicito.
-// Manual: observed_namespace_buckets; o admision visible autorizada.
+// Configure observed F03 capture FIRST, with explicit consent.
+// Use observed_namespace_buckets manually or authorized visible admission.
 pcinsight::SampleOptions options;
-options.include_linux_process_network = true; // solo lectura, nunca autoriza BPF
-options.include_linux_user_network = true;   // NO exige inventario de sesiones
+options.include_linux_process_network = true; // Read-only; never authorizes BPF.
+options.include_linux_user_network = true;   // Does not require session inventory.
 options.include_processes = false;
 options.include_user_sessions = false;
-auto snapshot = monitor.sample(options); // llamar periodicamente desde el GUI
+auto snapshot = monitor.sample(options); // Call periodically from the GUI.
 if (pcinsight::metric_is_known(snapshot.linux_user_network)) {
     for (const auto& user : snapshot.linux_user_network.value->users) {
         // user.real_uid, partial_send/receive/total_bytes_per_second,
         // selected_processes, idle_processes, observed_buckets, known/missing.
-        // Comprobar Metric/Support y cobertura; no convertir ausencia a0.
+        // Check Metric/Support and coverage; do not convert absence to zero.
     }
 }
 ```
 
-Tambien `include_user_sessions=true` solicita esta proyeccion si la lectura F03
-esta habilitada, sin rellenar los campos de red de cada sesion. Para evitar el
-censo de sesiones y sus dependencias opcionales usar el flag dedicado. Ninguno
-inicia BPF ni eleva permisos. Captura detenida/flag off/fallo de F03 -> informe
-ausente, sin conservar una tasa antigua como actual. Desactivar solo el informe
-no cierra la captura F03 que el consumidor haya solicitado para otros usos.
+`include_user_sessions=true` also requests the projection if F03 reads
+are enabled, without filling each session's network fields. Use the
+dedicated flag to avoid the session inventory and its optional
+dependencies. Neither flag starts BPF or elevates privileges. Stopped
+capture, a disabled flag, or F03 failure leaves the report absent; it
+does not retain an old rate as current. Turning off only this report
+does not stop F03 capture requested for other uses.
 
-Con un `LinuxProcessNetworkSampler` independiente se puede pasar su resultado
-directamente a `summarize_linux_user_network`. Es proyeccion, no autenticacion de
-datos fabricados por un llamador: debe recibirse un frame F03 nativo confiable.
-Los modos strict/declared quedan explicitamente sin esta proyeccion por usuario.
+With a standalone `LinuxProcessNetworkSampler`, pass its result directly
+to `summarize_linux_user_network`. This is a projection, not authentication
+of caller-fabricated data; use a trustworthy native F03 frame. The strict
+and declared modes explicitly do not provide this per-user projection.
 
-Cuatro lanes: TCP send, TCP receive, UDP send, UDP receive. Cada valor es bytes/s
-de payload de operaciones instrumentadas, no bytes wire, ACKs, active time ni
-trafico universal. Se suman las tasas de buckets conocidas, YA redondeadas hacia
-abajo por F03. Por eso sumar tasas redondeadas puede diferir de redondear una
-suma de bytes; no se declara precision inexistente. Send+receive cuentan ambos
-extremos de loopback; no eliminan duplicados causales entre procesos distintos.
+The four lanes are TCP send, TCP receive, UDP send, and UDP receive.
+Each value is payload bytes/s from instrumented operations, not on-wire
+bytes, ACKs, active time, or universal traffic. Known bucket rates are
+summed after F03 has **already** rounded them down. Adding rounded rates
+can differ from rounding a sum of bytes; no extra precision is claimed.
+Send plus receive counts both loopback endpoints and does not remove
+causal duplicates between different processes.
 
-Por usuario se publican:
+Each user row publishes:
 
-- selected_processes: actores distintos, no numero de buckets ni sesiones.
-- idle_processes: actores del registro completo que aun no tienen buckets;
-  metadata sin trafico NO se convierte en tasa cero.
-- observed_buckets: buckets distintos por proceso/cookie, cada uno sumado una vez.
-- known/missing[4]: particionan observed_buckets por lane; permission_denied es
-  subconjunto de missing. No cuantifican procesos invisibles/no seleccionados.
-- partial_payload_bytes_per_second[4]: suma conocida de cada lane, con overflow[4].
-- partial_send/receive/total_bytes_per_second: sumas parciales independientes
-  de lanes conocidas, con send/receive/total_overflow. Una lane ausente no se
-  rellena con cero; si ninguna es conocida, la tasa agregada permanece ausente.
+- selected_processes: distinct actors, not bucket or session count.
+- idle_processes: actors in the complete registry that do not yet have
+  buckets. Metadata without traffic does not become a zero rate.
+- observed_buckets: distinct process/cookie buckets, each added once.
+- known/missing[4]: partition observed_buckets by lane. permission_denied
+  is a subset of missing. These do not quantify invisible or unselected
+  processes.
+- partial_payload_bytes_per_second[4]: the known sum for each lane,
+  with overflow[4].
+- partial_send/receive/total_bytes_per_second: independent partial sums
+  of known lanes, with send/receive/total_overflow. An absent lane is
+  not filled with zero. If none is known, the aggregate rate is absent.
 
-Un cero MEDIDO de F03 sigue conocido. Primer bucket/baseline, actor sin buckets
-o permiso ausente no es cero medido. Si algunas tasas faltan, se conserva solo
-la suma parcial conocida y su cobertura, sin extrapolacion. Un overflow deja la
-suma afectada ausente (sin wrap/saturacion), conserva contadores de cobertura y
-no elimina resultados independientes validos. UID0 es valido.
+A **measured** F03 zero stays known. A first bucket or baseline, an actor
+without buckets, or missing permission is not measured zero. Missing
+rates leave only the known partial sum and its coverage, without
+extrapolation. Overflow leaves the affected sum absent without wrapping
+or saturation, retains coverage counters, and does not clear valid
+independent results. UID 0 is valid.
 
-## Validacion y limites
+## Validation and limits
 
-La proyeccion valida el frame antes de publicar: modo observado/boot/observer/
-epoch/productor, brackets acotados y ordenados, identidades unicas de actores,
-PID/start/UID/inode, asociacion kernel completa, cookies unicas, numero de
-buckets/seq, presencia/Support de contadores y tasas, intervalo nominal igual
-al del bracket anterior. Malformacion global rechaza TODO, no publica grupos
-parciales. Soporte de permiso del frame ausente se conserva.
+Before publishing, the projection verifies observed mode, boot, observer,
+epoch, producer, bounded and ordered brackets, unique actor identities,
+PID/start/UID/inode, complete kernel association, unique cookies,
+bucket counts and sequences, counter and rate presence and Support, and
+a nominal interval matching the previous bracket's interval. Global
+malformation rejects the whole frame rather than publishing partial
+groups. An absent frame's permission status is retained.
 
-Capacidad estructural F03:1024 actores,16 cookies cada uno,16384 buckets. No es
-garantia de latencia ni frecuencia. Agregacion acotada en memoria, sin nuevos
-baselines ni estado persistente. Repetir el mismo frame no acumula tasas; un
-epoch nuevo muestra la cobertura/baseline del frame nuevo, no tasas anteriores.
-Cambios de UID/proceso/contexto de las ventanas los valida F03; sus fallos no se
-reemplazan con tasas del adaptador, socket_uid ni contadores de otro namespace.
+F03 structural capacity is 1,024 actors, 16 cookies each, and 16,384
+buckets. That is not a latency or frequency guarantee. Aggregation has
+bounded memory and adds no baselines or persistent state. Replaying
+a frame does not accumulate rates. A new epoch shows the new frame's
+coverage and baseline, not old rates. F03 validates UID, process, and
+context changes across windows. Failures are not filled with adapter
+rates, socket_uid, or counters from another namespace.
 
-Nuevo layout0.x de SystemSnapshot/SampleOptions: recompilar biblioteca y TODOS
-los consumidores. Puede enlazarse desde el IDE sin adelantar el CMake del GUI.
-Sin cambios de archivos de historial, ABI virtual de acciones o funciones Windows.
+The new 0.x SystemSnapshot/SampleOptions layout requires rebuilding
+the library and **all** consumers. The SDK can be linked from the IDE
+without setting up the GUI's CMake early. History files, the action
+virtual ABI, and Windows functions are unchanged.
 
-## Verificacion
+## Verification
 
-`tests/linux_user_network.cpp`: UID0/UIDs distintos/muchos-a-uno desde dominio
-inicial, cero medido vs unknown/idle, tasas parciales y permiso, send/receive/
-total independientes, overflow, dos cookies/un actor, sesiones repetidas no
-sumadas/joins no inventados, replay,15frames invalidos y capacidad1024/16384,
-flags sin autorizacion ni captura implicita. Release conserva asserts.
+`tests/linux_user_network.cpp` covers UID 0, distinct UIDs, many-to-one
+mapping from the initial domain, measured zero versus unknown and idle,
+partial rates and permissions, independent send/receive/total, overflow,
+two cookies for one actor, repeated sessions without double counting
+or fabricated joins, replay, 15 invalid frames, capacity at 1,024/16,384,
+and flags without authorization or implicit capture. Release retains assertions.
 
-`tests/linux_network_admission_native.cpp --authorized-private-admission`:
-solo dos hijos privados UDP, Monitor/Sampler/joins/pidfds/BPF reales. UID del
-observador, dos actores/dos buckets, cuatro lanes y tasas send/receive/total
-comparadas con oraculo exacto de tasas redondeadas; epoch/observador pareados,
-primer bucket/idle sin cero inventado, reporte disponible SIN inventario de
-sesiones. Historial del Sampler conserva metadatos/numero de actores durante
-AB->B->AB, refresh concurrente, fallo/stop/restart. Sin captura global, sondas
-retiradas, hijos normales y FDs restaurados. La prueba tambien conserva la
-regresion H04 de bytes reales/almacenamiento explicito.
+`tests/linux_network_admission_native.cpp --authorized-private-admission`
+uses only two private UDP children and real Monitor/Sampler, joins,
+pidfds, and BPF. It compares the observer UID, two actors, two buckets,
+four lanes, and send/receive/total rates against an exact oracle for
+rounded rates. It verifies paired epoch and observer, first bucket
+and idle without invented zero, and a report available **without**
+session inventory. Sampler history keeps metadata and actor counts
+across AB-to-B-to-AB, concurrent refresh, failure, stop, and restart.
+No global capture was used; probes were removed, children exited
+normally, and FDs were restored. The test also retains the H04
+regression for real bytes and explicit persistence.
 
-Resultado final y conteo oficial en SEGUIMIENTO.txt, logs work/linux-user-network-*.
-No certifica multiples namespaces reales ni todas las distros; las variantes
-de mapeo/dominios se cubren por fixtures, no se presentan como hardware validado.
-La compatibilidad MSVC cubre la proyeccion pura, no un Monitor Linux en Windows.
-Un ensayo inicial ejecuto tambien Monitor Windows y aborto0xC0000409 despues
-de pasar los fixtures puros (log diagnostic); no se afirma causa ni correccion.
-Los checks de integracion nativa del fixture se limitan ahora a __linux__,
-como su objetivo exige; no se eliminaron asserts Linux ni cambio codigo Windows.
-La auditoria N03 conserva ese riesgo, aparte de esta funcion pura portable.
+The final result and official count are in SEGUIMIENTO.txt, with logs
+under work/linux-user-network-*. This does not certify multiple real
+namespaces or every distribution. Mapping and domain variants are
+covered by fixtures, not presented as hardware validation. MSVC
+compatibility covers the pure projection, not a Linux Monitor on
+Windows. An initial trial also ran Windows Monitor and aborted with
+0xC0000409 after the pure fixtures passed, as recorded in the diagnostic
+log. No cause or fix is claimed. The fixture's native integration checks
+are now limited to __linux__, as intended. No Linux assertions were
+removed, and Windows code did not change. N03 retains that risk
+separately from this portable pure function.

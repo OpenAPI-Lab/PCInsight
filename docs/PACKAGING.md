@@ -12,31 +12,31 @@ and metric_is_known. LegacyAppHistoryEntry aliases the original raw type;
 HistoryStore symbols/layout and v1/v2 bytes are unchanged. No layout change to
 existing structs in A01. Rebuild consumers using the new functions and link the
 updated library; previous layout-change rebuild requirements still apply.
-No measured-view to legacy implicit conversion; see METRIC_AVAILABILITY.md.
+No measured-view to legacy implicit conversion; see [metric availability](METRIC_AVAILABILITY.md).
 
 Linux process details now append `ProcessInfo::linux_details` with per-field
 availability and append `SampleOptions::include_linux_process_descriptions`.
 Rebuild the static library AND every consumer with the new installed headers.
 This is an API0.x layout change, not binary-compatible with previous objects.
 Linux descriptions are estimated desktop Comment associations with source,
-not authenticated program labels; see LINUX_PROCESS_DESCRIPTION.md.
+not authenticated program labels; see [Linux process descriptions](LINUX_PROCESS_DESCRIPTION.md).
 
 Linux CPU history adds `LinuxAppHistoryEntry` and appends
 `SystemSnapshot::linux_app_history`. This is another public layout change in0.x:
 rebuild the library AND all consumers; never mix previous objects/headers with
 the new static library. Legacy `app_history` stays empty on Linux; use the new
-availability-aware report. HistoryStore does not persist it. See LINUX_APP_HISTORY.md.
+availability-aware report. HistoryStore does not persist it. See [Linux application history](LINUX_APP_HISTORY.md).
 
 Sampler now adds SamplerSample/latest_timed/timed_history, with monotonic60s
 retention. Default capacity changes to0 (automatic,61 points at1s); explicit caps
 remain additional limits. A new run clears graph history. Rebuild library and
 consumers for new symbols/defaults. A03 does not change SystemSnapshot layout;
-previous H01 changes still apply. See SAMPLER_WINDOW.md for behavioral compatibility.
+previous H01 changes still apply. See [Sampler window](SAMPLER_WINDOW.md) for behavioral compatibility.
 
 C03 appends MemoryInfo::linux_details (LinuxMemoryDetails/composition/zram types).
 This changes MemoryInfo and containing SystemSnapshot layout in0.x. Rebuild the
 library AND ALL consumers against new installed headers, including Windows;
-never mix previous objects/headers. See LINUX_MEMORY_COMPOSITION.md. Firmware
+never mix previous objects/headers. See [Linux memory composition](LINUX_MEMORY_COMPOSITION.md). Firmware
 installed-minus-usable remains an explicitly labeled estimate, not hardware-only
 reservation. C03 closure still requires resolving/accepting that limit.
 
@@ -44,7 +44,7 @@ F02 appends NetworkAdapter::linux_details (Metric<LinuxNetworkDetails>) with
 source-aware identity/classification. Rebuild the library AND ALL consumers on
 both platforms. Linux legacy model/connection_type now mirror known metadata or
 empty; never modalias-as-model or Ethernet by name fallback. Windows collection
-unchanged. See LINUX_NETWORK_IDENTITY.md; no stable binary ABI in0.x.
+unchanged. See [Linux network identity](LINUX_NETWORK_IDENTITY.md); no stable binary ABI in0.x.
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release

@@ -1,83 +1,91 @@
-# Properties de registros Run Windows
+# Windows Run registration properties
 
-`get_startup_properties(entry.id)` permite construir el panel Properties del GUI
-para entradas `winrun:...`. No abre diálogos del sistema, ejecuta comandos,
-expande variables, consulta binarios ni modifica el registro. Funciona con
-Advapi32 del sistema, sin utilidades externas. Las propiedades de archivos de
-carpetas Startup (`winfolder:`) tienen ahora una unidad separada:
-[Properties del archivo fuente](WINDOWS_STARTUP_FILE_PROPERTIES.md). No confundir
-campos de registro con campos de archivo ni tamaño del acceso directo con destino.
+`get_startup_properties(entry.id)` lets the GUI build its Properties panel
+for `winrun:...` entries. It does not open system dialogs, execute commands,
+expand variables, query binaries, or change the registry. It uses system
+Advapi32 without external utilities. Files in Startup folders (`winfolder:`)
+are handled separately: [source file properties](WINDOWS_STARTUP_FILE_PROPERTIES.md).
+Do not confuse registry fields with file fields or shortcut size with target size.
 
 ```cpp
 #include <pcinsight/startup.hpp>
 auto result = pcinsight::get_startup_properties(entry.id);
 if (result) {
-    // entry: nombre, comando literal, fuente; status unknown e impacto not_measured
+    // entry: name, literal command, source; status unknown and impact not_measured
     // fields: hive, view, key, value_name, value_type, command_unexpanded
-    // source_file_size_bytes: sin valor, porque el registro no es un archivo
+    // source_file_size_bytes: no value, because the registry entry is not a file
 }
-// stale_target: recargar el inventario y Properties, no ejecutar una alternativa.
+// stale_target: reload the inventory and Properties; do not run an alternative.
 ```
 
-## Selección y datos
+## Selection and data
 
-Acepta únicamente los scopes emitidos por el inventario: hkcu:shared, hklm:64 y
-hklm:32. El sufijo es hex canónico en mayúsculas del nombre UTF-8, no una ruta
-de registro arbitraria. Decodificación estricta UTF-8, sin NUL, nombre hasta16383
-wchar_t. Identificador hasta131128 bytes para admitir nombres Unicode codificados
-en hex; Linux conserva su máximo32KiB. No acepta RunOnce, otra clave, otra cuenta
-ni un ID de carpeta. HKCU se consulta en el contexto Windows del caller; el ID
-no incorpora SID ni sirve de token persistente entre cuentas/impersonaciones.
+Only inventory scopes are accepted: hkcu:shared, hklm:64, and hklm:32.
+The suffix is the UTF-8 name encoded in canonical uppercase hex, not
+an arbitrary registry path. UTF-8 decoding is strict, with no NUL and
+a name limit of 16,383 wchar_t units. IDs are limited to 131,128 bytes
+to allow hex-encoded Unicode names; Linux keeps its 32 KiB limit. RunOnce,
+other keys or accounts, and folder IDs are not accepted. HKCU is queried
+in the caller's Windows context. The ID does not contain a SID and is not
+a persistent token across accounts or impersonation contexts.
 
-Abre solo `Software\Microsoft\Windows\CurrentVersion\Run` con KEY_QUERY_VALUE
-y vista WOW64 explícita en HKLM AMD64. En x86 nativo admite la vista32 sin flags;
-vista64 no existe. ARM64 queda not_supported, coherente con el inventario actual,
-sin afirmar cobertura de sus vistas adicionales.
+It opens only `Software\Microsoft\Windows\CurrentVersion\Run` with
+KEY_QUERY_VALUE and an explicit WOW64 view for HKLM on AMD64. Native x86
+accepts the 32-bit view without flags; the 64-bit view does not exist.
+ARM64 remains not_supported, consistent with the current inventory;
+coverage of its additional views is not claimed.
 
-Devuelve un StartupEntry recién consultado, no una copia persistida del inventario.
-Los campos del grupo `Windows Run` son UTF-8: hive, view, key, value_name,
-value_type y command_unexpanded. REG_SZ/REG_EXPAND_SZ conservan el comando literal;
-no hay interpretación shell, PATH ni sustitución de porcentajes. Registro no
-equivale a aprobación de inicio: estado unknown, impacto not_measured y editor/
-firma/metadatos de accesos directos ausentes. Esos opt-ins de Monitor son separados.
+The result contains a freshly queried StartupEntry, not a saved copy
+of inventory. The UTF-8 fields in the `Windows Run` group are hive, view,
+key, value_name, value_type, and command_unexpanded. REG_SZ and REG_EXPAND_SZ
+retain the literal command. There is no shell interpretation, PATH lookup,
+or percent expansion. Registration is not startup approval: status is
+unknown, impact is not_measured, and publisher, signature, and shortcut
+metadata are absent. Those Monitor opt-ins are separate.
 
-`source_file_size_bytes` es Metric sin valor para registro, no tamaño0 conocido.
-En Linux se llena con el tamaño del .desktop; `file_size_bytes` se conserva como
-campo legacy Linux-only. Consumidores nuevos deben usar el Metric. API0.x
-ampliada: recompilar contra la biblioteca y headers instalados.
+`source_file_size_bytes` is a Metric with no value for registry entries,
+not a known zero size. On Linux it contains the .desktop file size;
+`file_size_bytes` remains a legacy Linux-only field. New consumers should
+use the Metric. The 0.x API was extended: rebuild against the installed
+library and headers.
 
-## Errores y consistencia
+## Errors and consistency
 
-Dos lecturas del mismo valor mediante el mismo handle abierto, buffer fijo64KiB
-por lectura. Comprueba tipo, longitud y bytes iguales; no hace reintentos sin
-límite. REG_SZ sin terminador se acepta dentro del tamaño declarado; si existe
-un terminador final se elimina solo uno. Bytes impares/excesivos, NUL intermedio,
-UTF-16 inválido o ID malformado -> invalid_argument. Otros tipos -> not_supported;
-comando vacío -> not_found (no registro de aplicación inventariado).
+The same value is read twice through the same open handle with a fixed
+64 KiB buffer per read. Type, length, and bytes must match; there are no
+unbounded retries. Unterminated REG_SZ is accepted within the declared
+size. If there is a final terminator, only one is removed. Odd or excessive
+byte counts, embedded NUL, invalid UTF-16, or malformed IDs yield
+invalid_argument. Other types yield not_supported. An empty command
+yields not_found because it is not an inventoried app registration.
 
-ACCESS_DENIED -> permission_denied; clave/valor ausente inicialmente -> not_found;
-crecimiento/ERROR_MORE_DATA, desaparición en segunda lectura o cambio de bytes/
-tipo/tamaño -> stale_target. Otros errores nativos -> system_error con código
-Win32. No hay resultado parcial. Handle liberado por RAII también en errores.
+ACCESS_DENIED yields permission_denied. A key or value initially absent
+yields not_found. Growth/ERROR_MORE_DATA, disappearance on the second
+read, or changed bytes, type, or size yields stale_target. Other native
+errors yield system_error with the Win32 code. No partial result is
+returned. RAII releases the handle even on errors.
 
-Dos observaciones coincidentes no son una transacción: no detectan cambios ABA,
-renombrados equivalentes por case, recreación de clave bajo el mismo nombre ni
-mutaciones posteriores. El ID identifica nombre/vista, no la instancia histórica
-del valor ni del ejecutable. No autoriza habilitar/deshabilitar/ejecutar. La consulta
-puede mostrar un comando nuevo si cambió antes de ambas lecturas. Sin deadline
-duro de API; no implica inventario completo de todas las fuentes de inicio.
+Two matching observations are not a transaction: they do not detect ABA
+changes, case-equivalent renames, recreation of a key under the same name,
+or later mutations. The ID identifies a name and view, not the historical
+instance of the value or executable. It does not authorize enabling,
+disabling, or execution. The query can show a new command if it changed
+before both reads. No hard API deadline or claim of complete inventory
+across all startup sources.
 
-## Verificación
+## Verification
 
-2026-10-15: Release Windows71/71 y Linux54/54, paquetes instalados y consumidores
-externos reconstruidos/ejecutados en ambos, exit0. Windows nativo observó3
-registros Run reales mediante consulta pública, sin cambios al registro.
-Pruebas inyectadas de vistas HKCU/HKLM32/64/x86/ARM64, Unicode, datos sin terminador,
-variables literales, NUL/UTF-16/tamaños inválidos, límite64KiB, cambios y desaparición,
-errores/permisos y cierre. Linux verifica el nuevo Metric de tamaño y conserva las
-regresiones de propiedades XDG. MSVC/otros hosts requieren validación adicional.
+2026-10-15: Release Windows 71/71 and Linux 54/54. Packages were installed
+and external consumers rebuilt and run with exit code 0 on both.
+Native Windows tests observed three real Run registrations through the
+public query, without registry changes. Injected tests cover HKCU/HKLM32/
+HKLM64/x86/ARM64 views, Unicode, unterminated data, literal variables,
+invalid NUL/UTF-16/sizes, the 64 KiB limit, changes and disappearance,
+errors and permissions, and cleanup. Linux verifies the new size Metric
+and retains the XDG properties regression tests. MSVC and other hosts
+need additional validation.
 
-Fuentes oficiales:
-[RegQueryValueExW y strings sin terminador garantizado](https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regqueryvalueexw),
+Official sources:
+[RegQueryValueExW and strings without guaranteed termination](https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regqueryvalueexw),
 [RegOpenKeyExW](https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regopenkeyexw),
-[vistas de registro WOW64](https://learn.microsoft.com/en-us/windows/win32/winprog64/registry-redirector).
+[WOW64 registry views](https://learn.microsoft.com/en-us/windows/win32/winprog64/registry-redirector).

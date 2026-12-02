@@ -1,37 +1,39 @@
-# Validación del 22 de septiembre de 2026
+# Validation on September 22, 2026
 
-Se retomó el plan original de PCInsight. No se añadió una dependencia de modelos
-de IA a la biblioteca.
+Work resumed on the original PCInsight plan. No AI model dependency was
+added to the library.
 
-## Correcciones y entregables
+## Fixes and deliverables
 
-- Corregidas conversiones `Metric<uint64_t>` que impedían compilar el backend
-  Linux con GCC 13 (en Windows ese código no se compilaba).
-- CPU total excluye guest/guest_nice ya incluidos en user/nice. CPU de un
-  proceso excluye el tiempo acumulado de hijos finalizados.
-- Las comprobaciones assert de los tests existentes permanecen activas en
-  Release. Anteriormente NDEBUG podía eliminar también operaciones de prueba.
-- Sampler captura errores del recolector, publica `last_error()`, sincroniza
-  start/stop y despierta el worker al destruirlo por asignación de movimiento.
-- Instalación CMake completa con Config, Version, Threads y política ABI 0.x.
+- Fixed `Metric<uint64_t>` conversions that prevented the Linux backend
+  from building with GCC 13. That code was not compiled on Windows.
+- Total CPU usage excludes guest/guest_nice, which are already included in
+  user/nice. Per-process CPU excludes accumulated time from exited children.
+- Existing test assertions remain active in Release. Previously, NDEBUG
+  could remove test operations as well as checks.
+- Sampler catches collector errors, exposes `last_error()`, synchronizes
+  start/stop, and wakes the worker when move assignment destroys it.
+- CMake installation includes Config, Version, Threads, and the 0.x ABI
+  policy.
 
-## Evidencia
+## Evidence
 
-- Windows, GCC 16.2, Release: 4/4 pruebas pasan.
-- Ubuntu WSL, GCC 13.3, Release: 5/5 pruebas pasan, incluida integración Linux.
-- Consumidor externo con find_package: compila y ejecuta en ambos sistemas.
-- Instalación Windows copiada a otro prefijo: consumidor compila y ejecuta.
-- Prueba Sampler: movimiento con worker durmiendo una hora, stop/start y
-  llamadas concurrentes a start/stop. Límite CTest: 20 segundos.
+- Windows, GCC 16.2, Release: 4/4 tests passed.
+- Ubuntu WSL, GCC 13.3, Release: 5/5 tests passed, including Linux integration.
+- An external consumer using find_package built and ran on both systems.
+- The Windows installation was copied to another prefix; the consumer
+  built and ran against it.
+- Sampler tests covered a move with the worker sleeping for one hour,
+  stop/start, and concurrent start/stop calls. CTest timeout: 20 seconds.
 
-Esto no valida todo el hardware GPU, todos los init systems ni las acciones
-destructivas. No se ejecutaron acciones sobre servicios o sesiones del usuario.
-La ejecución remota de CI sigue pendiente.
+This does not validate all GPU hardware, all init systems, or destructive
+actions. No actions were performed on user services or sessions. Remote CI
+was still pending at this checkpoint.
 
-## Seguimiento
+## Tracking
 
-ClickUp responde nuevamente. Packaging cerrado: 30/53 subtareas completas,
-57% por conteo. HistoryStore se mantiene en progreso tras la revisión:
-reemplazo de archivos, merge de snapshots acumulados y entradas corruptas
-requieren pruebas y correcciones adicionales. Las pruebas básicas que pasan
-no demuestran esas garantías.
+ClickUp was responding again. Packaging was closed: 30/53 subtasks complete
+(57% by count). HistoryStore remained in progress after review: file
+replacement, merging cumulative snapshots, and handling corrupt inputs
+needed additional tests and fixes. Passing basic tests did not establish
+those guarantees.

@@ -1,82 +1,84 @@
-# Fecha del driver GPU Linux: fuentes y ausencia motivada
+# Linux GPU driver date: sources and explicit absence
 
-G08. La salida usa el campo existente `GpuInfo.driver_date` (Metric<string>).
-Para los proveedores Linux actuales su value permanece ausente y support es
-unsupported, con una nota que empieza por `Linux driver date unavailable:`.
-No es fecha cero, string vacío conocido, consulta pendiente ni permiso denegado.
-No se ha conseguido una fecha real de publicación/instalación del driver.
+G08 uses the existing `GpuInfo.driver_date` field (Metric<string>).
+For the current Linux providers, value remains absent and support is
+unsupported, with a note beginning `Linux driver date unavailable:`.
+This is not a zero date, known empty string, pending query, or
+permission denial. No actual driver release or installation date was obtained.
 
-Esta unidad completa la política de fuentes/disponibilidad solicitada en G08,
-cuyo criterio permite declarar indisponibilidad motivada. No cierra el resto de
-telemetría GPU ni representa implementación de una fuente de fecha positiva.
-El comportamiento Windows existente no cambia: allí la fecha del dispositivo
-se consulta por su propio proveedor; no se deduce a partir de esta política.
+This work completes the requested G08 source and availability policy,
+whose criterion allows explicit unavailability with a reason. It does
+not close the rest of GPU telemetry or implement a source that returns
+a date. Existing Windows behavior is unchanged: it queries a device
+date from its own provider, not from this policy.
 
-## Fuentes revisadas
+## Sources reviewed
 
-| Proveedor / escenario | Qué informa | Política de fecha |
+| Provider / scenario | What it reports | Date policy |
 | --- | --- | --- |
-| DRM/sysfs, incluidos AMD/Intel/nouveau y otros drivers | Identidad, módulo/versiones según driver; ioctl DRM_VERSION conserva un campo histórico de fecha | No hay fuente de fecha de publicación/instalación validada en este proveedor. Campo DRM obsoleto/constante no se usa |
-| NVIDIA NVML | La consulta de sistema usada obtiene versión del driver | No obtiene fecha de publicación/instalación; no parsear una versión como fecha |
-| DRM+NVML fusionados por PCI | Se combinan las métricas disponibles de ambos | Nota específica de fuente combinada; no perder el diagnóstico al fusionar |
-| Vulkan/OpenCL/EGL/GLX | Versiones API, contexto o información del renderer/driver según la interfaz | No convierten sus versiones o texto informativo en fecha del driver del kernel |
-| Proveedor Linux todavía no registrado | No hay contrato de fuente de fecha | Ausencia explícita; no adivinar origen por modelo/nombre o por posición |
+| DRM/sysfs, including AMD, Intel, nouveau, and other drivers | Identity, module, and versions depending on the driver; DRM_VERSION retains a historical date field | No validated release or installation date source. The obsolete or constant DRM field is not used. |
+| NVIDIA NVML | The system query in use obtains the driver version | It does not obtain a release or installation date. Do not parse a version as a date. |
+| DRM and NVML merged by PCI | Available metrics from both are combined | Use a combined-source note without dropping the diagnostic during merge. |
+| Vulkan/OpenCL/EGL/GLX | API versions, context, or renderer/driver information according to the interface | Versions and informational text are not converted into a kernel driver date. |
+| Linux provider not yet registered | No date-source contract | Explicit absence. Do not guess provenance from model, name, or row position. |
 
-DRM actual conserva un placeholder por compatibilidad en su campo date. La
-documentación histórica ya advertía que la fecha estática se actualizaba mal.
-Por ello ni siquiera una cadena YYYYMMDD de un kernel antiguo demuestra la
-fecha del módulo instalado ni la publicación de ese paquete. No se añade una
-apertura del dispositivo/ioctl solo para consultar ese campo obsoleto.
-Fuentes: [DRM actual, drm_version](https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/drm_ioctl.c),
-[documentación histórica DRM](https://www.kernel.org/doc/html/v4.18/gpu/drm-internals.html).
+Current DRM retains a placeholder in its date field for compatibility.
+Historical documentation already warned that the static date was poorly
+maintained. Even a YYYYMMDD string from an older kernel does not establish
+the installed module's date or the package's release date. The provider
+does not add a device open or ioctl just to query that obsolete field.
+Sources: [current DRM drm_version](https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/drm_ioctl.c)
+and [historical DRM documentation](https://www.kernel.org/doc/html/v4.18/gpu/drm-internals.html).
 
-La API NVML usada devuelve un identificador de versión, no una fecha; un
-string con aspecto de fecha se conserva como versión sin extraer calendario.
+The NVML query returns a version identifier, not a date. A date-like
+string is retained as a version without extracting a calendar value.
 [NVML system queries](https://docs.nvidia.com/deploy/nvml-api/latest/api/group__nvmlSystemQueries.html).
-CL_DRIVER_VERSION es una versión específica del proveedor; driverInfo Vulkan
-es información del driver, sin contrato de fecha de publicación/instalación.
+CL_DRIVER_VERSION is a provider-specific version. Vulkan driverInfo is
+driver information without a release or installation date contract.
 [OpenCL clGetDeviceInfo](https://registry.khronos.org/OpenCL/specs/unified/refpages/man/html/clGetDeviceInfo.html),
 [Vulkan driver properties](https://docs.vulkan.org/refpages/latest/refpages/source/VkPhysicalDeviceDriverProperties.html).
 
-## Datos que NO se sustituyen
+## Values that are not substitutes
 
-No se infiere driver_date de BIOS/SMBIOS/VBIOS, mtime/ctime/birthtime de archivos,
-fecha de instalación del paquete, texto de compilación de módulo, srcversion,
-versión del kernel, versión API/gráfica, fecha de documentación o catálogo de
-releases descargado. Esas fechas describen objetos/eventos diferentes; una
-actualización o backport de distribución también puede conservar versiones.
-No se ejecutan modinfo, glxinfo, nvidia-smi ni gestores de paquetes; no red,
-helper, caché de fecha, SDK o dependencia nueva en el runtime de la biblioteca.
+driver_date is not inferred from BIOS/SMBIOS/VBIOS, file
+mtime/ctime/birthtime, package installation time, module build text,
+srcversion, kernel version, graphics API version, documentation date,
+or a downloaded release catalog. These describe different objects or
+events, and distro updates or backports can retain versions. The
+library does not run modinfo, glxinfo, nvidia-smi, or package managers.
+It adds no network use, helper, date cache, SDK, or runtime dependency.
 
-La política no afirma que ningún driver futuro o API particular pueda ofrecer
-una fecha verificable. Agregar una fuente positiva requiere definir qué fecha
-representa, vincularla al dispositivo/driver cargado, distinguir soporte/error
-y probarla; no basta con encontrar números con forma de calendario.
+The policy does not rule out a verifiable date from a future driver or
+specific API. A source that returns a date must define what it means,
+link it to the device and loaded driver, distinguish support from
+errors, and be tested. Calendar-shaped numbers are not enough.
 
-## Integración y pruebas
+## Integration and tests
 
-Las filas DRM inicializan el diagnóstico antes de fusionar proveedores. NVML
-aplica su nota al crear cada fila; una fusión PCI exitosa pasa a la nota de
-origen combinado. Filas NVML separadas por ausencia/duplicación de identidad
-conservan su fuente. Un fallo de init NVML no transforma ausencia de capacidad
-de fecha en permission_required: ese error sigue en las métricas realmente
-consultadas, como versión/utilización. No afecta al dato de fecha Windows.
+DRM rows initialize the diagnostic before providers are merged. NVML
+sets its note when creating each row. A successful PCI merge uses the
+combined-source note. NVML rows kept separate due to missing or duplicate
+identity retain their source. NVML initialization failure does not turn
+lack of date support into permission_required; that error stays on the
+metrics actually queried, such as version or utilization. Windows date
+data is unaffected.
 
-`tests/linux_gpu_driver_date.cpp` cubre políticas DRM/NVML/combinada/desconocida,
-ausencia frente a valor conocido, versión normal y cinco formatos incluyendo
-texto con apariencia de fecha, fusión exacta, filas separadas/duplicadas,
-init denegado y opt-out de GPUs. Las pruebas de lógica corren en Linux/Windows;
-solo Linux consulta el Monitor nativo. El consumidor instalado Linux comprueba
-valor ausente/support/nota de todas sus filas visibles, sin exigir GPU física.
-Sin cambios de API/ABI/layout público ni formato de historial en esta unidad.
+`tests/linux_gpu_driver_date.cpp` covers DRM, NVML, combined, and unknown
+policies; absence versus a known value; normal versions and five
+formats including date-like text; exact merges; separate and duplicate
+rows; denied initialization; and GPU opt-out. Logic tests run on Linux
+and Windows, but only Linux queries native Monitor. The installed Linux
+consumer checks absence, support, and note for all visible rows without
+requiring a physical GPU. No public API, ABI, layout, or history format
+changed here.
 
-Verificación de cierre2026-10-17, revisión20: Linux Release88/88, Windows106/106;
-paquetes reinstalados y ambos consumidores externos reconstruidos/relinkados/
-ejecutados exit0. WSL0filas GPU en prueba nativa: no confundir ausencia de
-dispositivo con cobertura física positiva de driver/fecha. Las pruebas de
-política/merge corren con fixtures, sin instalar ni cambiar ningún driver.
-Builds de esta unidad sin warnings. Logs en raíz de trabajo:
-work/gpu-driver-date-build-{linux,windows}.log,
-work/gpu-driver-date-suite-{linux,windows}.log y
-work/gpu-driver-date-native-linux.log. G06/G07/N02/M04 siguen separados;
-riesgos históricos CPU/historial de N03 no resueltos por esta suite aprobada.
+Closure verification on 2026-10-17, revision 20: Linux Release passed
+88/88 and Windows Release passed 106/106. Packages were reinstalled
+and both external consumers rebuilt, relinked, and exited 0. WSL
+reported zero GPU rows in the native test. Missing devices are not
+positive physical driver or date coverage. Policy and merge tests use
+fixtures without installing or changing drivers. Builds had no warnings.
+Workspace-root logs: work/gpu-driver-date-build-{linux,windows}.log,
+work/gpu-driver-date-suite-{linux,windows}.log, and
+work/gpu-driver-date-native-linux.log. G06/G07/N02/M04 remain separate;
+this passing suite does not resolve historical N03 CPU or history risks.

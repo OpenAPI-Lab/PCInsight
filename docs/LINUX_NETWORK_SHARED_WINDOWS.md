@@ -1,106 +1,122 @@
-# Ventanas autenticadas sobre el productor compartido Linux
+# Authenticated windows on the Linux shared producer
 
-Revision93: [activacion publica observada](LINUX_NETWORK_SHARED_PUBLIC.md)
-verificada en standalone/Monitor/Sampler/owner. Los limites de activacion de
-revisiones90/92 siguientes son historicos; admision general pendiente.
+Revision 93: [public observed-mode activation](LINUX_NETWORK_SHARED_PUBLIC.md)
+was verified in the standalone provider, Monitor, Sampler, and the selection
+owner. The activation limits below for revisions 90 and 92 are historical;
+general admission was still pending.
 
-Continuacion revision92: [updates autenticados](LINUX_NETWORK_SHARED_UPDATES.md)
-ya conservan retenidos y admiten/reincorporan con captura fresca por lotes
-disjuntos acotados. Activacion publica pendiente. Seleccion fija y coste N+14
-de revision90 debajo son historicos: tras updates el coste es N+6+8G, G lotes.
+Revision 92 follow-up: [authenticated updates](LINUX_NETWORK_SHARED_UPDATES.md)
+now preserve retained actors and admit or readmit actors with fresh capture
+in bounded, disjoint batches. Public activation was still pending. The fixed
+selection and N+14 cost below describe revision 90. After updates, the cost
+is N+6+8G, where G is the number of batches.
 
-Revision90, 2026-10-22. Unidad interna F03 terminada: LinuxSharedSelectedNetworkSampler
-conecta el productor compartido a pidfds propios, asociaciones verificadas,
-ventanas nominales, cuatro tasas estimadas y sumas UID parciales. Seleccion FIJA
-observada1..64, cookie de entrada0. NO sustituye todavia al proveedor publico,
-Monitor/Sampler ni su update_selection con contadores retenidos.
+Revision 90, 2026-10-22. This internal F03 unit is complete:
+LinuxSharedSelectedNetworkSampler connects the shared producer to owned
+pidfds, verified associations, nominal windows, four estimated rates, and
+partial UID sums. This is a FIXED observed selection of 1–64 actors with
+input cookie zero. At this revision it does NOT replace the public provider,
+Monitor/Sampler, or their update_selection with retained counters.
 
-## Autenticacion y propiedad
+## Authentication and ownership
 
-Start exige consentimiento, lista completa sin duplicados y PID/start/pidfd
-validos. Antes de tocar fuentes rechaza errores de forma/capacidad/cookies.
-Retiene su propia copia de cada pidfd; el caller puede liberar las originales.
-Lee identidad del productor, valida cada asociacion kernel/procfs, boot/observador
-comunes, unicidad kernel y revalida TODOS despues de iniciar la captura. Fallo
-de cualquier paso retira captura, consulta y todas las referencias propias.
+Start requires consent, a complete list without duplicates, and valid
+PID/start/pidfd values. Shape, capacity, and cookie errors are rejected before
+accessing sources. The sampler retains its own copy of each pidfd, so the
+caller can release the originals. It reads producer identity, verifies each
+kernel/procfs association and shared boot and observer context, checks kernel
+identity uniqueness, and revalidates ALL actors after starting capture. Failure
+at any step releases capture, query resources, and all owned references.
 
-Usa UNA LinuxPidfdIdentityQuery reutilizable para toda la seleccion cuando el
-source ofrece join_query. Los sources anteriores join/join_layout siguen
-funcionando. No se guardan permisos ni identidades como resultados actuales.
-Cada sample hace join de TODOS antes y despues del barrido; cada join nativo
-conserva DOS consultas kernel independientes y sus contextos procfs por extremos.
-Se comprueban PID/start/UID/inicio kernel, vigencia del pidfd, permiso actual y
-boot/observador/contexto. No hay conversion de enteros entre UID/PID locales y
-dominios iniciales: se conservan por separado.
+It uses ONE reusable LinuxPidfdIdentityQuery for the whole selection when
+the source offers join_query. Older join/join_layout sources still work.
+Permissions and identities are not cached as current results. Each sample
+joins ALL actors before and after the sweep. Each native join retains TWO
+independent kernel queries and its procfs context checks at both endpoints.
+The sampler checks PID/start/UID/kernel start, pidfd liveness, current
+permission, and boot/observer/context. It does not convert local UID/PID
+integers to initial-domain IDs; both domains remain separate.
 
-Son tres links de trafico compartidos y un link de consulta de identidad gated
-(desarmado fuera de la consulta), no tres links de trafico POR proceso. Despues
-de liberar el owner externo, hay N+14 FDs propios: N pidfds,8 del productor y6
-de consulta. El guard de fork rechaza muestreo y cierra solo referencias de la
-copia, sin alterar mapas/captura del padre. Stop/destruccion cierra todo.
+There are three shared traffic links and one gated identity-query link,
+disarmed outside a query, not three traffic links PER process. After the
+external owner is released, the sampler owns N+14 FDs: N pidfds, eight
+producer FDs, and six query FDs. The fork guard rejects sampling and closes
+only the copy's references without altering the parent's maps or capture.
+Stop and destruction close everything.
 
-## Ventanas y calidad
+## Windows and quality
 
-El barrido completo ya posee writer/sequence global, validacion por actor,
-inmutabilidad de registros y bracket monotonic<=1s. Los joins quedan fuera del
-bracket de CONTADORES; no hay deadline duro ni garantia de vida futura/estado
-atomico del sistema. La ventana nominal usa el final del barrido para todos
-los buckets seleccionados. El primer bucket no tiene tasa ni intervalo, no0.
-Actores aun sin trafico conservan metadata, sin inventar buckets/usuarios.
+The full sweep has a global writer/sequence guard, per-actor validation,
+immutable records, and a monotonic bracket of at most one second. Joins
+fall outside the COUNTER bracket. There is no hard deadline, future liveness
+guarantee, or atomic system snapshot. The nominal window uses the sweep end
+for all selected buckets. The first observation of a bucket has no rate or
+interval, not zero. Actors without traffic retain metadata without fabricated
+buckets or users.
 
-Si falla el ultimo join, una identidad, permisos, calidad, contexto o reloj,
-no se publica ninguna parte y se descartan TODAS las baselines. La proxima
-muestra aceptada vuelve sin tasas. Los controles antirregresion del productor
-no se borran al descartar las ventanas. discard_window hace rebaseline explicito.
-Se usa el reductor existente con selected_observed_actor_set, epoch propio,
-dominios kernel_initial y sumas por UID parcial con known/missing/overflow.
+If the final join or any identity, permission, quality, context, or clock
+check fails, no partial result is published and ALL baselines are discarded.
+The next accepted sample has no rates. Discarding windows does not clear the
+producer's regression checks. discard_window explicitly resets the baseline.
+The existing reducer uses selected_observed_actor_set, its own epoch,
+kernel_initial domains, and partial UID sums with known/missing/overflow.
 
-El resultado es PrivateCommonNetworkWindow; la proyeccion existente
-publish_linux_process_network valida sus campos y produce el mismo esquema
-publico. Probar esa proyeccion NO activa el backend en LinuxProcessNetworkSampler.
-Start sobre sesion activa se rechaza. Stop/start usa contadores y epoch nuevos:
-NO es equivalente a actualizar seleccion conservando origen de contadores.
+The result is PrivateCommonNetworkWindow. The existing
+publish_linux_process_network projection validates its fields and produces
+the same public schema. Testing the projection does NOT enable the backend
+in LinuxProcessNetworkSampler. Start on an active session is rejected.
+Stop/start creates fresh counters and a new epoch; it is NOT equivalent to
+updating the selection while preserving counter origins.
 
-## Evidencia
+## Evidence
 
-- Fixture nuevo tests/linux_network_shared_selected.cpp:64 actores/1024 buckets,
-  cuatro tasas20B/s por bucket en intervalo2s, dos UID iniciales distintos del
-  UID local,512 conocidos/UID/lane y suma10240B/s/UID/lane; metadata vacia,
-  primer bucket sin tasa, proyeccion validada, reset/recovery y ultimo AFTER
-  join rechazando todo. Solo tres cargas/links de trafico para64 actores.
-- Fallos/excepciones en cada operacion de inicio con rollback, join/layout
-  anterior conservado, kernel duplicado/inicio/contexto/boot/observador/calidad/
-  permiso/clock/fork y fallo por extremos probados. Contadores no se reabren
-  por discard_window; detener y reiniciar si se cambia la seleccion.
-- Manual WSL privado --authorized-private-shared-windows17 en el ejecutable
-  pcinsight-linux-network-capacity-native (fuera de CTest):17 hijos, owner
-  liberado,31FD propios, vacio/primer bucket/tasas y UID contra oracle entero.
-  UDP64..80B IPv4/IPv6 y TCP cuatro veces64..80B por direccion, cuatro lanes,
-  cambio main-worker-main sin perder identidad/contador; padre TCP/UDP excluido,
-  fork rechazado/padre intacto, actor salido rechaza TODO dos veces. Stop y
-  start16 con nueva seleccion/epoch vacio, contadores frescos, discard/recovery,
- 30FD propios, todos hijos salida normal y censo FD final limpio.
-  Preparado16ms/start420ms/medido517ms/stop2262ms desde inicio: incluye joins,
-  IPC/trafico/restart; NO benchmark ni promesa de latencia. Un namespace real
-  compartido, SO_NETNS_COOKIE inicializado por oracle.64/1024 son fixtures.
-- Linux130/130 Release sin skips; tres tests20veces=60ejecuciones; consumidor
-  externo instalado reconstruido/ejecutado exit0. MSVC3/3 focales y nueva prueba
- 20repeticiones; sin nuevos C++ warnings/D9025 esperado. Fallo inicial MSVC
-  SegFault del fixture preservado en network-shared-window-final-targeted-msvc.log:
-  range-for sobre datos de resultado temporal ya destruido. Se retiene la muestra
-  en variable antes de recorrerla; final2-targeted-msvc.log y repeat-msvc.log pasan.
-  NO se atribuye a esto el fallo consumidor75/N03, que sigue abierto.
-  Logs work/network-shared-window-*, suite Linux final-suite y final-repeat.
+- New fixture tests/linux_network_shared_selected.cpp: 64 actors and 1,024
+  buckets, four rates of 20 B/s per bucket over a 2 s interval, two initial
+  UIDs distinct from the local UID, 512 known buckets per UID/lane and a
+  sum of 10,240 B/s per UID/lane; empty metadata, no rate for the first bucket,
+  validated projection, reset/recovery, and rejection of the whole result
+  when the last AFTER join fails. Only three traffic loads/links for 64 actors.
+- Startup failures and exceptions at each operation exercise rollback.
+  Older join/layout behavior is retained. Tests cover duplicate kernel
+  identities, start/context/boot/observer, quality, permission, clock, fork,
+  and endpoint failures. discard_window does not reopen counters. At this
+  revision, stop and restart to change the selection.
+- Private manual WSL run `--authorized-private-shared-windows17` in
+  pcinsight-linux-network-capacity-native, outside CTest: 17 children,
+  owner released, 31 owned FDs, empty registry/first bucket/rates and UID
+  sums checked against an integer oracle. UDP 64–80 B over IPv4/IPv6 and
+  TCP four times 64–80 B per direction exercise all four lanes. Switching
+  main→worker→main preserves identity and counters; parent TCP/UDP is excluded,
+  fork is rejected without affecting the parent, and one exited actor causes
+  the whole result to be rejected twice. Stop and start with 16 actors gives
+  a new selection and empty epoch, fresh counters, discard/recovery, and
+  30 owned FDs. All children exit normally and final FD counts are clean.
+  From harness startup: prepared at 16 ms, started at 420 ms, measured at
+  517 ms, and stopped at 2,262 ms. This includes joins, IPC, traffic, and restart;
+  it is NOT a benchmark or latency promise. One real namespace was shared,
+  and SO_NETNS_COOKIE was initialized for the oracle. The 64/1,024 cases are fixtures.
+- Linux Release 130/130 without skips; three tests repeated 20 times each
+  (60 runs); installed external consumer rebuilt and exiting 0. MSVC passed
+  3/3 focused tests and 20 repeats of the new test, with no new C++ warnings;
+  D9025 is expected. The initial MSVC fixture segfault is preserved in
+  network-shared-window-final-targeted-msvc.log: a range-for iterated data
+  from a temporary result that had already been destroyed. The sample is
+  now stored before iteration; final2-targeted-msvc.log and repeat-msvc.log
+  pass. This is NOT claimed as the cause of the revision 75 consumer failure,
+  which remains open in N03. See work/network-shared-window-* and the
+  final-suite and final-repeat Linux logs.
 
-## Pendiente inmediato
+## Next step at this checkpoint
 
-Actualizacion dinamica de la seleccion compartida: conservar captura/origen de
-retenidos, retirar actores y admitir nuevos sin incluir huecos ni reutilizar
-slots de forma insegura ante eventos en vuelo. Solo despues activar backend en
-el proveedor publico/Monitor/Sampler, y despues admision automatica con cobertura.
-No se cambia ahora el contrato publico de update_selection ni se introduce un
-fallback que reinicie silenciosamente contadores de procesos retenidos.
+Update the shared selection dynamically: keep retained captures and counter
+origins, remove actors, and admit new ones without including gap traffic or
+unsafely reusing slots while events are in flight. Only then enable the
+backend in the public provider, Monitor, and Sampler, followed by automatic
+admission with explicit coverage. This revision does not change the public
+update_selection contract or add a fallback that silently resets retained
+process counters.
 
-Sin API/layout publico/GUI/persistencia/dependencias/CLI/config permanente nuevos.
-Las pruebas BPF siguen limitadas a procesos privados autorizados, sin captura
-general. F03/H04/J04 abiertas;57/75=76,0% cerrado,18/75=24,0% abierto.
+No new public API/layout, GUI, persistence, dependencies, CLI, or permanent
+configuration. BPF tests remain limited to authorized private processes,
+without general capture. F03/H04/J04 remain open; 57/75 = 76.0% closed,
+18/75 = 24.0% open.

@@ -1,47 +1,52 @@
-# Grabador opcional de PCInsight para un host temprano
+# Optional PCInsight recorder for an early host
 
-Actualizacion117: [captura de hijos propiedad del grabador](STARTUP_RECORDER_BIRTH.md)
-opt-in por creador seleccionado; claves/ventanas separadas, binding explicito,
-sin sumas ni relojes inventados. save rechaza capturas birth hasta un formato
-capaz de preservarlas; no perdida silenciosa. Recompilar SDK/consumidores.
+Update 117: [capture of recorder-owned children](STARTUP_RECORDER_BIRTH.md) is
+opt-in for a selected creator. Keys and windows are separate, binding is
+explicit, and there are no invented sums or clocks. At this revision, save
+rejects birth captures until a format can preserve them, avoiding silent data
+loss. Rebuild the SDK and its consumers.
 
-Actualizacion108: CPU final compatible integrada en la via opt-in existente;
-ver STARTUP_SCHEDULER_CPU.md. El nombre historico del flag exit_disk se conserva,
-pero permite CPU adicional solo con baseline scheduler compatible; fallback
-procfs sigue lower bound. Sample agrega tipo de contador: recompilar consumidores.
-Formato v1/v2 no cambia; notes distinguen fuente CPU y no se reanuda desde archivo.
+Update 108: Compatible final CPU accounting is integrated into the existing
+opt-in path; see [scheduler CPU accounting](STARTUP_SCHEDULER_CPU.md). The
+historical exit_disk flag name is retained, but additional CPU time is available
+only with a compatible scheduler baseline. The procfs fallback remains a lower
+bound. Sample adds the counter type: rebuild consumers. The v1/v2 format is
+unchanged; notes distinguish the CPU source, and no capture resumes from a file.
 
-Actualizacion107: save guarda observaciones Y diagnosticos historicos en v2;
-ver STARTUP_DIAGNOSTICS.md. V1 sigue legible con metadata ausente. Nuevos campos
-de archive/finished_at/counter exigen recompilar consumidores; no ABI antigua.
+Update 107: Save writes both observations and historical diagnostics in v2;
+see [startup diagnostics](STARTUP_DIAGNOSTICS.md). V1 remains readable with
+metadata absent. New archive/finished_at/counter fields require recompiling
+consumers; the old ABI is not supported.
 
-Actualizacion106: recuperacion opcional de disco de objetivos preseleccionados
-integrada en esta API, OFF por defecto; [STARTUP_DISK_TAIL.md](STARTUP_DISK_TAIL.md).
-CPU final no se mezcla con procfs. El CLI conserva el modo sin BPF; la opcion
-privilegiada solo se expone mediante StartupRecorderOptions en la biblioteca.
-Options/Report agregan campos: recompilar consumidores; no se promete ABI binaria
-de layouts anteriores. El formato de StartupImpactStore no cambia.
+Update 106: Optional disk recovery for preselected targets is integrated into
+this API and is OFF by default; see [startup disk tail](STARTUP_DISK_TAIL.md).
+Final CPU is not mixed with procfs. The CLI retains its non-BPF mode; the
+privileged option is exposed only through StartupRecorderOptions in the library.
+Options/Report add fields: rebuild consumers. There is no binary ABI promise
+for prior layouts. The StartupImpactStore format is unchanged in this update.
 
-Revision103, 2026-10-24. El usuario autorizo desarrollar la segunda alternativa
-de STARTUP_EARLY_DECISION.md mediante "prosigue" a la propuesta concreta, SIN
-instalarla ni activarla todavia. Se implementa el componente, NO se cierra I07.
+Revision 103, 2026-10-24. The user authorized development of the second
+alternative in [early startup decision](STARTUP_EARLY_DECISION.md) by replying
+“continue” to the specific proposal, WITHOUT installing or enabling it yet.
+The component is implemented; I07 is NOT closed.
 
-## Biblioteca y ejecutable propio
+## Library and first-party executable
 
-`pcinsight/startup_recorder.hpp` ofrece `LinuxStartupRecorder`, un controlador
-reutilizable de una captura. El host opcional `tools/startup_recorder.cpp` usa
-la MISMA API, no otra aplicacion de terceros ni una herramienta ejecutada por
-la biblioteca. El GUI tambien puede alojar la API con su scheduler.
+`pcinsight/startup_recorder.hpp` provides `LinuxStartupRecorder`, a reusable
+controller for a capture. The optional host `tools/startup_recorder.cpp` uses
+the SAME API; it is neither a third-party app nor a tool invoked by the library.
+The GUI can also host the API with its own scheduler.
 
-El SDK contiene el controlador. El ejecutable es opt-in de compilacion mediante
-`PCINSIGHT_BUILD_STARTUP_RECORDER=ON` (OFF por defecto), solo Linux. No tiene
-regla de install, servicio, .desktop ni tarea de login. En esta revision se
-compila y ejecuta unicamente en pruebas privadas, sin instalar/activar el host.
-Instalar SDK en work/install-linux para el consumidor de pruebas NO instala
-el ejecutable ni modifica el login real. Activar inicio real requiere otra
-autorizacion. El modo predeterminado no requiere root/BPF/daemon de terceros
-ni nuevos paquetes; la recuperacion opcional106 si requiere privilegios/kernel
-compatibles, sin elevarlos ni instalar dependencias automaticamente.
+The SDK includes the controller. The Linux-only executable is build-time
+opt-in via `PCINSIGHT_BUILD_STARTUP_RECORDER=ON` (OFF by default). It has no
+install rule, service, .desktop entry, or login task. In this revision it is
+built and run only in private tests, without installing or enabling the host.
+Installing the SDK under work/install-linux for the test consumer does NOT
+install the executable or modify actual login. Enabling it at login requires
+separate authorization. The default mode requires no root, BPF, third-party
+daemon, or new packages. The optional recovery from revision 106 requires
+appropriate privileges and a compatible kernel; it does not elevate privileges
+or install dependencies automatically.
 
 ```cpp
 #include <pcinsight/startup_recorder.hpp>
@@ -49,134 +54,148 @@ compatibles, sin elevarlos ni instalar dependencias automaticamente.
 pcinsight::LinuxStartupRecorder recorder;
 pcinsight::StartupRecorderOptions options;
 options.capture_id = "sesion-elegida-por-el-host";
-options.accept_estimated_gio_associations = true; // consentimiento consciente
+options.accept_estimated_gio_associations = true; // informed consent
 auto result = recorder.start(options);
-// Si result es valido, el scheduler del host consulta report().next_scan y
-// llama poll(). Al cerrarse, save(path) es una operacion EXPLICITA separada.
-// No hay thread/timer oculto ni escrituras por el mero paso del tiempo.
+// If result is valid, the host scheduler checks report().next_scan and
+// calls poll(). Once closed, save(path) is a separate EXPLICIT operation.
+// There is no hidden thread/timer and no writes just because time passes.
 ```
 
-Construir o llamar start sin aceptar los hints no inicia el backend. Hay una
-captura por instancia; start repetido se rechaza, no resetea ni suma otra fase.
-Move transfiere la captura; la instancia movida no puede iniciar/guardar.
-El objeto conserva un mutex; los lectores nativos y guardado se serializan.
-No ejecutar callbacks reentrantes en el seam privado de tests.
+Constructing the recorder or calling start without accepting the hints does
+not start the backend. There is one capture per instance; repeated start calls
+are rejected rather than resetting the capture or adding another phase. Moving
+transfers the capture; the moved-from instance cannot start or save. The object
+holds a mutex; native readers and saving are serialized. Do not run reentrant
+callbacks in the private test seam.
 
-## Estado, tiempo y cobertura
+## State, timing, and coverage
 
-Estados: idle -> recording -> closed o failed. ID1..256 bytes sin NUL,
-duracion10ms..1h, intervalo de scan10ms..60s. Se validan antes de convertir
-duraciones a ticks nativos. Desde106, despues de verificar el contexto, la fase
-temporizada empieza ANTES del primer scan/poll/setup de sondas: trabajo lento
-no compra tiempo adicional. start puede retornar closed si consumio el plazo.
-No hay cancelacion dura del I/O. Las apps tardias conservan ventanas parciales,
-no low/medium certificados. Esto reemplaza el calentamiento fuera de fase103.
+States: idle -> recording -> closed or failed. ID: 1–256 bytes without NUL;
+duration: 10 ms–1 h; scan interval: 10 ms–60 s. These bounds are validated
+before converting durations to native ticks. Since revision 106, after checking
+context, the timed phase starts BEFORE the first scan, poll, or probe setup:
+slow work does not buy extra time. start can return closed if that work consumed
+the time budget. There is no hard I/O cancellation. Late apps retain partial
+windows, not certified low/medium ratings. This replaces revision 103's warmup
+outside the timed phase.
 
-Un tick no debido no lee procesos. Un tick debido hace un scan y poll; programa
-el siguiente desde el reloj actual, sin acumulacion de scans atrasados. Al/pasado
-el deadline admite un ultimo poll, cierra y no vuelve a leer. Un scan/lector
-lento puede sobrepasar el plazo; no hay cancelacion de I/O ni deadline duro.
-`close()` cierra inmediatamente sin lectura final ni guardado implicito; las
-observaciones incompletas siguen unknown o high lower bound segun el observer.
+A tick that is not due does not read processes. A due tick scans and polls, then
+schedules the next tick from the current clock time without accumulating
+overdue scans. At or beyond the deadline it allows a final poll, closes, and
+does not read again. A slow scan or reader can overrun the deadline; there is
+no I/O cancellation or hard deadline. `close()` closes immediately without
+a final read or implicit save; incomplete observations remain unknown or a
+high lower bound according to the observer.
 
-El contexto nativo propio se verifica antes de scans/final/save: boot/PIDns
-del sampler mas identidad actual propia procfs/PID/start/UID/namespaces y euid.
-Fork/cambio de caller/euid/contexto se rechaza, no continua atribucion en otro
-dominio. `close()` hace solo guardia barata PID/euid, sin I/O; save revalida
-contexto fresco. Los chequeos de extremos no son una traza de cambios ABA.
+The recorder's native context is verified before scans, the final poll, and
+save: the sampler's boot/PID namespace, plus the current caller's procfs
+identity (PID, start, UID, namespaces) and euid. Forking or a change in caller,
+euid, or context is rejected rather than continuing attribution in a different
+domain. `close()` uses only a cheap PID/euid guard, with no I/O; save revalidates
+fresh context. Endpoint checks do not trace ABA changes.
 
-El controlador descubre candidatos del UID efectivo mediante la fuente existente
-STARTUP_CANDIDATES.md, filtra identidades ya registradas y registra automaticamente
-solo candidatos estimated sin una afirmacion numerica de origen automatico.
-Una identidad no se registra dos veces ni cambia de app por otro hint posterior.
-Errores globales de lote no aplican los candidatos de ese lote; scans parciales
-sin error pueden registrar su subconjunto declarado y aumentan partial_scans.
-No oculta un error de lectura con un cero. Contexto distinto/excepcion/reloj
-invertido/limites/overflow fallan cerrado y conservan observaciones confirmadas.
-No hay rollback atomico de registros ya aceptados si una excepcion ocurre a
-mitad del procesamiento: se cierran y se exponen como evidencia parcial de una
-fase failed, que el metodo save del recorder rehusa guardar como exito.
+The controller discovers candidates for the effective UID through the existing
+[startup candidate source](STARTUP_CANDIDATES.md), filters already registered
+identities, and automatically registers only estimated candidates, with no
+numeric claim of automatic origin. An identity is not registered twice and
+does not switch apps because of a later hint. Batch-wide errors prevent the
+batch's candidates from being applied; partial scans without errors may
+register their declared subset and increment partial_scans. A read error is
+not hidden behind a zero. Context changes, exceptions, a backwards clock,
+limit violations, and overflows fail closed and preserve confirmed observations.
+There is no atomic rollback of registrations already accepted when an exception
+occurs mid-processing: they are closed and exposed as partial evidence from a
+failed phase, which the recorder's save method refuses to store as successful.
 
-Limites heredados:4096 observaciones/8MiB en observer,4096 PIDs visitados y8MiB
-de entorno por scan del descubridor,100000 filas de snapshot. Se comprueban
-tambien limites de reportes y sumas uint64 de diagnosticos, sin wrap/eviccion.
+Inherited limits: 4,096 observations/8 MiB in the observer, 4,096 PIDs visited
+and 8 MiB of environment per discovery scan, and 100,000 snapshot rows. Report
+limits and uint64 diagnostic sums are also checked, without wraparound or eviction.
 
-`report()` devuelve scans/partial_scans/examined/ignored/unavailable/registered/
+`report()` returns scans/partial_scans/examined/ignored/unavailable/registered/
 rejected, poll_attempted/updated/failed, exit_disk_attempted/attached/skipped/
-unavailable/recovered, fase, contexto, tiempos y observaciones. Los contadores
-exit_disk y los demas contadores se guardan desde107 mediante diagnostics
-opcional del archivo v2. exit_disk_released_without_final cuenta sondas cerradas
-sin registro final, incluso procesos vivos al cierre; no prueba un fallo.
-finished_at es tiempo steady local solo en memoria; se guarda elapsed relativo,
-no epoca steady ni next_scan/deadline absolutos.
-`automatic_startup_origin` sigue AUSENTE: GIO hints pueden venir de launch manual
-o falsificarse. El controlador no los convierte en prueba de causa de startup.
-No suma automaticamente procesos/descendientes ni aplica un overlay oculto.
+unavailable/recovered, phase, context, times, and observations. Since revision
+107, exit_disk and other counters are saved in the v2 file's optional diagnostics.
+exit_disk_released_without_final counts probes closed without a final record,
+including processes still alive at closure; it does not prove a failure.
+finished_at is local steady-clock time held only in memory. The file stores
+relative elapsed time, not a steady-clock epoch or absolute next_scan/deadline.
+`automatic_startup_origin` remains ABSENT: GIO hints can come from manual launches
+or be forged. The controller does not treat them as proof of startup cause.
+It does not automatically sum processes or descendants or apply a hidden overlay.
 
-## Guardado y CLI opcional
+## Saving and optional CLI
 
 ```text
 pcinsight-startup-recorder --accept-estimated-gio FILE CAPTURE_ID [DURATION_MS]
 pcinsight-startup-recorder --help
 ```
 
-Ejecucion explicita de un host en foreground; no se daemoniza, instala, eleva
-privilegios, abre GUI ni ejecuta Exec de .desktop. El CLI anuncia readiness solo
-despues del setup, indicando si la fase sigue activa o ya cerro durante ese
-trabajo; muestrea mientras siga activa y guarda explicitamente al cerrarse.
-No instala manejo especial de senales; una terminacion abrupta puede perder la
-captura en memoria. Ninguna escritura periodica escondida ni checkpoint resume.
+This explicitly runs a foreground host. It does not daemonize, install anything,
+elevate privileges, open a GUI, or execute a .desktop Exec entry. The CLI
+announces readiness only after setup and indicates whether the phase is still
+active or closed during setup. It samples while active and saves explicitly
+at closure. It does not install special signal handling; abrupt termination
+can lose the in-memory capture. There are no hidden periodic writes or
+checkpoint resumption.
 
-Archivo/directorio privados elegidos por caller, directorio ya existente.
-`save` exige fase closed sin fallo, contexto fresco y un destino existente
-cargable; rechaza corrupcion/formato ajeno y destinos no validos. Usa
-StartupImpactStore (STARTUP_STORE.md), reemplazo de captura, NO merge.
-Un fallo de durabilidad puede tener replaced=true: no reintentar como si nada
-se hubiera publicado. Preflight/load no es CAS; caller serializa escritores.
+The caller chooses a private file and directory; the directory must already
+exist. `save` requires a closed phase without failure, fresh context, and a
+destination that can be loaded if it exists. It rejects corruption, foreign
+formats, and invalid destinations. It uses [StartupImpactStore](STARTUP_STORE.md)
+to replace the capture, NOT merge it. A durability failure can report
+replaced=true: do not retry as if nothing had been published. Preflight/load
+is not compare-and-swap; the caller serializes writers.
 
-IMPORTANTE: el formato existente guarda SOLO las observaciones historicas
-cerradas, contexto/ID/recorded_at; NO conserva los diagnosticos del report del
-recorder ni certifica cobertura de descubrimiento. El CLI lo avisa en salida.
-El GUI no debe inferir del archivo un censo completo ni un estado reanudable.
-Captura vacia es "ningun candidato aceptable observado", NO impacto global0.
-Errores de CLI:2 argumentos/consentimiento,3 proveedor/start no disponible,
-4 destino/guardado (puede haber replaced),5 fallo durante captura/ejecucion.
+IMPORTANT (original revision 103 behavior, superseded for diagnostics by
+update 107): the existing format saved ONLY closed historical observations,
+context/ID/recorded_at. It did NOT retain recorder report diagnostics or certify
+discovery coverage. The CLI announced that limitation. The GUI must not infer a
+complete census or resumable state from the file. An empty capture means “no
+acceptable candidate observed,” NOT zero overall impact. CLI errors: 2 for
+arguments/consent, 3 for unavailable provider/start, 4 for destination/save
+(may report replaced), and 5 for failure during capture/execution.
 
-## Pruebas y pendientes
+## Tests and pending work
 
-Fixture determinista con seam privado POR OBJETO: denegacion sin I/O, limites,
-horarios/no trabajo antes de due, dedup, llegadas tardias, final/overshoot,
-partial/failed batch, context change/denegacion/excepciones, gaps, cierre sin
-lectura, reloj invertido/overflow y move. No global hooks ni proveedor publico
-de datos fabricados. MSVC prueba este controlador con fuentes simuladas y
-denegacion nativa sin construir Monitor Windows; no certifica soporte Windows.
+A deterministic fixture uses a private seam PER OBJECT: denial without I/O,
+bounds, timing/no work before due, deduplication, late arrivals, final/overshoot,
+partial/failed batches, context changes/denial/exceptions, gaps, closure without
+reading, clock reversal/overflow, and move. There are no global hooks or public
+provider of fabricated data. MSVC tests the controller with simulated sources
+and native denial without building the Windows Monitor; it does not certify
+Windows support.
 
-Prueba Linux real del ejecutable opcional: XDG/archivo/child C++ privados;
-host anuncia readiness ANTES de crear el candidato, luego descubre su identidad,
-mide CPU real, cierra ventana tardia parcial y hace save/load de archivo0600.
-Comprueba .desktop intacto y Exec nunca ejecutado, requests invalidos/sin
-consentimiento no reemplazan el archivo, destino corrupto conservado, captura
-vacia honesta y ambos hijos recolectados. No login/servicios/apps reales tocados.
-La fuente nativa enumera procesos visibles y lee hints solo del mismo euid;
-no es una prueba de captura exclusivamente de PIDs privados ni de otros UID.
+A real Linux test of the optional executable uses private XDG data, a private
+file, and a private C++ child. The host announces readiness BEFORE creating
+the candidate, then discovers its identity, measures actual CPU, closes its late
+partial window, and saves/loads a 0600 file. It checks that the .desktop entry
+remains intact and Exec never runs, invalid or nonconsenting requests do not
+replace the file, a corrupt destination is preserved, the empty capture is
+reported honestly, and both children are reaped. No real login, services, or
+apps were touched. The native source enumerates visible processes and reads
+hints only for the same euid; this is not proof of capture limited exclusively
+to private PIDs or of capture for other UIDs.
 
-I07 NO cerrada: faltan causa fiable de autostart por proveedor, ciclo de vida
-de procesos ajenos breves/descendientes, cobertura temprana end-to-end y politica
-durable de diagnosticos. Este host permite ejecutar la biblioteca antes del GUI,
-pero no puede medir antes de SU arranque ni recuperar procesos ya desaparecidos.
-No activar login real ni ampliar captura global por el permiso de desarrollo.
-La proxima unidad debe trabajar esa evidencia/ciclo de vida, no instalar este
-binario ni volver a contar el ejemplo previo como captura completa.
+I07 is NOT closed: reliable provider-specific autostart cause, lifecycle
+coverage of unrelated short-lived processes and descendants, early end-to-end
+coverage, and a durable diagnostics policy remain pending as of this revision.
+This host lets the library run before the GUI, but it cannot measure before ITS
+OWN startup or recover processes that have already disappeared. The development
+permission does not authorize enabling real login startup or expanding global
+capture. The next unit must address that evidence and lifecycle, not install
+this binary or count the previous example as full capture.
 
-Revision104 termina un sensor INTERNO de evento de ultimo hilo para un objetivo
-preseleccionado, retenido incluso tras reaping por su padre; ver
-STARTUP_SELECTED_EXIT.md. Ese evento sigue separado. Revision106 conecta SOLO
-el disco del proveedor de liberacion105 al recorder opt-in; no CPU final ni
-cobertura total de procesos breves. Ver STARTUP_DISK_TAIL.md.
+Revision 104 completes an INTERNAL last-thread event sensor for a preselected
+target, retained even after the parent reaps it; see
+[selected process exit](STARTUP_SELECTED_EXIT.md). That event remains separate.
+Revision 106 connects ONLY disk data from the revision 105 release provider to
+the opt-in recorder; it does not add final CPU or full coverage of short-lived
+processes. See [startup disk tail](STARTUP_DISK_TAIL.md).
 
-Resultado103: Linux139/139 sin skips+30repeticiones focales, MSVC10controlador
-simulado/denegacion sin backend, consumidor instalado relinkado exit0; build
-final sin warnings. El ejecutable NO esta en el prefijo SDK instalado.
-Fixture inicial esperaba enum not_measured para una metrica unknown; corregida
-expectativa a ausencia (sin cambiar el clasificador), log inicial preservado.
-Logs work/startup-recorder-*, riesgos historicos N03 no declarados corregidos.
+Revision 103 results: Linux 139/139 without skips plus 30 focused repetitions;
+10 MSVC simulated-controller/denial tests without a backend; relinked installed
+consumer exited 0; final build without warnings. The executable is NOT in the
+installed SDK prefix. The initial fixture expected the not_measured enum for an
+unknown metric; the expectation was corrected to absence (without changing the
+classifier), and the initial log was preserved. Logs: work/startup-recorder-*.
+Previously undeclared historical N03 risks were corrected.

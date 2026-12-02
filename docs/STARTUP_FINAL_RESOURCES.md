@@ -1,7 +1,7 @@
 # Selected Linux final accounting (internal)
 
 Update108: recorder integration now uses final scheduler CPU with a matching
-POSIX process CPU clock baseline; STARTUP_SCHEDULER_CPU.md. No conversion/mixing
+POSIX process CPU clock baseline; [scheduler cpu](STARTUP_SCHEDULER_CPU.md). No conversion/mixing
 with procfs ticks. All selected-release coverage limits below remain in force.
 
 Revision105, 2026-10-24. `LinuxStartupResourceCapture` is an INTERNAL opt-in
@@ -29,8 +29,8 @@ IO of already waited children propagated into signal.ioac; it is NOT exclusive
 physical IO caused by the app, and must not be added again to descendant IO.
 Cancelled writes are not subtracted. CPU does not add waited-child CPU. The CPU
 counter is NOT procfs utime+stime in USER_HZ: never subtract the existing
-StartupProcessSample CPU baseline from it. This provider does not currently
-have a matching running baseline/public observer integration.
+StartupProcessSample CPU baseline from it. Revision 105 had no matching running baseline or public observer integration.
+Update 108 adds compatible scheduler CPU accounting in the opt-in recorder path.
 
 The timestamp is kernel monotonic observation time at release, NOT time of
 last CPU use, exit entry or a std::steady_clock/time-namespace conversion.
@@ -80,6 +80,6 @@ Before owner reaps, pidfd exit must coexist with unknown totals; after owner ACK
 /proc is absent and retained totals/replay must still match. Unselected sentinel
 and fork-copy rejection must not mutate the selected parent's capture.
 
-I07 stays open: matching counter baselines, public recorder integration, early
+At revision 105, I07 remained open for matching counter baselines, public recorder integration, early
 unselected lifetimes, reliable automatic-startup attribution and durable coverage
 diagnostics remain. No new task IDs or partial closure credit.

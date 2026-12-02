@@ -1,95 +1,103 @@
-# A05: política de versiones y criterios para congelar ABI
+# A05: Version policy and criteria for freezing the ABI
 
-**Idioma:** Español · [English](SDK_VERSION_POLICY.en.md)
+**Language:** [Español](SDK_VERSION_POLICY.es.md) · English
 
-Revisión 169, 2026-11-06. El paquete sigue en **0.2.0**, C++20, biblioteca
-estática. No se ha publicado ni declarado 1.0. Esta política aplica a futuras
-entregas etiquetadas; un checkpoint de desarrollo no es una nueva versión.
+Revision 169, November 6, 2026. The package is still **0.2.0**, a C++20
+static library. Version 1.0 has not been announced or published. This policy
+applies to future tagged releases; a development checkpoint is not a release.
 
-## Qué debe cambiar con cada entrega
+## What to change for each release
 
-| Tipo de cambio | Ejemplos | Regla para una entrega 0.x |
+| Change | Examples | Rule for a 0.x release |
 | --- | --- | --- |
-| API de fuente o contrato incompatible | Renombrar un método, cambiar unidades, significado de cero/ausencia, identidad, permisos o alcance de una acción | Incrementar minor; anotar contrato previo, nuevo, migración y prueba. La firma por sí sola no define compatibilidad. |
-| ABI incompatible | Agregar/reordenar miembros de un struct público, cambiar tipos/align, firmas enlazadas, vtable o convenciones | Incrementar minor y exigir recompilar todos los consumidores. Un miembro agregado al final también puede cambiar tamaño y protocolo de llamada. |
-| Adición compatible | API opt-in separada sin alterar tipos, firmas ni comportamiento previo | Minor para nueva funcionalidad pública. Verificar el contrato previo; no inferir compatibilidad de que la adición compile. |
-| Corrección compatible | Restaurar conducta documentada sin cambiar contrato/ABI | Patch, registrar evidencia y límites. Si obliga a migrar datos/código, no clasificarla como compatible solo porque sea una corrección. |
-| Formato persistido | Cambiar estructura o semántica de un archivo de historial o startup | Revisar y versionar el formato por separado; documentar lectura, escritura, migración, pérdida y rollback según el formato. La versión del SDK no sustituye el número del archivo. |
+| Incompatible source API or contract | Renaming a method or changing units, the meaning of zero or absence, identity, permissions, or an action's scope | Bump the minor version. Document the old and new contracts, migration, and a test. A signature alone does not define compatibility. |
+| Incompatible ABI | Adding or reordering public struct members or changing types, alignment, linked signatures, vtables, or conventions | Bump the minor version and require all consumers to rebuild. Adding even a trailing member can change size and calling conventions. |
+| Compatible addition | A separate opt-in API that leaves existing types, signatures, and behavior unchanged | Bump the minor version for new public functionality. Verify the existing contract; successful compilation does not establish compatibility. |
+| Compatible fix | Restoring documented behavior without changing the contract or ABI | Bump the patch version and record the evidence and limits. If the fix requires data or code migration, do not classify it as compatible just because it is a fix. |
+| Persisted format | Changing the structure or semantics of a history or startup file | Review and version the format separately. Document reads, writes, migration, data loss, and rollback as applicable. The SDK version does not replace the file format version. |
 
-Un paquete publicado no se reemplaza por otros bytes bajo la misma identidad
-de distribución. Para checkpoints no publicados que todavía anuncian 0.2.0,
-identificar los artefactos con revisión, perfil de compilación y manifiesto.
-El paquete CMake mantiene `ExactVersion`; no se promete que todos los builds
-0.2.0 sean intercambiables. Headers y biblioteca del mismo SDK, toolchain y
-opciones compatibles; reconstruir al cambiar de SDK. No es necesario usar
-CMake en la aplicación GUI.
+Do not replace a published package with different bytes under the same
+distribution identity. For unpublished checkpoints that still report
+0.2.0, identify artifacts by revision, build profile, and manifest.
+The CMake package uses `ExactVersion`; that does not make all 0.2.0
+builds interchangeable. Use headers and the library from the same SDK,
+use compatible tools and flags, and rebuild when changing SDKs. The GUI
+application does not have to use CMake.
 
-## Tres verificaciones, tres alcances
+## Three checks with different scopes
 
-1. [Marcador de headers](SDK_HEADER_COMPATIBILITY.md): comprueba por enlace el
-   conjunto de headers marcado. No identifica cambios solo en implementación.
-2. [Línea base Linux](LINUX_ABI_BASELINE.md): compara contratos seleccionados y
-   tamaño/alineación bajo el perfil registrado. Igualdad no demuestra ABI completa.
-3. [Manifiesto del paquete](../tests/linux_delivery/sdk_payload_manifest.cmake):
-   SHA-256 de cada archivo instalado, por ruta relativa ordenada. Identifica
-   los bytes de una entrega local incluso si conserva versión y headers. No es
-   firma, autenticación, prueba de compilación reproducible ni garantía ABI.
+1. [Header marker](SDK_HEADER_COMPATIBILITY.md): verifies the marked header
+   set at link time. It does not identify implementation-only changes.
+2. [Linux baseline](LINUX_ABI_BASELINE.md): compares selected contracts and
+   size and alignment under the recorded profile. A match does not establish
+   complete ABI compatibility.
+3. [Package manifest](../tests/linux_delivery/sdk_payload_manifest.cmake):
+   records each installed file's SHA-256 digest by sorted relative path.
+   It identifies the bytes of a local release even if version and headers
+   are unchanged. It is not a signature, authentication, evidence of a
+   reproducible build, or an ABI guarantee.
 
-Para comprobar el manifiesto con el mismo paquete, usando un prefijo de SDK
-Linux dedicado y una carpeta de trabajo ya existente:
+To verify a manifest against the same package, use a dedicated Linux SDK
+prefix and an existing working directory. From this standalone repository:
 
 ```sh
 cmake -DSDK_PREFIX="$PWD/work/sdk-headers-167-linux" \
   -DAUDIT_OUTPUT="$PWD/work/linux-release-169" \
-  -P outputs/pcinsight/tests/linux_delivery/check_payload_manifest.cmake
+  -P tests/linux_delivery/check_payload_manifest.cmake
 ```
 
-La [prueba](../tests/linux_delivery/check_payload_manifest.cmake) registra el
-contenido, vuelve a compararlo y cambia el hash del `.a` **en una copia del
-manifiesto**, no en la biblioteca. La comparación debe rechazar esa fila. El
-script de lectura no instala ni ejecuta componentes. Un manifiesto anterior
-solo sirve como referencia si se conserva por un canal de confianza.
+The original audit ran the same script from the parent workspace, where
+its path was `outputs/pcinsight/tests/linux_delivery/check_payload_manifest.cmake`.
 
-## Cambios conocidos que motivan la política
+The [test](../tests/linux_delivery/check_payload_manifest.cmake) records
+the contents, compares them again, and changes the `.a` digest **in a copy
+of the manifest**, not in the library. The comparison must reject that row.
+The read-only script does not install or run SDK components. An earlier
+manifest is useful as a reference only if retained through a trusted channel.
 
-- [Historial de red Linux, revisión 100](LINUX_NETWORK_APP_HISTORY.md): se
-  amplió `SystemSnapshot`. Recompilar; no tratar el informe separado como parte
-  del acumulado CPU ni cambiar por esto el formato legacy.
-- [Selección de servicios, revisión 144](LINUX_SERVICE_SELECTION.md): se añadió
-  un campo a `SampleOptions`. Recompilar incluso si el caller no lo usa.
-- [Marcador opcional, revisión 167](SDK_HEADER_COMPATIBILITY.md): se añadió un
-  header y un símbolo; no cambió el layout existente. Usar el archivo estático
-  nuevo cuando se opta por la comprobación.
-- [Persistencia](HISTORY.md): no confundir el formato legacy con los almacenes
-  observados; ausencia y contador medido cero siguen siendo distintos.
+## Known changes that motivate the policy
 
-## Criterios antes de declarar 1.0
+- [Linux network history, revision 100](LINUX_NETWORK_APP_HISTORY.md):
+  expanded `SystemSnapshot`. Rebuild consumers. Do not treat the separate
+  report as part of cumulative CPU history or change the legacy format
+  on its account.
+- [Service selection, revision 144](LINUX_SERVICE_SELECTION.md): added a
+  field to `SampleOptions`. Rebuild even if the caller does not use it.
+- [Optional marker, revision 167](SDK_HEADER_COMPATIBILITY.md): added a
+  header and symbol without changing existing layouts. Use the new archive
+  when opting in to the check.
+- [Persistence](HISTORY.md): distinguish the legacy format from observed
+  history stores, and distinguish missing data from a measured zero counter.
 
-| Puerta | Evidencia exigida | Estado en esta revisión |
+## Criteria before declaring 1.0
+
+| Gate | Required evidence | Status at this revision |
 | --- | --- | --- |
-| Contrato público | Inventario de headers/símbolos estables, unidades, identidad, disponibilidad y efectos; cambios incompatibles con instrucciones de migración. Separar APIs experimentales sin prometerles estabilidad. | N03 tiene trazabilidad Linux, pero la auditoría global sigue abierta. |
-| Matriz ABI | Fijar perfiles soportados (arquitectura, compilador, STL, runtime y opciones). Baselines y comparaciones para esos perfiles: layouts relevantes, símbolos y vtables; pruebas con consumidores compilados contra la base anterior. | Hay sonda parcial de un perfil Linux y verificación del marcador Linux/MSVC; no hay matriz completa. |
-| Entrega y actualización | Instalar en prefijo limpio, enlazar consumidores, comprobar versión, huella y manifiesto, y probar compatibilidad de formatos/migraciones que se anuncien. | Auditoría Linux local comprobada; no equivalente a publicar una entrega. |
-| Alcance y aceptación | Validación real de lo anunciado, CI de los perfiles soportados, disposición explícita de requisitos abiertos y riesgos históricos. | N01, B08/G07/N02, K03/I07/L05 y los pendientes Windows no se cierran aquí. |
+| Public contract | Inventory stable headers, symbols, units, identity, availability, and effects. Document migrations for incompatible changes and separate experimental APIs without promising stability. | N03 has Linux traceability, but the global audit remains open. |
+| ABI matrix | Define supported architecture, compiler, STL, runtime, and option profiles. Record and compare relevant layouts, symbols, and vtables, and test consumers compiled against the previous baseline. | One Linux profile has a partial probe, and the marker was checked on Linux and MSVC. There is no complete matrix. |
+| Release and upgrades | Install in a clean prefix, link consumers, verify version, fingerprint, and manifest, and test advertised format compatibility and migrations. | The local Linux audit was verified; it is not equivalent to publishing a release. |
+| Scope and acceptance | Validate advertised behavior in real environments, run CI for supported profiles, and explicitly address open requirements and historical risks. | N01, B08/G07/N02, K03/I07/L05, and remaining Windows work are not closed here. |
 
-No fijar el ABI ni aflojar `ExactVersion` solo porque todas las pruebas
-locales pasen. Una futura compatibilidad binaria se anunciará únicamente para
-perfiles y superficies comprobados. A05 sigue en curso; no cambia el alcance
-Linux primero ni se infieren autorizaciones nuevas.
+Do not freeze the ABI or relax `ExactVersion` just because the local suite
+passes. Future binary compatibility will be announced only for verified
+profiles and surfaces. A05 remains in progress. This does not change the
+Linux-first scope or imply new authorizations.
 
-Revisiones 174–176: verificados [errores y disponibilidad](METRIC_AVAILABILITY.md),
-[unidades e identidad Linux](LINUX_SDK_UNITS_IDENTITY.md) y el rechazo de mezcla
-con comprobaciones en dos objetos del mismo ejecutable. La versión de paquete
-rechaza una versión diferente, pero no distingue dos artefactos del mismo
-0.2.0. El marcador tampoco cubre objetos sin la llamada, y la línea base de un
-perfil no equivale a comparar consumidores históricos en todos los perfiles.
-Estas comprobaciones no sustituyen el inventario de superficie que se prometerá
-estable ni la validación con las herramientas y opciones que se decida soportar.
+Revisions 174–176 verified [errors and availability](METRIC_AVAILABILITY.md),
+[Linux units and identity](LINUX_SDK_UNITS_IDENTITY.md), and rejection of
+mismatched markers when two objects in one executable call the check.
+Package version checks reject a different version but do not distinguish
+two artifacts reporting 0.2.0. The marker does not cover objects that omit
+the call, and a single-profile baseline is not a comparison of historical
+consumers across profiles. These checks do not replace an inventory of
+the stable surface or validation with the tools and options to be supported.
 
-Revisión 179: [inventario del SDK Linux](LINUX_SDK_SURFACE.md), 49 encabezados
-conciliados con fuente y paquete instalado. La clasificación por encabezado
-orienta al GUI; no congela todos los símbolos de la base candidata.
+Revision 179 recorded the [Linux SDK inventory](LINUX_SDK_SURFACE.md):
+49 headers reconciled against the source and installed package. Header
+classification guides GUI integration; it does not freeze every symbol
+in the candidate baseline.
 
-Verificación local: 54 archivos del SDK instalado, comparación positiva y
-rechazo del digest alterado, marcador 1/1, sonda ABI 3/3 y Linux 200/200.
-Evidencia `work/linux-release-169/`. Oficial 60/75=80%.
+Local verification: 54 installed SDK files, successful manifest comparison,
+rejection of the changed digest, 1/1 marker check, 3/3 ABI probes, and 200/200
+Linux tests. Evidence: `work/linux-release-169/`. The official count at
+this checkpoint was 60/75 (80%).

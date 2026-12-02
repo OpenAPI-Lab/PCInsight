@@ -1,10 +1,11 @@
-# Informe opt-in de respaldos Startup en Monitor/Sampler
+# Opt-in Startup backup report in Monitor/Sampler
 
-Revision45, 2026-10-19. `SampleOptions::include_windows_startup_file_backups`
-(false por defecto) solicita el listado explicito de archivos retirados.
-`SystemSnapshot::windows_startup_file_backups` contiene el mismo Metric con
-WindowsStartupFileBackup (nombre UTF-8 + registration). No se mezcla con
-startup_entries ni windows_run_registrations; las tres opciones son independientes.
+Revision 45, 2026-10-19. `SampleOptions::include_windows_startup_file_backups`
+(false by default) requests the explicit list of removed files.
+`SystemSnapshot::windows_startup_file_backups` holds the same Metric of
+WindowsStartupFileBackup entries (UTF-8 name and registration). It is not
+merged with startup_entries or windows_run_registrations; the three options
+are independent.
 
 ```cpp
 pcinsight::SampleOptions options;
@@ -14,80 +15,87 @@ auto snapshot = monitor.sample(options);
 const auto& report = snapshot.windows_startup_file_backups;
 if (report.value) {
     for (const auto& item : *report.value) {
-        // Mostrar item.name y item.registration.state.
-        // Restaurar SOLO tras consentimiento mediante la API de control separada.
+        // Display item.name and item.registration.state.
+        // Restore ONLY after consent through the separate control API.
     }
 }
-// Para muestreo continuo, pasar las mismas opciones al constructor de Sampler.
+// For continuous sampling, pass the same options to the Sampler constructor.
 ```
 
-Con la opcion desactivada no se invoca el proveedor de respaldos: Metric sin
-valor, Support::unsupported y nota "disabled". No es una lista vacia medida.
-Al activarla se conserva valor/soporte/nota del proveedor, incluidos errores,
-permission_required y lista vacia conocida; no se reutiliza un informe anterior.
-En Linux/otros sistemas el proveedor declara unsupported/requires Windows.
-Un fallo representado por Metric no invalida por si solo los demas campos del
-snapshot. Excepciones de asignacion u otros fallos del muestreo conservan el
-contrato general de Monitor/Sampler; no se convierten en una consulta exitosa.
+When the option is off, the backup provider is not called: the Metric has
+no value, Support::unsupported, and the note "disabled". This is not a
+measured empty list. When enabled, the provider's value, support, and note
+are preserved, including errors, permission_required, and a known empty
+list. Previous reports are not reused. On Linux and other systems, the
+provider reports unsupported/requires Windows. A failure represented by a
+Metric does not by itself invalidate other snapshot fields. Allocation
+exceptions and other sampling failures follow the general Monitor/Sampler
+contract; they do not become successful queries.
 
-No crea carpetas, mueve/restaura archivos, pide UAC, consulta Run/KTM, ejecuta
-aplicaciones ni cambia StartupApproved. Es metadato de una fuente particular,
-no estado efectivo enabled/disabled de Windows ni garantia de lanzamiento.
-Mantiene alcance local-drive/current-user, limites, estimated/no atomicidad y
-restricciones del [proveedor](WINDOWS_STARTUP_FILE_CONTROL.md).
-No es una implementacion de auditoria de acciones ni de botones genericos.
+The report does not create folders, move or restore files, request UAC,
+query Run/KTM, run apps, or change StartupApproved. It is metadata from
+one source, not Windows effective enabled/disabled status or a launch
+guarantee. It retains the [provider's](WINDOWS_STARTUP_FILE_CONTROL.md)
+local-drive/current-user scope, limits, estimated support, non-atomic
+behavior, and restrictions. It does not implement action auditing or
+generic buttons.
 
-## Propiedad, muestreo y compatibilidad
+## Ownership, sampling, and compatibility
 
-Cada snapshot posee sus vectores/strings; desactivar muestras posteriores o
-cambiar una copia obtenida por el caller no modifica snapshots anteriores ni
-el estado interno de Sampler. latest/history/latest_timed/timed_history contienen
-el informe en memoria como parte del snapshot. La ventana monotona de60s y sus
-limites de capacidad no cambian. No se añade persistencia: HistoryStore,
-WindowsHistoryStore y sus formatos/merge siguen sin serializar estos respaldos.
+Each snapshot owns its vectors and strings. Disabling later samples or
+changing a caller-owned copy does not alter earlier snapshots or Sampler's
+internal state. latest/history/latest_timed/timed_history hold the report
+in memory as part of the snapshot. The monotonic 60-second window and its
+capacity limits are unchanged. No persistence is added: HistoryStore,
+WindowsHistoryStore, their formats, and merge logic still do not
+serialize these backups.
 
-La enumeracion puede ser costosa y cada muestra retiene sus propios metadatos
-(hasta16MiB de texto del proveedor, mas overhead). Usar una cadencia/capacidad
-apropiada para el GUI; no se incorpora cache, deduplicacion compartida ni refresco
-independiente por grupo. Tampoco hay timeout duro para llamadas nativas. Una
-muestra combina consultas secuenciales: captured_at no certifica un instante
-atomico de todos los datos. Sampler trabaja en su hilo, sin transferir de forma
-implicita un contexto de impersonacion del hilo caller. No usar filas entre
-cuentas como autorizacion de una accion.
+Enumeration can be expensive, and each sample retains its own metadata
+(up to 16 MiB of provider text plus overhead). Use a sampling interval
+and capacity appropriate for the GUI. There is no cache, shared
+deduplication, or independent per-group refresh. Native calls have no
+hard timeout. A sample combines sequential queries; captured_at does not
+establish an atomic instant for all data. Sampler works on its own thread
+without implicitly transferring the calling thread's impersonation
+context. Do not use rows across accounts as action authorization.
 
-**Cambio de layout0.x:** se agregan campos al final de SystemSnapshot y SampleOptions.
-Recompilar/relinkar biblioteca y TODOS sus consumidores juntos; no mezclar
-objetos/bibliotecas antiguos con headers nuevos ni usar sizeof como formato
-persistente. No se promete ABI binaria estable0.x. Los tipos del proveedor se
-mueven a types.hpp sin cambiar su definicion/layout; el header de control sigue
-incluyendolos. No hay nuevos metodos virtuales, acciones ni cambios de formatos
-persistidos. A05 (revision API/ABI1.0) sigue pendiente.
+**0.x layout change:** fields are appended to SystemSnapshot and
+SampleOptions. Rebuild and relink the library and ALL its consumers
+together. Do not mix old objects/libraries with new headers or use sizeof
+as a persistence format. There is no stable 0.x binary ABI guarantee.
+Provider types move to types.hpp without changing definitions or layouts;
+the control header still includes them. No new virtual methods, actions,
+or persisted-format changes. A05 (1.0 API/ABI review) remains pending.
 
-## Evidencia
+## Evidence
 
-tests/windows_startup_file_monitor.cpp, portable: proveedor interno inyectado
-para comprobar que opt-out no lo invoca, lista positiva/empty/error sin coercion,
-proveedor ausente, limpieza de valor previo y ownership. Monitor nativo read-only
-opt-in/out independiente y Sampler con deadline5s para obtener una muestra,
-latest/history/timed_history y copias independientes. No afirma positivos de
-respaldos reales del usuario si su almacen esta vacio/inaccesible.
+Portable tests/windows_startup_file_monitor.cpp injects the internal
+provider to verify that opt-out skips it, populated/empty/error reports
+are preserved without coercion, missing providers are handled, old values
+are cleared, and ownership is maintained. Native read-only Monitor tests
+cover independent opt-in and opt-out. Sampler tests allow five seconds
+to obtain a sample and cover latest/history/timed_history and independent
+copies. They do not claim a positive result for real user backups if the
+user store is empty or inaccessible.
 
-tests/windows_startup_file_control.cpp: el mismo llenado del informe recibe un
-proveedor nativo redirigido a fixture privada con respaldo real, confirma fila/
-identidad y desactiva sin tocar el archivo. No se modifica el inicio automatico
-real. El consumidor instalado compila/enlaza los nuevos campos/opcion e invoca
-Monitor sin acciones. Linux comprueba el stub y sus regresiones propias, no el
-proveedor Windows. Logs work/startup-backup-monitor-*.log. No equivale a CI remota
-ni a validacion de otros filesystems/arquitecturas.
+tests/windows_startup_file_control.cpp feeds the same report-building
+code with a native provider redirected to a private fixture with a real
+backup. It confirms the row and identity, then disables the report
+without touching the file. Real startup settings are unchanged. The
+installed consumer builds and links the new fields and option and calls
+Monitor without actions. Linux checks the stub and its own regressions,
+not the Windows provider. Logs: work/startup-backup-monitor-*.log.
+This is not remote CI or validation of other filesystems or architectures.
 
-Resultado Release: Windows124/124 y Linux109/109;20repeticiones por cada una de
-las2pruebas Windows (monitor/control,40ejecuciones) y20del monitor en Linux.
-Consumidores instalados ambos recompilados/relinkados/ejecutados exit0.
-La compilacion inicial e incremental WSL emitieron Clock skew por archivos
-compiler_depend.make con mtime0.1-0.2s futuro; logs originales conservados,
-sin tocar reloj/configuracion ni ocultar el aviso. Ver tambien la ultima pasada
-work/startup-backup-monitor-settled-build-linux.log; no atribuir causa interna
-del desfase ni confundir un aviso de make con un error de compilacion C++.
-La ultima pasada settled termino exit0, sin warnings ni recompilaciones/enlaces
-adicionales; las suites finales validan los mismos binarios. Windows tambien
-compilo sin warnings. El aviso previo no se borro de sus logs.
+Release: Windows 124/124 and Linux 109/109. Twenty repetitions of each of
+the two Windows tests (monitor/control, 40 runs) and twenty of the Linux
+monitor test. Both installed consumers were rebuilt, relinked, and run
+with exit code 0. The initial and incremental WSL builds reported Clock
+skew for compiler_depend.make files with mtime 0.1–0.2 seconds in the
+future. Original logs were retained without changing the clock or
+configuration or hiding the warning. See the last
+work/startup-backup-monitor-settled-build-linux.log as well. No internal
+cause for the skew is claimed, and a make warning is not a C++ compilation
+error. The final settled pass exited 0 without warnings or additional
+compilation or linking; the final suites validate the same binaries.
+Windows also built without warnings. The earlier warning remains in its logs.

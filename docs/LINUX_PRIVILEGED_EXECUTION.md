@@ -1,102 +1,123 @@
-# L05 — ejecución cerrada, opt-in y sin reintentos
+# L05 — restricted execution, opt-in and without retries
 
-Revision153, 2026-11-02. Flujo interno implementado y probado con gestor simulado.
-OFF por defecto, no instalado/registrado, no conectado a SystemActions o Monitor.
-L05 sigue E: no aceptación real de polkit/root/helper ni despliegue endurecido.
+Revision 153, 2026-11-02. Internal flow implemented and tested with a simulated
+manager. OFF by default, not installed or registered, and not connected to
+SystemActions or Monitor. L05 remains E: there is no real polkit, root, or
+helper acceptance, and no hardened deployment.
 
-## Dos métodos distintos
+## Two separate methods
 
-El decoder cerrado se comparte sin ampliar el payload: path /org/pcinsight/Helper,
-interfaz org.pcinsight.Helper1, firma uusb, versión1/op1..3/unit/intent, sin campos
-de identidad/UID/actionID/comando. AuthorizeSystemService sigue solo observando:
-NUNCA llama al gestor, aunque esté habilitado el switch de ejecución. El nuevo
-execute_owned_privileged_request solo admite ControlSystemService del dispatch
-actual. No acepta un reporte previo como grant ni reutiliza autorización guardada.
+The restricted decoder is shared without expanding the payload: path
+/org/pcinsight/Helper, interface org.pcinsight.Helper1, signature uusb, version 1,
+operation 1–3, unit, and intent. There are no identity, UID, actionID, or command
+fields. AuthorizeSystemService still only observes authorization: it NEVER
+calls the manager, even when execution is enabled. The new
+execute_owned_privileged_request accepts only ControlSystemService from the
+current dispatch. It neither accepts an earlier report as a grant nor reuses
+saved authorization.
 
-PrivilegedExecutionGate es configuración INTERNA del mecanismo, no payload:
-enabled=false, permit_interaction=false y Manager UID sin configurar por defecto.
-Atomic flag rechaza ejecución solapada/reentrante; no sustituye la serialización
-del bus ni hace seguro usar/cerrar el mismo objeto desde varios hilos a la vez.
-El guard se libera también ante error. No hay shell, argv, entorno ni método
-arbitrario del cliente; únicamente StartUnit, StopUnit y RestartUnit.
+PrivilegedExecutionGate is INTERNAL mechanism configuration, not payload:
+enabled=false, permit_interaction=false, and no configured Manager UID by
+default. An atomic flag rejects overlapping or reentrant execution. It does
+not replace bus serialization or make it safe to use or close the same object
+from multiple threads at once. The guard is released on errors too. No shell,
+argv, environment, or arbitrary client method is accepted; only StartUnit,
+StopUnit, and RestartUnit are supported.
 
-## Flujo por solicitud
+## Per-request flow
 
-1. Switch/UID/reentrancia y decoder/preflight con copia de política/rules actuales.
-2. Conexión propia y contexto de identidad nativo exactos, con generación de política.
-3. GetNameOwner del Manager y UID desde el broker; nombre único distinto del
-   solicitante y Authority, UID configurado. No activación/búsqueda alternativa.
-4. Autorización NUEVA con subject de transporte y solicitud congelada. Coordinador
-   aplica rechazo estricto; callbacks observan contexto/gate/política/conexión.
-5. Reobservación del Manager/caller y comprobaciones de vigencia antes del envío.
-6. Mensaje al OWNER ÚNICO ya verificado, método cerrado según operación, unidad
-   literal y modo fijo replace; autostart0 y flag interactivo del mensaje0.
-7. Último chequeo de switch/config/política/conexión, UN sd_bus_call de hasta5s.
-8. Reply tipo/sender/firma o/cookie correlacionados, cuerpo completo y job path
-   numérico bajo /org/freedesktop/systemd1/job/, hasta1024 bytes. Revalida contexto.
+1. Check the switch, UID, and reentrancy, then decode and run preflight with a
+   copy of the current policy and rules.
+2. Require the owned connection and exact native identity context, including
+   the policy generation.
+3. Query the broker for the Manager's owner with GetNameOwner and for its UID.
+   Require the configured UID and a unique name distinct from the requester
+   and Authority. No activation or alternate lookup.
+4. Obtain NEW authorization with the transport subject and frozen request.
+   The coordinator applies strict rejection rules; callbacks observe context,
+   gate, policy, and connection.
+5. Reobserve the Manager and caller and check current validity before sending.
+6. Build the message for the verified UNIQUE OWNER, with a fixed method for
+   the operation, the literal unit, and fixed replace mode. Autostart and the
+   message's interactive flag are both zero.
+7. Check switch, configuration, policy, and connection one last time. Make
+   ONE sd_bus_call with a timeout of up to five seconds.
+8. Check reply type, sender, exact o signature, matching cookie, complete
+   body, and a numeric job path under /org/freedesktop/systemd1/job/ up to
+   1,024 bytes. Revalidate context.
 
-Un job receipt correlacionado significa job_queued, NO servicio arrancado/parado,
-éxito final o job completado. No se usa el resultado de observación como ticket
-reutilizable ni se afirma consentimiento humano por el bit de intención.
+A correlated job receipt means job_queued, NOT that the service started or
+stopped, that the action succeeded, or that the job completed. An authorization
+observation is not a reusable ticket, and the intent bit is not proof of
+human consent.
 
-## Resultados honestos y frontera de concurrencia
+## Outcome reporting and concurrency limits
 
-Antes de dispatch_attempted, un rechazo/fallo implica que este flujo no intentó
-el envío al Manager. Desde justo antes de invocar sd_bus_call, cualquier error,
-respuesta inválida o cambio de contexto se informa dispatch_unknown: la operación
-PUDO ejecutarse. No se asegura ausencia de efectos, no se reintenta ni se hace
-rollback/cancelación automática. El GUI deberá tratar la incertidumbre como tal,
-no como fallo seguro que autorice un retry invisible.
+Before dispatch_attempted, rejection or failure means this flow did not try
+to send the request to the Manager. From immediately before sd_bus_call onward,
+any error, invalid reply, or context change is reported as dispatch_unknown:
+the operation MAY have run. The flow does not guarantee absence of effects,
+retry, or automatically roll back or cancel. The GUI must show uncertainty
+as such, not treat it as a definite failure that permits a hidden retry.
 
-El chequeo final NO es una transacción atómica distribuida con polkit, cambios
-de política, desconexión del cliente o systemd. Un cambio posterior a esa frontera
-no cancela una operación en vuelo. Los postchequeos pueden detectar cambios pero
-NO deshacerlos. Revocación/invalidation inmediata/atómica, hard deadline agregado,
-rate/queue limiting, cierre operativo de jobs y endurecimiento del proceso siguen
-pendientes antes de afirmar seguridad de un helper desplegado. Tampoco hay
-aislamiento de dependencias/Conflicts de una unidad: la allowlist restringe el
-target literal, no todos los efectos de un job systemd configurado por el admin.
+The final check is NOT a distributed atomic transaction with polkit, policy
+changes, client disconnection, or systemd. A change after that boundary does
+not cancel an operation in flight. Post-checks can detect changes but cannot
+undo them. Immediate atomic revocation/invalidation, a hard aggregate
+deadline, rate and queue limits, job completion tracking, and process
+hardening remain pending before a deployed helper can be called secure.
+Unit dependencies and Conflicts are not isolated: the allowlist restricts
+the literal target, not every effect of an administrator-configured systemd job.
 
-Implementación privada en src/linux_privileged_identity.cpp reutiliza el ABI y
-consultas ya validados; contrato en src/linux_privileged_execution.hpp. No se
-exportan headers SDK, cambian layouts/formatos ni habilitan rutas existentes.
+The private implementation in src/linux_privileged_identity.cpp reuses the
+validated ABI and queries. The contract is in src/linux_privileged_execution.hpp.
+No SDK headers are exported, layouts or formats changed, or existing paths
+enabled.
 
-## Evidencia153
+## Revision 153 evidence
 
-Actualización154: [seguimiento asíncrono](LINUX_PRIVILEGED_JOBS.md) añade match y
-Subscribe antes de dispatch, recibo uint32 canónico, datos consultables sin tocar
-bus desde otro hilo y deadline/limpieza acotados. job_queued sigue siendo recibo,
-no finalización: el objeto job da el resultado observado. Evidencia153 histórica.
+Update 154: [asynchronous job tracking](LINUX_PRIVILEGED_JOBS.md) adds a match
+rule and Subscribe before dispatch, a canonical uint32 receipt, results that
+can be queried without touching the bus from another thread, and bounded
+deadlines and cleanup. job_queued is still a receipt, not completion; the job
+object supplies the observed result. Revision 153 evidence is historical.
 
-tests/linux_privileged_execution.cpp comprueba defaults de mecanismo/decoder y
-fallback portable. tests/linux_privileged_receiver.cpp amplía el broker privado
-REAL/libsystemd REAL: cuarta conexión y thread con Manager SIMULADO, además de
-Authority SIMULADA. Ningún servicio real se lanza/detiene/reinicia: el Manager
-solo verifica método/unit/mode, incrementa contadores y devuelve respuestas.
+tests/linux_privileged_execution.cpp checks mechanism and decoder defaults
+and portable fallback. tests/linux_privileged_receiver.cpp extends the REAL
+private broker and libsystemd setup with a fourth connection and a thread
+running a SIMULATED Manager alongside the SIMULATED Authority. No real
+service is started, stopped, or restarted. The Manager only verifies
+method, unit, and mode, increments counters, and returns replies.
 
-Cada recorrido:41 solicitudes al receptor,20 checks de Authority,8 llamadas al
-Manager simulado. Casos nuevos: OFF defecto, UID no configurado, busy, op inválida,
-unidad fuera de lista, falta de intención, campo UID extra, Manager UID erróneo,
-denegación sin dispatch, start/stop/restart encolados, endpoint auth-only sin
-dispatch aun enabled, invalidación durante auth sin acción, job path inválido,
-firma incorrecta, política invalidada desde Manager tras la aceptación simulada,
-error D-Bus tras aceptación simulada y recuperación final. Todos los casos de
-respuesta desconocida tienen un solo incremento Manager y dispatch_attempted,
-sin receipt ni retry. Conserva revocación del ancla152 y FD/cleanup privados.
+Each run uses 41 receiver requests, 20 Authority checks, and eight calls to
+the simulated Manager. New cases: default off, unconfigured UID, busy state,
+invalid operation, unlisted unit, missing intent, extra UID field, wrong
+Manager UID, denial without dispatch, queued start/stop/restart, an
+authorization-only endpoint that does not dispatch even when enabled,
+invalidation during authorization without action, invalid job path,
+incorrect signature, policy invalidated by the Manager after simulated
+acceptance, D-Bus error after simulated acceptance, and final recovery.
+Every unknown-reply case records exactly one Manager increment and
+dispatch_attempted, with no receipt or retry. Revision 152 anchor revocation
+and private FD and cleanup checks remain.
 
-Linux181/181 y110 ejecuciones L05 (11tests10 veces,10brokers), MSVC20 defaults/
-argumentos/fallback, dos consumidores SDK reinstalados/relinkados exit0. Clockskew
-inicial del build completo preservado; incremental final limpio y suite final181
-sin tocar reloj/mtime. work/privileged-execution-*. No polkitd/busdelhost/dialogos/
-elevación/serviciosreales/instalación/activación/aceptación/CI remota.
+Linux 181/181 and 110 L05 runs (11 tests repeated ten times, including ten
+broker runs); 20 MSVC defaults/arguments/fallback runs; and two reinstalled
+and relinked SDK consumers exiting 0. Initial full-build clock-skew warnings
+were retained. The final incremental build and 181-test suite were clean
+without changing clocks or mtimes. Logs: work/privileged-execution-*.
+No polkitd, host bus, prompts, elevation, real services, installation,
+activation, real-world acceptance, or remote CI.
 
-Siguiente unidad: límites del receptor y seguimiento de jobs sin confundir envío
-con finalización; despliegue/cargador/polkit reales pendientes. No instalar/activar/
-elevar ni actuar sobre servicios reales sin autorización específica. OpenRC148
-solo control explícito intacto; SysV/K03/I07/UAC conservados.
-Conteo oficial C60/E10/P3/B2+3X excluidas:60/75=80%,15/75=20% abiertas.
+Next at this checkpoint: receiver limits and job tracking, keeping dispatch
+separate from completion. Real deployment, loader, and polkit work remain
+pending. Do not install, activate, elevate, or act on real services without
+specific authorization. OpenRC revision 148 stays limited to explicit
+control; SysV/K03/I07/UAC are unchanged. Official count: C60/E10/P3/B2 plus
+three excluded X; 60/75 = 80% closed and 15/75 = 20% open.
 
-Fuentes primarias: [Manager systemd](https://www.freedesktop.org/software/systemd/man/latest/org.freedesktop.systemd1.html)
-y [sd_bus_call](https://www.freedesktop.org/software/systemd/man/latest/sd_bus_call.html).
-El gate, protocolo del helper y política conservadora de incertidumbre son
-contratos PCInsight, no una réplica de toda política de systemd/polkit.
+Primary sources:
+[systemd Manager](https://www.freedesktop.org/software/systemd/man/latest/org.freedesktop.systemd1.html)
+and [sd_bus_call](https://www.freedesktop.org/software/systemd/man/latest/sd_bus_call.html).
+The gate, helper protocol, and conservative uncertainty policy are PCInsight
+contracts, not replicas of all systemd or polkit policies.

@@ -1,56 +1,58 @@
-# PCInsight 0.2: entrega local para Linux
+# PCInsight 0.2: local Linux delivery
 
-SDK de lectura y acciones explícitas para integrar en un programa C++20. Esta
-entrega local no incluye GUI, no declara ABI 1.0 y no se ha publicado en GitHub.
-El perfil ensayado es Ubuntu WSL x86-64 con GCC 13.3 y biblioteca estática Release.
+An SDK for reading system data and performing explicit actions from a C++20
+program. This local delivery did not include the GUI, declare a 1.0 ABI, or
+constitute a GitHub release. The tested profile was Ubuntu WSL x86-64 with
+GCC 13.3 and a Release static library.
 
-**Entrega consolidada de referencia: revisión 230.** Los paquetes
-`pcinsight-sdk-0.2.0-linux-x86_64-gcc13-r230.tar.gz` y
-`pcinsight-sdk-0.2.0-linux-x86_64-clang18-r230.tar.gz` sustituyen los paquetes
-anteriores descritos más abajo. Cada uno tiene su propio `SHA256SUMS`.
-En WSL: GCC 201/201 con recorder de prueba activado y Clang 198/198 sin él;
-ambos pasaron las 13 pruebas de entrega, el marcador y los consumidores directos.
-La extracción y el manifiesto se verificaron para ambos paquetes. Se conservaron
-avisos de marcas de tiempo y un aviso GCC de retorno de `write` ignorado en el
-test noexec; no se declara compilación libre de advertencias ni CI remota.
+**Consolidated reference delivery: revision 230.** The
+`pcinsight-sdk-0.2.0-linux-x86_64-gcc13-r230.tar.gz` and
+`pcinsight-sdk-0.2.0-linux-x86_64-clang18-r230.tar.gz` packages supersede the
+earlier packages described below. Each has its own `SHA256SUMS`. In WSL,
+GCC passed 201/201 tests with the test recorder enabled, and Clang passed
+198/198 without it. Both passed all 13 delivery tests, the header marker
+check, and the direct consumer checks. Extraction and manifests were
+verified for both packages. Timestamp warnings and a GCC warning about an
+ignored `write` return value in the noexec test were retained. These results
+do not establish a warning-free build or remote CI.
 
-**Actualización Clang 236:** `pcinsight-sdk-0.2.0-linux-x86_64-clang18-r236.tar.gz`
-incluye los diagnósticos posteriores de consulta IP y permisos. Su manifiesto,
-extracción y SHA-256 se verificaron; el consumidor normal y la prueba de
-denegación se ejecutaron contra la copia extraída. No sustituye la evidencia
-de suite completa de r230. La revisión GCC237
-(`pcinsight-sdk-0.2.0-linux-x86_64-gcc13-r237.tar.gz`) incorpora los mismos
-diagnósticos; la consulta normal y la denegación se probaron desde su extracción.
-Los 50 encabezados instalados coinciden entre GCC237 y Clang236.
+**Clang update 236:** `pcinsight-sdk-0.2.0-linux-x86_64-clang18-r236.tar.gz`
+includes later diagnostics for IP queries and permissions. Its manifest,
+extraction, and SHA-256 were verified, and both the normal consumer and the
+denial test ran against the extracted copy. This does not replace the
+full-suite evidence from r230. GCC revision 237
+(`pcinsight-sdk-0.2.0-linux-x86_64-gcc13-r237.tar.gz`) includes the same
+diagnostics. Normal queries and denial were tested against its extracted copy.
+The 50 installed headers match between GCC 237 and Clang 236.
 
-**Verificación local, revisión 181:** desde un build Release existente, instalación
-en un prefijo nuevo; suite Linux 200/200, ejemplos instalados 12/12, prueba de
-marcador 1/1, mezcla de marcadores rechazada, manifiesto comprobado y consumidor
-directo con g++ ejecutado correctamente.
+**Local verification, revision 181:** An existing Release build was installed
+to a new prefix. The Linux suite passed 200/200, installed examples passed
+12/12, and the marker test passed 1/1. Mixed markers were rejected, the
+manifest was verified, and the direct g++ consumer ran successfully.
 
-## Integrar y verificar
+## Integration and verification
 
-1. Para integrar el SDK sin CMake en tu aplicación, usa el [ejemplo con g++](LINUX_SDK_SURFACE.md#consumidor-mínimo-de-lectura-verificado). Usa los headers y la biblioteca de la misma entrega y recompila al cambiar de SDK.
-2. Para mostrar métricas, sigue el [contrato de disponibilidad](METRIC_AVAILABILITY.md) y la [guía de unidades e identidad](LINUX_SDK_UNITS_IDENTITY.md). Un dato ausente no es cero; una acción rechazada no autoriza un fallback.
-3. Para repetir la verificación desde un árbol Release ya compilado, sigue la [guía de pruebas de entrega Linux](LINUX_CI.md). El script instala solo en un prefijo local nuevo, comprueba el manifiesto y prueba consumidores del SDK.
+1. To integrate the SDK without CMake in your application, use the [g++ example](LINUX_SDK_SURFACE.md#verified-minimal-read-only-consumer). Use the headers and library from the same delivery, and rebuild when changing SDKs.
+2. To display metrics, follow the [availability contract](METRIC_AVAILABILITY.md) and the [units and identity guide](LINUX_SDK_UNITS_IDENTITY.md). Missing data is not zero, and denial of an action does not authorize a fallback.
+3. To repeat verification from an already compiled Release tree, follow the [Linux delivery test guide](LINUX_CI.md). The script installs only to a new local prefix, checks the manifest, and tests SDK consumers.
 
-### Usar el SDK comprimido
+### Using the compressed SDK
 
-Para crear un paquete local desde un prefijo ya verificado por el script de
-entrega, usa su `sdk-payload.txt` y una carpeta de salida nueva, fuera del SDK:
+To make a local package from a prefix already verified by the delivery script,
+use its `sdk-payload.txt` and a new output directory outside the SDK:
 
 ```sh
 bash scripts/package-linux-sdk.sh /ruta/sdk /ruta/sdk-payload.txt /ruta/salida-nueva \
   pcinsight-sdk-0.2.0-linux-x86_64-gcc13-r216.tar.gz
 ```
 
-El script solo empaqueta los archivos del manifiesto, compara el contenido tras
-extraerlo y genera `SHA256SUMS`. No instala ni publica.
-Rechaza escribir dentro del SDK de origen, incluso si la carpeta padre se
-alcanza mediante un enlace simbólico; la salida debe ser una carpeta nueva.
+The script packages only the files listed in the manifest, compares their
+contents after extraction, and generates `SHA256SUMS`. It neither installs
+nor publishes anything. It refuses to write inside the source SDK, even
+when the parent is reached through a symlink. The output directory must be new.
 
-Si recibes el paquete local de revisión 194, coloca el `.tar.gz` y `SHA256SUMS`
-en el mismo directorio. Verifica el hash y extrae en un directorio nuevo:
+If you receive the local revision 194 package, put the `.tar.gz` and
+`SHA256SUMS` in the same directory. Verify the hash and extract to a new directory:
 
 ```sh
 sha256sum -c SHA256SUMS
@@ -58,65 +60,66 @@ mkdir pcinsight-extracted
 tar -xzf pcinsight-sdk-0.2.0-linux-x86_64-gcc13-r194.tar.gz -C pcinsight-extracted
 ```
 
-Usa `pcinsight-extracted/sdk` como prefijo. El archivo contiene solo el SDK
-instalado, incluido su aviso MIT; no contiene GUI, logs ni informes de hardware.
-El hash comprueba integridad, no autenticidad. Que el paquete se pueda mover de
-carpeta no implica compatibilidad binaria con todas las distribuciones.
+Use `pcinsight-extracted/sdk` as the prefix. The archive contains only the
+installed SDK, including its MIT notice. It contains no GUI, logs, or
+hardware reports. The hash verifies integrity, not authenticity. Moving
+the package to another directory does not imply binary compatibility
+across all distributions.
 
-El paquete local `pcinsight-sdk-0.2.0-linux-x86_64-clang18-r206.tar.gz` se
-verifica del mismo modo con su propio `SHA256SUMS`. Incluye la corrección de
-identidad de IP y se probó con el ejemplo Performance compilado con Clang.
-La revisión 210 (`pcinsight-sdk-0.2.0-linux-x86_64-clang18-r210.tar.gz`) añade
-lectura directa de direcciones por índice y sustituye a la 206 para ese perfil.
-Se comprobó su propio SHA-256 y el ejemplo Performance contra el SDK instalado.
-La revisión 214 (`pcinsight-sdk-0.2.0-linux-x86_64-clang18-r214.tar.gz`) añadió
-la comprobación del nombre e índice de
-red; el manifiesto y el ejemplo Performance se verificaron tras extraerlo en
-otro prefijo.
+The local `pcinsight-sdk-0.2.0-linux-x86_64-clang18-r206.tar.gz` package is
+verified the same way with its own `SHA256SUMS`. It includes the IP identity
+fix and was tested with the Performance example built with Clang.
+Revision 210 (`pcinsight-sdk-0.2.0-linux-x86_64-clang18-r210.tar.gz`) adds direct
+address reads by index and replaces revision 206 for that profile. Its own
+SHA-256 and the Performance example against the installed SDK were checked.
+Revision 214 (`pcinsight-sdk-0.2.0-linux-x86_64-clang18-r214.tar.gz`) added
+network name and index checks. Its manifest and the Performance example
+were verified after extraction to another prefix.
 
-La revisión 228 (`pcinsight-sdk-0.2.0-linux-x86_64-clang18-r228.tar.gz`) sustituye
-a la 214 como paquete Clang más reciente e incluye `linux_network_addresses.hpp`.
-El consumidor de esa API se compiló y ejecutó contra la copia extraída.
+Revision 228 (`pcinsight-sdk-0.2.0-linux-x86_64-clang18-r228.tar.gz`) supersedes
+214 as the newer Clang package and includes `linux_network_addresses.hpp`.
+That API's consumer was compiled and run against the extracted copy.
 
-Para GCC 13, `pcinsight-sdk-0.2.0-linux-x86_64-gcc13-r216.tar.gz` sustituye al
-paquete 194. Incluye lectura por índice, comprobación de identidad y etiquetas
-CAN/IP/GRE. Usa su propio `SHA256SUMS` y no mezcles prefijos GCC y Clang.
+For GCC 13, `pcinsight-sdk-0.2.0-linux-x86_64-gcc13-r216.tar.gz` replaces the
+revision 194 package. It includes reads by index, identity checks, and
+CAN/IP/GRE labels. Use its own `SHA256SUMS` and do not mix GCC and Clang prefixes.
 
-## Alcance que puede consumir el GUI
+## What the GUI can consume
 
-| Panel | Contrato y límites |
+| Panel | Contract and limits |
 | --- | --- |
-| Rendimiento | [CPU, memoria, discos, red y GPU](LINUX_PERFORMANCE_REQUIREMENTS.md) |
-| Procesos y detalles | [Identidad, métricas y acciones](LINUX_PROCESS_REQUIREMENTS.md) |
-| Historial | [Contadores observados y límites de atribución](LINUX_APP_HISTORY_REQUIREMENTS.md) |
-| Inicio | [Entradas, cambios explícitos e impacto](LINUX_STARTUP_REQUIREMENTS.md) |
-| Usuarios | [Sesiones, recursos y controles](LINUX_USERS_REQUIREMENTS.md) |
-| Servicios | [Inventario y operaciones por proveedor](LINUX_SERVICES_REQUIREMENTS.md) |
+| Performance | [CPU, memory, disks, network, and GPU](LINUX_PERFORMANCE_REQUIREMENTS.md) |
+| Processes and details | [Identity, metrics, and actions](LINUX_PROCESS_REQUIREMENTS.md) |
+| History | [Observed counters and attribution limits](LINUX_APP_HISTORY_REQUIREMENTS.md) |
+| Startup | [Entries, explicit changes, and impact](LINUX_STARTUP_REQUIREMENTS.md) |
+| Users | [Sessions, resources, and controls](LINUX_USERS_REQUIREMENTS.md) |
+| Services | [Inventory and operations by provider](LINUX_SERVICES_REQUIREMENTS.md) |
 
-## Lo que esta entrega no valida
+## What this delivery does not validate
 
-- **Hardware físico:** WSL y las pruebas simuladas no validan firmware, drivers ni todas las topologías. La [guía de contribución](LINUX_HARDWARE_EVIDENCE.md) permite comprobar y reportar un campo o dispositivo sin `sudo`. Si no hay fuente implementada, el dato sigue desconocido.
-- **Servicios alternativos:** las pruebas privadas no equivalen a [aceptación con supervisores reales](LINUX_K03_ACCEPTANCE.md). No se ofrece control SysV por scripts como si estuviera implementado y autorizado.
-- **Versiones y publicación:** el ensayo local no demuestra CI remota, compatibilidad binaria 1.0 ni cobertura Windows. No se instalaron servicios ni se activó un ayudante privilegiado para esta entrega.
+- **Physical hardware:** WSL and simulated tests do not validate firmware, drivers, or every topology. The [hardware contribution guide](LINUX_HARDWARE_EVIDENCE.md) explains how to check and report a field or device without `sudo`. When there is no implemented source, the value remains unknown.
+- **Alternative service managers:** Private tests do not establish [acceptance on real supervisors](LINUX_K03_ACCEPTANCE.md). SysV script-based control is not offered as an implemented, authorized feature.
+- **Versions and publication:** Local testing does not establish remote CI, 1.0 binary compatibility, or Windows coverage. No services were installed and no privileged helper was enabled for this delivery.
 
-## Decisión de salida
+## Release decision at this checkpoint
 
-| Hito | Estado | Condición restante |
+| Milestone | Status | Remaining condition |
 | --- | --- | --- |
-| Entrega local 0.2 para integrar el GUI | Verificada | Usar el SDK y el perfil comprobados; no requiere equipo físico adicional. |
-| Publicación en GitHub | No realizada; [licencia MIT](../LICENSE) elegida | Confirmar destino y autorización de publicación. Revisar los archivos que se compartirán; no incluir automáticamente prefijos locales, logs ni informes privados. |
-| Validación en otros equipos Linux | Seguimiento posterior | Recibir evidencia real de colaboradores; no es requisito para publicar el alcance local verificado. |
-| Auditoría global N03 y versión 1.0 | Abiertas | No confundir el hito Linux 0.2 con CI remota, cierre global, ABI estable ni cobertura Windows. |
+| Local 0.2 delivery for GUI integration | Verified | Use the verified SDK and profile; no additional physical hardware is required. |
+| GitHub publication | Not yet done at this checkpoint; [MIT license](../LICENSE) chosen | Confirm destination and authorization. Review what will be shared; do not automatically include local prefixes, logs, or private reports. |
+| Validation on other Linux machines | Follow-up | Collect evidence from contributors. This is not a prerequisite to publishing the verified local scope. |
+| Overall N03 audit and version 1.0 | Open | Do not mistake the Linux 0.2 milestone for remote CI, overall completion, a stable ABI, or Windows coverage. |
 
-El alcance por requisito R01–R20 está en la [auditoría Linux](LINUX_DELIVERY_AUDIT.md#alcance-verificable-por-requisito).
+For R01–R20 scope by requirement, see the
+[Linux audit](LINUX_DELIVERY_AUDIT.md#verifiable-scope-by-requirement).
 
-Antes del primer commit público, revisar la lista exacta de archivos a compartir.
-El `.gitignore` excluye árboles de compilación, evidencia local y coordinación
-privada; no elimina archivos ya rastreados ni sustituye revisar los documentos,
-fixtures y cualquier adjunto. No subir el workspace completo: el repositorio
-debe partir de la raíz de PCInsight, donde están `CMakeLists.txt` y `README.md`.
+Before the first public commit, review the exact files to be shared.
+`.gitignore` excludes build trees, local evidence, and private coordination
+material. It does not remove tracked files or replace review of documents,
+fixtures, and attachments. Do not upload the whole workspace. The repository
+must start at the PCInsight root, which contains `CMakeLists.txt` and `README.md`.
 
-La licencia de ese repositorio cubre el SDK de PCInsight, no el GUI ni otros
-proyectos separados. Las instalaciones nuevas incluyen [LICENSE](../LICENSE)
-en `share/licenses/pcinsight/LICENSE` bajo el prefijo por defecto. Si copias solo
-la biblioteca o parte del SDK para redistribuirla, conserva también ese aviso.
+The repository license covers the PCInsight SDK, not the GUI or other
+separate projects. New installations include [LICENSE](../LICENSE) at
+`share/licenses/pcinsight/LICENSE` under the default prefix. If you redistribute
+only the library or part of the SDK, retain that notice as well.

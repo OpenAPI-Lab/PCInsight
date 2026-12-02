@@ -1,20 +1,39 @@
-# Unidades e identidad para consumidores Linux (A05)
+# Units and identity for Linux consumers (A05)
 
-Estas reglas se aplican al SDK 0.2.0. No crean identificadores persistentes ni garantizan compatibilidad binaria 1.0.
+These rules apply to SDK 0.2.0. They neither create persistent identifiers
+nor guarantee 1.0 binary compatibility.
 
-| Dato | Unidad y uso |
+| Data | Unit and use |
 | --- | --- |
-| `*_bytes`, `*_bytes_per_second` | Bytes y bytes/s, respectivamente. Para KiB/s dividir por 1024; para Mbit/s multiplicar por 8 y dividir por 1 000 000. Convertir solo al presentar. No derivar tasas de inventarios acumulados sin validar identidad e intervalo. |
-| `*_percent`, `average_response_ms` | Porcentaje (25 representa 25%, no 0,25) y milisegundos, respectivamente. No aplicar un máximo genérico de 100: respetar el alcance del proveedor. |
-| `AppHistorySample::cpu_time`, `period_start/end` | Duración CPU en nanosegundos y fechas del periodo en `system_clock`. No confundir CPU acumulada con duración de pared ni `network_bytes` con una tasa. |
-| `SamplerSample::finished_at` | Tiempo monotónico de finalización. Para graficar los últimos 60 s, filtrar por tiempo transcurrido, no por número de muestras. Dejar huecos para mediciones no disponibles. |
-| `ProcessInfo::linux_start_ticks` | Token de inicio en ticks desde el arranque. No convertir a segundos ni a fecha para enviarlo a `terminate_process_checked`. |
+| `*_bytes`, `*_bytes_per_second` | Bytes and bytes/s, respectively. For KiB/s, divide by 1024; for Mbit/s, multiply by 8 and divide by 1,000,000. Convert only for presentation. Do not derive rates from cumulative inventory values without validating identity and interval. |
+| `*_percent`, `average_response_ms` | Percent (25 means 25%, not 0.25) and milliseconds, respectively. Do not apply a generic ceiling of 100; respect the provider's scope. |
+| `AppHistorySample::cpu_time`, `period_start/end` | CPU duration in nanoseconds and period dates in `system_clock`. Do not confuse accumulated CPU time with wall-clock duration or `network_bytes` with a rate. |
+| `SamplerSample::finished_at` | Monotonic finish time. To chart the last 60 seconds, filter by elapsed time, not sample count. Leave gaps for unavailable measurements. |
+| `ProcessInfo::linux_start_ticks` | Start token in ticks since boot. Do not convert it to seconds or a date before passing it to `terminate_process_checked`. |
 
-## Continuidad de filas, no autorización
+## Row continuity is not authorization
 
-- **Proceso:** en un mismo flujo, arranque y espacio de nombres PID, usar PID y token de inicio disponible. Si falta el token o cambia, no continuar la serie como si fuera el mismo proceso. La resolución del token no lo hace globalmente único. Para acciones, dejar que la API verifique el destino; la clave de pantalla no basta.
-- **Disco y red:** el `id`, nombre e índice de interfaz son referencias del inventario, no identificadores permanentes. Cortar la serie al perder la fila o cambiar de contexto. Una sustitución con el mismo nombre puede no ser visible al consumidor. Preferir tasas calculadas por el proveedor a derivarlas de filas unidas por nombre. Consultar [discos](LINUX_DISK_RATES.md) y [red](LINUX_NETWORK_IDENTITY.md) para las guardas específicas.
-- **GPU:** PCI indica ubicación, no número de serie; los IDs de fabricante/dispositivo identifican modelo o familia, no una tarjeta individual. No unir GPUs por esos campos ni comparar índices de motor entre proveedores.
-- **Servicio e historial:** conservar el proveedor junto al identificador de servicio; un PID principal no identifica al servicio. Para historial, preservar origen, ámbito de captura e intervalo; un nombre visible no permite unir aplicaciones ni sumar periodos solapados sin una política explícita.
+- **Process:** Within the same stream, boot, and PID namespace, use the PID
+  and the available start token. If the token is missing or changes, do not
+  continue the series as if it were the same process. The token's resolution
+  does not make it globally unique. For actions, let the API verify the
+  target; a display key is not sufficient.
+- **Disk and network:** The `id`, name, and interface index are inventory
+  references, not permanent identifiers. Break the series when the row is
+  lost or the context changes. A replacement with the same name may not be
+  visible to the consumer. Prefer provider-calculated rates over rates
+  derived from rows joined by name. See [disks](LINUX_DISK_RATES.md) and
+  [network](LINUX_NETWORK_IDENTITY.md) for their specific safeguards.
+- **GPU:** PCI identifies location, not serial number. Vendor and device IDs
+  identify a model or family, not an individual card. Do not join GPUs by
+  those fields or compare engine indices across providers.
+- **Services and history:** Keep the provider with the service identifier;
+  a main PID does not identify a service. For history, preserve the source,
+  capture scope, and interval. A display name is not enough to join
+  applications or add overlapping periods without an explicit policy.
 
-La prueba instalada `linux-sdk-result-contract` verifica los tipos públicos seleccionados y ejercita continuidad de proceso sintética: cambio de nombre, reutilización de PID y tokens ausentes o estimados. Las conversiones de presentación y las reglas de los demás proveedores están documentadas aquí; la prueba no simula reemplazos físicos.
+The installed `linux-sdk-result-contract` test verifies selected public
+types and exercises synthetic process continuity: name changes, PID reuse,
+and missing or estimated tokens. Presentation conversions and the other
+provider rules are documented here; the test does not simulate physical
+device replacement.

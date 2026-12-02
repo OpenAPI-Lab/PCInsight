@@ -1,102 +1,113 @@
-# Asociacion directa SELF entre kernel y procfs
+# Direct SELF association between kernel and procfs
 
-Revision67 anade `sample_joined_self()` al sampler privado. Devuelve una ventana
-de red junto con un token local PID/start_ticks/UID y contexto procfs/namespaces.
-Es una asociacion **del propio caller**, no una traduccion general de PID/UID ni
-un join de procesos ajenos. No cambia API instalada, Monitor ni historial.
+Revision 67 adds `sample_joined_self()` to the private sampler. It returns
+a network window with a local PID/start_ticks/UID token and procfs/namespace
+context. This associates **the caller itself**; it is not a general PID/UID
+translation or a join for unrelated processes. It does not change the
+installed API, Monitor, or history.
 
-## Fuente procfs nativa
+## Native procfs source
 
-`read_linux_network_self()` no ejecuta utilidades, carga BPF ni consulta otro
-proceso. Abre /proc como directorio sin seguir el symlink final y verifica
-procfs con fstatfs. `readlinkat(root,"self")` debe coincidir con getpid del
-caller: si el montaje pertenece a otro dominio visible de PID, no se adivina.
-Abre el directorio numerico y el del thread llamante de forma relativa a ese
-root fijado; valida procfs en directorios y datos. No recibe rutas/PID externos.
+`read_linux_network_self()` does not run utilities, load BPF, or query
+another process. It opens /proc as a directory without following the final
+symlink and verifies procfs with fstatfs. `readlinkat(root,"self")` must match
+the caller's getpid. If the mount presents a different PID domain, the
+reader does not guess. It opens the numeric process directory and the
+calling thread's directory relative to that pinned root, verifying procfs
+for directories and data. It takes no external paths or PIDs.
 
-Lee stat antes/despues y status del lider y del thread; exige PID/Tgid/UID
-consistentes con getpid/gettid/getuid, start_ticks no cero/estable. Parser acotado
-a64KiB, campos duplicados, NUL, desbordes, signos, Uid incompleto y datos extra
-se rechazan. NStgid/NSpid no se interpretan como identificadores iniciales del
-kernel. No convierte start_boottime en ticks, ni ticks en nanosegundos.
+The reader checks stat before and after, and reads status for the leader
+and thread. PID/Tgid/UID must agree with getpid/gettid/getuid, and start_ticks
+must be nonzero and stable. Parsing is bounded to 64 KiB and rejects
+duplicate fields, NUL, overflow, signs, incomplete Uid, and extra data.
+NStgid/NSpid are not interpreted as initial kernel identifiers. The reader
+does not convert start_boottime into ticks or ticks into nanoseconds.
 
-Los magic links de ns/pid y ns/user se abren intencionadamente desde procfs,
-validan nsfs y conservan device/inode en el token. Caller y lider deben tener
-el mismo contexto; se verifica nuevamente al final. Los archivos normales
-usan NOFOLLOW/CLOEXEC/NONBLOCK. Read acotado a64KiB y hasta4reintentos EINTR;
-todos los FD son propios y se cierran por RAII, incluido error/excepcion.
-No se cambia namespace, UID, permisos, montaje o configuracion.
+The ns/pid and ns/user magic links are opened intentionally from procfs,
+verified as nsfs, and stored in the token as device/inode pairs. Caller and
+leader must share the same context, which is verified again at the end.
+Regular files use NOFOLLOW/CLOEXEC/NONBLOCK. Reads are bounded to 64 KiB
+with up to four EINTR retries. All FDs are owned and closed through RAII,
+including on errors and exceptions. No namespace, UID, permissions, mount,
+or configuration is changed.
 
-El token tambien conserva device/inode del root procfs y el inode del directorio
-de proceso. Son contexto de la observacion, no identidad autentica del host
-contra un administrador capaz de sustituir montajes, ni handles permanentes
-que impidan reutilizacion futura de inodes. No se exporta un mapa universal de
-namespaces ni se interpreta un numero de inode como cookie de socket.
+The token also retains the procfs root device/inode and process directory
+inode. These describe observation context, not authenticated host identity
+against an administrator who can replace mounts or permanent handles that
+prevent future inode reuse. The reader does not export a universal namespace
+map or interpret an inode number as a socket cookie.
 
-## Asociacion con la captura
+## Association with capture
 
-Solo tras inicio autorizado y con el guard de proceso creador valido:
+Only after authorized startup and with a valid creator-process guard:
 
-1. Leer identidad procfs local, validar su token y PID del caller.
-2. Ejecutar el programa de identidad no adjuntado, TEST_RUN local con BTF
-   almacenado al iniciar, mapa/programa temporales propios. Exigir TGID/UID
-   iniciales y start_boottime del lider iguales al token fijo de captura.
-3. Verificar boot token, muestrear la ventana y repetir identidad del kernel,
-   procfs y boot token. Exigir identidad local completa estable en ambos extremos.
+1. Read local procfs identity and validate its token and the caller's PID.
+2. Run the unattached identity program through local TEST_RUN using BTF
+   stored at startup and owned temporary map/program resources. Require the
+   initial TGID/UID and leader's start_boottime to equal the fixed capture token.
+3. Verify the boot token, sample the window, and repeat the kernel identity,
+   procfs identity, and boot-token checks. Require the complete local identity
+   to be stable at both endpoints.
 
-Si falta fuente/permiso, cambia identidad/UID/namespace/boot, o hay excepcion,
-no se devuelve la ventana asociada y se descarta baseline. Un fallo despues
-de que el reductor haya calculado una tasa tampoco deja esa tasa utilizable.
-Se conserva la propagacion permission_required y nunca se fabrica0.
+If a source or permission is missing, identity/UID/namespace/boot changes,
+or an exception occurs, the joined window is not returned and the baseline
+is discarded. A failure after the reducer calculates a rate still makes
+that rate unusable. permission_required is propagated and zero is never
+fabricated.
 
-Entre muestras asociadas se exige el mismo token local completo; cambio de
-contexto empieza baseline sin tasa. Una llamada raw `sample()` invalida la
-continuidad local: la proxima asociada tambien empieza sin tasa. Stop/reinicio/
-fork conservan las guardas anteriores. El mismo objeto no admite llamadas
-concurrentes ni fork durante una llamada; contextos inyectados son prestados.
+Joined samples require the same complete local token. A changed context
+starts a new baseline without a rate. A raw `sample()` call invalidates
+local continuity, so the next joined sample also starts without a rate.
+Stop/restart/fork retain their earlier guards. The same object does not
+support concurrent calls or fork during a call; injected contexts are borrowed.
 
-La comprobacion es por extremos, **no** un snapshot atomico de credenciales ni
-prueba de ausencia de cambios transitorios ABA entre lecturas. La sonda sigue
-exigiendo su UID/start fijo en cada operacion instrumentada positiva y falla
-sticky ante discrepancia. Los contadores acumulados pertenecen al token del
-kernel; no se convierten retroactivamente a totales de una cuenta local.
-El token local acompana la ventana, no autoriza asignar todos los bytes pasados
-a un username, app/exe o sesion actual. Las tasas siguen estimated por finales
-de lectura y la suma UID sigue parcial, segun LINUX_NETWORK_WINDOW.md.
+These are endpoint checks, **not** an atomic credential snapshot or proof
+that transient ABA changes did not occur. The probe still requires its fixed
+UID/start on each positive instrumented operation and sets a sticky failure
+on mismatch. Accumulated counters belong to the kernel token; they are not
+retroactively converted into local-account totals. The local token accompanies
+the window but does not authorize attributing all past bytes to a current
+username, app/executable, or session. Rates remain estimated from read
+endpoints and the UID sum remains partial; see [SELF windows](LINUX_NETWORK_WINDOW.md).
 
-## Pruebas y limites
+## Tests and limits
 
-`tests/linux_network_self.cpp`: parser/limites/duplicados y lector nativo solo
-lectura --native, con20observaciones iguales y comparacion de FD antes/despues.
-El nativo retorna77 cuando no se puede verificar; no se cuenta como positivo.
-Los fixtures ampliados del sampler usan deliberadamente PID local7 frente a
-TGID kernel123 y UID local42 frente a UID kernel1000: no igualdad numerica
-como sustituto de la asociacion directa. Prueban10campos locales cambiados,
-estimated/denegacion, identidad kernel distinta en3campos, cambio boot,
-recuperacion sin tasa cruzando el fallo, cambio de contexto entre ventanas y
-alternancia raw/joined. No cambian credenciales/namespaces reales del usuario.
+`tests/linux_network_self.cpp` covers parser, limits, and duplicates, plus
+the native read-only --native reader with 20 matching observations and
+before/after FD counts. The native test returns 77 when verification is
+unavailable; that is not a positive result. Extended sampler fixtures use
+local PID 7 versus kernel TGID 123 and local UID 42 versus kernel UID 1000
+on purpose. Numeric equality does not replace direct association. They test
+changes in ten local fields, estimated or denied data, differences in three
+kernel identity fields, boot changes, recovery without a rate across the
+failure, context changes between windows, and alternating raw/joined calls.
+They do not change the user's real credentials or namespaces.
 
-Modo manual `--authorized-self-joined-window` del ejecutable de sesion: conserva
-la prueba temporal eBPF WSL autorizada y solo loopback privado. Comprueba identidad
-local real, cuatro tasas/UID contra oraculo, reposo0, fork, reinicio y limpieza.
-No es CTest ni se activa en Monitor. No requiere herramientas/paquetes externos.
+The session executable's manual `--authorized-self-joined-window` mode
+uses prior temporary WSL eBPF authorization and private loopback only.
+It checks real local identity, four rates and the UID sum against an oracle,
+idle zero, fork, restart, and cleanup. CTest and Monitor do not activate
+it. No external tools or packages are required.
 
-Verificado2026-10-21: Linux Release119/119, sin skips;11pruebas de red20repeticiones
-cada una, consumidor instalado reconstruido y ejecutado exit0. Lector procfs
-nativo no privilegiado PID950/UID1000/start18067,20lecturas estables y sin fugaFD.
-Captura asociada WSL root exit0: PID local390 frente a TGID kernel4965, UID0/0,
-TCP4096/4096B,UDP256/256B,8peeks,4tasas/UID contra oraculo, intervalo793949ns,
-idle0/fork rechazado/reinicio limpio y sin fugaFD. Son datos de esas ejecuciones,
-no IDs/intervalos constantes. Logs `work/network-self-join-*-linux.log`.
-Warning inicial de indentacion corregido sin cambio de semantica; builds con
-avisos transitorios de timestamp WSL hasta0.27s preservados. Build final sin
-warnings. No se omitieron pruebas para obtener estos resultados.
+Verified on 2026-10-21: Linux Release 119/119 without skips; 11 network
+tests repeated 20 times each; installed consumer rebuilt and exiting 0.
+The unprivileged native procfs reader observed PID 950/UID 1000/start 18067,
+with 20 stable reads and no FD leaks. The root WSL joined capture exited 0:
+local PID 390 versus kernel TGID 4965, UID 0/0, TCP 4,096/4,096 B, UDP
+256/256 B, eight peeks, four rates and UID sum checked against the oracle,
+793,949 ns interval, idle zero, fork rejection, clean restart, and no FD
+leaks. These are run-specific observations, not constant IDs or intervals.
+Logs: `work/network-self-join-*-linux.log`. The initial indentation warning
+was fixed without semantic changes. Builds with transient WSL timestamp
+warnings up to 0.27 s were retained; the final build had no warnings.
+No tests were skipped to obtain these results.
 
-Pendiente F03: asociacion de actores externos con identidad/credenciales al
-evento, buckets multiactor/netns dinamicos, cobertura adicional e integracion
-publica; descripcion/exe/apps y agregados completos siguen pendientes. H04/J04
-no se cierran por demostrar SELF. Windows sigue aplazado.
+F03 work pending at this checkpoint: external actor association with identity
+and credentials at the event, dynamic multi-actor/network namespace buckets,
+additional coverage, and public integration. Descriptions, executables,
+apps, and complete aggregates remain pending. Demonstrating SELF does not
+close H04/J04. Windows remains deferred.
 
-Fuentes primarias: [procfs](https://docs.kernel.org/filesystems/proc.html),
-[status y dominios NStgid](https://man7.org/linux/man-pages/man5/proc_pid_status.5.html),
-[helpers de identidad Linux](https://raw.githubusercontent.com/torvalds/linux/v6.6/kernel/bpf/helpers.c).
+Primary sources: [procfs](https://docs.kernel.org/filesystems/proc.html),
+[status and NStgid domains](https://man7.org/linux/man-pages/man5/proc_pid_status.5.html),
+and [Linux identity helpers](https://raw.githubusercontent.com/torvalds/linux/v6.6/kernel/bpf/helpers.c).

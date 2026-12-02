@@ -1,51 +1,56 @@
-# Capacidad Direct3D 12 por GPU
+# Direct3D 12 feature level by GPU
 
-`GpuInfo.direct3d12_feature_level` expone el mayor nivel validado entre los
-candidatos conocidos `12_2`, `12_1`, `12_0`, `11_1` y `11_0`.
-No es la versión de DirectX instalada, versión de DLL, versión del driver,
-certificación Ultimate ni una lista de todas las capacidades opcionales.
-No se infiere por modelo, versión de Windows o existencia de un archivo.
+`GpuInfo.direct3d12_feature_level` exposes the highest validated level
+among the known candidates `12_2`, `12_1`, `12_0`, `11_1`, and `11_0`.
+It is not the installed DirectX version, DLL version, driver version,
+Ultimate certification, or a list of all optional capabilities. It is not
+inferred from the model, Windows version, or presence of a file.
 
-## Proveedor
+## Provider
 
-El inventario DXGI pasa su mismo `IDXGIAdapter1` a `D3D12CreateDevice`, con
-`ppDevice=nullptr`: consulta de validación, sin obtener un dispositivo ni crear
-colas, ventanas, comandos o workload gráfico. No se usa adaptador por defecto
-ni fallback WARP. La función se resuelve en `d3d12.dll` cargada desde System32,
-sin herramientas externas, instalación ni dependencia de enlace nueva.
-La DLL se libera por RAII y no se retienen punteros al salir. No se activa debug
-layer ni se cambia la configuración del consumidor. El runtime puede inicializar
-su driver internamente; no se promete coste cero ni deadline para un driver.
+The DXGI inventory passes the same `IDXGIAdapter1` to `D3D12CreateDevice`
+with `ppDevice=nullptr`: this validates support without obtaining a device
+or creating queues, windows, commands, or a graphics workload. There is
+no default adapter or WARP fallback. The function is resolved from
+`d3d12.dll` loaded from System32, without external tools, installation,
+or a new link dependency. The DLL is released through RAII and no pointers
+are retained on exit. The debug layer is not enabled and consumer settings
+are not changed. The runtime can initialize its driver internally; there
+is no promise of zero overhead or a driver deadline.
 
-Se examinan hasta cinco candidatos en orden descendente:
+Up to five candidates are checked in descending order:
 
-- `S_FALSE` es el éxito documentado para una consulta con salida nula.
-  El nivel queda `available` si todos los superiores fueron rechazados como
-  `DXGI_ERROR_UNSUPPORTED`. El alcance termina en 12_2, no futuros niveles.
-- `E_INVALIDARG` puede corresponder a un nivel no reconocido por un runtime
-  antiguo. Si un nivel inferior se valida, se devuelve como `estimated`, límite
-  inferior certificado; no se presenta como máximo absoluto del hardware.
-- Denegación de acceso: sin valor, `permission_required`. Device removed,
-  otros errores o un inesperado `S_OK`: sin valor, `unsupported`; no se ocultan
-  con un valor inferior. DLL/entrypoint ausentes tampoco producen una versión.
+- `S_FALSE` is the documented success result for a query with null output.
+  The level is `available` if every higher candidate returned
+  `DXGI_ERROR_UNSUPPORTED`. The scope ends at 12_2 and excludes future levels.
+- `E_INVALIDARG` can mean an older runtime does not recognize the level.
+  If a lower level validates, it is returned as `estimated`: a confirmed
+  lower bound, not the hardware's absolute maximum.
+- Access denied: no value, `permission_required`. Device removal, other
+  errors, or an unexpected `S_OK`: no value, `unsupported`. These errors
+  are not hidden by a lower result. A missing DLL or entry point also
+  yields no version.
 
-Cada muestra vuelve a consultar los adaptadores presentes. Fallos opcionales no
-eliminan el resto del inventario. `include_gpus=false` no inicia este proveedor.
-En Linux el campo permanece sin valor; no sustituye los proveedores Vulkan/OpenCL.
-Los campos públicos 0.x requieren recompilar librería y consumidores juntos.
+Each sample queries the adapters currently present. Optional failures do
+not remove the rest of the inventory. `include_gpus=false` does not start
+this provider. The field stays absent on Linux and does not replace the
+Vulkan or OpenCL providers. Public fields in 0.x require rebuilding the
+library and consumers together.
 
-## Verificación
+## Verification
 
-2026-10-14 local America/La_Paz: prueba Release `windows-gpu-d3d12` con cada
-nivel, soporte ausente, permiso denegado, dispositivo retirado, error genérico,
-éxito inválido, runtime que rechaza 12_2 y valida 12_1, API/adaptador nulos,
-puntero de adaptador exacto y salida nula en cada llamada. Inventario inyectado
-prueba dos GPU con resultado distinto y omite el software. Consulta nativa y
-Monitor off/on/off probados. RX 7900 XT validó `12_2`.
+2026-10-14 local time, America/La_Paz: Release test `windows-gpu-d3d12`
+covers each level, lack of support, access denied, device removal, generic
+errors, invalid success, a runtime that rejects 12_2 and validates 12_1,
+null API or adapter, and the exact adapter pointer and null output on
+every call. Injected inventory tests two GPUs with different results and
+excludes software adapters. Native queries and Monitor off/on/off were
+tested. The RX 7900 XT validated `12_2`.
 
-Regresión Windows 50/50, Linux 35/35. Paquetes instalados y consumidores externos
-reconstruidos/ejecutados en ambos. No validación física de runtime antiguo,
-Intel/NVIDIA, RDP ni multigpu. Vulkan/OpenCL/OpenGL Windows siguen pendientes;
-esta unidad no cierra toda la subtarea GPU.
+Regression: Windows 50/50, Linux 35/35. Packages were installed and
+external consumers rebuilt and run on both. No physical validation of an
+old runtime, Intel/NVIDIA hardware, RDP, or multi-GPU systems. Windows
+Vulkan/OpenCL/OpenGL support was still pending; this component did not
+complete the entire GPU subtask.
 
-Fuente: [D3D12CreateDevice: adaptador explícito, consulta sin dispositivo y S_FALSE](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/nf-d3d12-d3d12createdevice).
+Source: [D3D12CreateDevice: explicit adapter, query without a device, and S_FALSE](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/nf-d3d12-d3d12createdevice).

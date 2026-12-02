@@ -1,100 +1,109 @@
-# Archivos Startup comunes: alcance explicito para todos los usuarios
+# Common Startup files: explicit all-user scope
 
-Revision47, 2026-10-19. El proveedor de archivos Startup soporta tambien IDs
-`winfolder:common:` del inventario. Se resuelven mediante FOLDERID_CommonStartup,
-no FOLDERID_Startup, rutas inglesas hardcodeadas ni exploracion de perfiles.
-FOLDERID_Startup sigue correspondiendo exclusivamente a `winfolder:user:`.
-No se interpretan IDs Run/HKLM como archivos ni se implementa StartupApproved.
+Revision 47, 2026-10-19. The Startup file provider also supports inventory
+IDs starting with `winfolder:common:`. It resolves them through
+FOLDERID_CommonStartup, not FOLDERID_Startup, hardcoded English paths, or
+profile scanning. FOLDERID_Startup still applies only to `winfolder:user:`.
+Run/HKLM IDs are not treated as files, and StartupApproved is not implemented.
 
-## API y separacion de alcances
+## API and scope separation
 
 ```cpp
-// Solo lectura, sin crear la carpeta ni un respaldo:
+// Read-only; does not create the folder or a backup:
 auto shared = pcinsight::list_windows_common_startup_file_backups();
-// list_windows_startup_file_backups() sigue siendo SOLO del usuario actual.
+// list_windows_startup_file_backups() still covers ONLY the current user.
 
-// Consultar una entrada comun del inventario o una fila descubierta:
+// Query a common inventory entry or a row from the backup listing:
 // auto observed = pcinsight::read_windows_startup_file_registration(common_entry.id);
-// Mostrar claramente el alcance TODOS LOS USUARIOS y obtener consentimiento.
+// Clearly disclose the ALL USERS scope and obtain consent.
 // auto result = actions.set_windows_startup_file_registered(*observed.value, false);
-// true restaura; se recomienda AuditedActions para registrar intento/resultado.
+// true restores; AuditedActions is recommended for recording the attempt and outcome.
 ```
 
-Lectura/accion seleccionan la carpeta por prefijo exacto del ID, verifican que la
-ruta codificada sea una entrada directa de la carpeta correspondiente y comparan
-las identidades observadas antes de mutar. El listado comun emite IDs comunes;
-no se cambian a user ni se mezclan automaticamente con el listado de usuario.
-Un ID de un alcance con ruta de otro no permite retargeting fuera de la carpeta
-seleccionada. Si las dos carpetas del sistema estan redirigidas al mismo objeto,
-pueden aparecer IDs por alcance distintos del mismo archivo: no se afirma que
-representen apps independientes ni se ofrece una barrera de autorizacion por ID.
+Reads and actions select the folder by exact ID prefix, verify that the
+encoded path is a direct entry in the corresponding folder, and compare
+observed identities before changing anything. The common listing emits
+common IDs; they are not converted to user IDs or automatically merged
+with the user listing. An ID from one scope with a path from another
+cannot retarget outside the selected folder. If Windows redirects both
+folders to the same object, the same file can appear with distinct IDs
+for each scope. This does not establish that they are separate apps or
+make IDs an authorization boundary.
 
-El informe opt-in actual de Monitor/Sampler sigue consultando SOLO los respaldos
-del usuario. El host consulta el nuevo listado comun separadamente cuando lo
-necesita. No se agregan campos/opciones a snapshots ni refresco automatico comun.
-SystemActions/AuditedActions mantienen el mismo metodo explicito, sin nuevo
-virtual ni nuevo valor AuditOperation: el target conserva el prefijo common.
+The current Monitor/Sampler opt-in still reads ONLY user backups. The
+host queries the common listing separately when needed. No snapshot
+fields or options or automatic common refresh are added. SystemActions
+and AuditedActions retain the same explicit method, without a new virtual
+method or AuditOperation value. The target retains the common prefix.
 
-## Permisos e impacto
+## Permissions and impact
 
-**Retirar/restaurar un archivo comun puede afectar el inicio de TODOS los usuarios.**
-El host debe mostrar ese alcance antes de pedir consentimiento. Este es un
-cambio de comportamiento0.x: un ID comun valido antes rechazado ahora puede
-ejecutarse si el caller ya tiene permisos. La accion generica set_startup_enabled
-de Windows no se redirige a este mecanismo y los listados previos no se amplian
-silenciosamente. Actualizar/recompilar consumidores para la funcion adicional;
-sin nuevos layouts/ABI virtual/formatos persistidos en esta unidad.
+**Removing or restoring a common file can affect startup for ALL USERS.**
+The host must disclose that scope before asking for consent. This is a
+0.x behavior change: a valid common ID that previously failed can now be
+acted on if the caller already has permission. Generic Windows
+set_startup_enabled does not route to this mechanism, and existing
+listings are not silently expanded. Update and rebuild consumers for
+the additional function. This component introduces no new layouts,
+virtual ABI changes, or persisted formats.
 
-Se usan los derechos del proceso/hilo actual, nunca un token elevado obtenido
-por la biblioteca. No hay UAC, impersonacion automatica, cambios de ACL, habilitar
-privilegios, reintentos elevados ni fallback al Startup personal cuando falla el
-comun. Denegacion de lectura es Metric sin valor/permission_required; denegacion
-de accion devuelve permission_denied del proveedor. Poder leer NO prueba poder
-retirar/restaurar. Errores no se convierten en enabled/disabled ni listas vacias.
+The provider uses the current process or thread's rights, never an
+elevated token acquired by the library. No UAC, automatic impersonation,
+ACL changes, privilege enabling, elevated retries, or fallback to
+personal Startup when common Startup fails. Read denial leaves the Metric
+without a value and with permission_required; action denial returns
+permission_denied. Read access does NOT establish removal or restoration
+rights. Errors do not become enabled/disabled states or empty lists.
 
-El respaldo es PCInsight.Disabled.v1 dentro de la carpeta del alcance elegido,
-no un almacen privado del usuario que invoca la funcion. No borrar ni cambiar
-permisos del respaldo. El proveedor no autentica autores, firmantes, contenido
-seguro o proteccion de las ACL del archivo/almacen. En particular, un helper
-privilegiado no debe usar un ID/observacion/actor_label como autorizacion para
-publicar en Startup comun archivos aportados por usuarios no confiables. L05
-(helper/requester/consentimiento) sigue pendiente; esta API no lo sustituye.
+The backup is PCInsight.Disabled.v1 inside the selected scope's folder,
+not a private store for the user calling the function. Do not delete the
+backup or change its permissions. The provider does not authenticate
+authors or signers, establish that content is safe, or verify the
+protection offered by file or store ACLs. In particular, a privileged
+helper must not accept an ID, observation, or actor_label as authorization
+to publish files supplied by untrusted users into common Startup. L05
+(helper, requester, and consent) remains pending; this API does not replace it.
 
-Se conserva el [contrato checked de archivos](WINDOWS_STARTUP_FILE_CONTROL.md):
-rename unico por handle sin reemplazo, sin copiar/borrar contenidos, sin KTM;
-indices/tiempos/tamano no son identidad criptografica ni garantia ante ABA.
-No modifica ni detiene procesos, ni cambia aprobacion Windows/otras fuentes.
-Solo rutas de unidad local; UNC/unidad de red/reparse final siguen rechazados.
-Mismo limite de registros/texto, estados estimated/no atomicos y errores sin
-resultados parciales. El almacen puede quedar vacio tras restaurar, sin limpieza
-automatica. La biblioteca no aplica expresamente nuevas ACL: no se inventa
-una ACL mas segura ni se garantiza que nadie mas pueda modificarlo despues.
+The [checked file contract](WINDOWS_STARTUP_FILE_CONTROL.md) is unchanged:
+one handle-based rename without replacement, no copying or deleting
+contents, and no KTM. Indices, timestamps, and size are not cryptographic
+identity or ABA protection. The provider does not change or stop processes
+or alter Windows approval or other sources. Only local drive paths are
+accepted; UNC, network drives, and final-component reparse points remain
+unsupported. The same row and text limits, estimated/non-atomic states,
+and no-partial-result error behavior apply. The store may remain empty
+after restoration, with no automatic cleanup. The library does not
+explicitly apply new ACLs or guarantee that no one else can modify it later.
 
-## Evidencia y limites de validacion
+## Evidence and validation limits
 
-tests/windows_startup_file_control.cpp agrega dos carpetas privadas distintas,
-con nombres de fixture unicos incluso en el mismo milisegundo. La inyeccion
-interna redirige solo Known Folder/alcance: NtCreateFile/rename son reales.
-Retirada/listado/restauracion comunes auditados positivos, conflictos sin
-sobrescribir, prefijo incorrecto con ruta correcta rechazado, raiz equivocada
-rechazada sin retargeting, listado user no incluye comunes, enum invalido y
-error de permisos de enumeracion inyectado preservado. Se comprueban bytes al
-retirar/restaurar. No se cambian permisos de fixtures ni directorios reales.
+tests/windows_startup_file_control.cpp adds two distinct private folders,
+with unique fixture names even within one millisecond. Internal
+injection redirects only Known Folder lookup by scope; NtCreateFile and
+rename are real. Tests cover successful audited common removal, listing,
+and restoration; conflicts without overwrite; rejection of the wrong
+prefix with a correct path and of the wrong root without retargeting;
+exclusion of common entries from user listings; invalid enum values;
+and preservation of an injected enumeration permission error. Bytes
+are checked on removal and restoration. Fixture and real-directory
+permissions are unchanged.
 
-La nueva funcion publica usa Known Folder real solo para lectura; consumidor
-instalado la enlaza y valida prefijos si hay filas. No se crean entradas comunes
-reales ni se ejecutan archivos. La prueba positiva en fixture escribible NO
-certifica permisos de ProgramData reales, UAC, otras politicas/ACL, filesystem
-distinto o que un usuario no elevado pueda escribir en el Startup comun real.
-No hubo prueba de mutacion elevada ni de una denegacion ACL real en esta unidad;
-permission_required se verifica con la API de enumeracion inyectada y el
-proveedor sigue dejando la autorizacion de acciones al kernel.
+The new public function uses real Known Folder lookup only for reads in
+verification. The installed consumer links it and checks prefixes when
+rows exist. No real common entries are created and no files are run.
+A positive result in a writable fixture does NOT establish actual
+ProgramData permissions, UAC behavior, other policies or ACLs, other
+filesystems, or that a non-elevated user can write to real common Startup.
+This component did not test elevated mutation or a real ACL denial.
+permission_required is checked through the injected enumeration API.
+The kernel remains responsible for authorizing actions.
 
-Logs work/startup-common-*.log. Esto completa el alcance common del proveedor
-de ARCHIVOS, no HKLM Run, StartupApproved ni el criterio completo M05.
+Logs: work/startup-common-*.log. This completes common scope for the
+FILE provider, not HKLM Run, StartupApproved, or all M05 criteria.
 
-Validacion Release: Windows125/125 y Linux110/110;20repeticiones de cada prueba
-Windows control/audit/monitor(60ejecuciones). Ambos consumidores instalados
-recompilados/relinkados/ejecutados exit0, builds sin warnings. Linux verifica el
-stub y regresiones, no un proveedor Common Startup. Fixtures privadas limpiadas;
-no modificacion de Startup comun real, ACL, configuracion o privilegios.
+Release validation: Windows 125/125 and Linux 110/110. Twenty repetitions
+of each Windows control/audit/monitor test (60 runs). Both installed
+consumers were rebuilt, relinked, and run with exit code 0; builds had
+no warnings. Linux checks the stub and regressions, not a Common Startup
+provider. Private fixtures were cleaned up. Real common Startup, ACLs,
+configuration, and privileges were not changed.

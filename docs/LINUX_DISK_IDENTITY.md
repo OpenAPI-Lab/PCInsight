@@ -1,161 +1,179 @@
-# Identificación de medio, protocolo y transporte Linux
+# Linux disk media, protocol, and transport identification
 
-E06: proveedor de identificación explícita por sysfs, sin ejecutar utilidades,
-abrir dispositivos /dev, enviar comandos de identificación, escribir atributos
-ni requerir paquetes nuevos. Se usan los datos que el kernel ya expone.
-No es un certificado del medio físico oculto detrás de un puente/VM/RAID.
-El2026-10-19 el usuario respondió «prosigue» a la pregunta concreta de aceptar
-este alcance para E06: reportar lo declarado y conservar desconocido si el medio
-está oculto, sin convertir NVMe automáticamente en SSD. Aceptación solo E06;
-no se extiende a L03 u otras decisiones pendientes.
+E06 provides explicit identification through sysfs without running
+utilities, opening /dev devices, issuing identification commands, writing
+attributes, or requiring new packages. It uses data already exposed by
+the kernel. It does not certify the physical medium hidden behind a
+bridge, VM, or RAID. On 2026-10-19 the user replied “continue” to the
+specific proposal to accept this scope for E06: report declared values and
+keep the medium unknown when hidden, without automatically treating NVMe
+as SSD. This acceptance applies only to E06, not L03 or other open decisions.
 
-## Contrato público
+## Public contract
 
-DiskInfo.linux_details contiene Metric<LinuxDiskDetails>. Cada campo tiene su
-propia disponibilidad y nota; la presencia de la estructura solo confirma la
-lectura comprobada del contexto del dispositivo, no que todos sus campos existan.
+DiskInfo.linux_details contains Metric<LinuxDiskDetails>. Each field has
+its own availability and note. The structure's presence confirms a
+verified read of the device context, not that all fields exist.
 
-| Campo | Significado |
+| Field | Meaning |
 |---|---|
-| kernel_subsystem | Nombre reportado por device/subsystem, no transporte deducido |
-| device_protocol | SCSI/NVMe del subsistema, o ATA/SATA de IDENTIFY en SAT VPD89 |
-| transport | Protocolo de puerto destino SCSI o atributo transport del controlador NVMe |
-| media_type | Clasificación reportada por identificación; estimated, no pista de cola |
-| nominal_rotation_rpm | RPM nominales reportadas; nunca velocidad medida en vivo |
+| kernel_subsystem | Name reported by device/subsystem, not an inferred transport |
+| device_protocol | SCSI/NVMe from the subsystem, or ATA/SATA from IDENTIFY in SAT VPD page 89 |
+| transport | SCSI target-port protocol or the NVMe controller's transport attribute |
+| media_type | Classification reported by identification; estimated, not a queue hint |
+| nominal_rotation_rpm | Reported nominal RPM, never live measured speed |
 
-reported_media_type refleja linux_details.media_type. Los strings legacy
-media_type (rotational/non-rotational/unknown) y bus_type (subsistema) conservan
-su contrato anterior: no se sustituyen silenciosamente por otro concepto.
-El GUI debe consultar los Metric y sus notas. No concatenar todas las etiquetas
-como si fueran una única conexión física: SATA + SAS pueden describir capas
-distintas de un mismo camino. Windows deja linux_details ausente.
+reported_media_type mirrors linux_details.media_type. The legacy strings
+media_type (rotational/non-rotational/unknown) and bus_type (subsystem)
+retain their former contracts and are not silently replaced by another
+concept. The GUI should consult the Metrics and their notes. Do not
+concatenate all labels as a single physical connection: SATA and SAS
+can describe different layers of the same path. Windows leaves
+linux_details absent.
 
-La implementación inicial(revision14) amplió DiskInfo/SystemSnapshot en API0.x:
-recompilar biblioteca y TODOS
-los consumidores, incluidos los instalados. Sin cambio del formato de historial.
+The initial implementation (revision 14) expanded DiskInfo/SystemSnapshot
+in the 0.x API. Rebuild the library and **all** consumers, including installed
+consumers. The history format is unchanged.
 
-## Fuentes y validación
+## Sources and validation
 
-SCSI: se leen binarios device/vpd_pg89, vpd_pgb1 y vpd_pg83. El kernel publica
-estas páginas desde su caché VPD; no se solicita un rescan ni se emiten comandos
-SCSI desde la biblioteca. [Publicación VPD del kernel](https://github.com/torvalds/linux/blob/v6.12/drivers/scsi/scsi_sysfs.c).
+SCSI: read binary device/vpd_pg89, vpd_pgb1, and vpd_pg83. The kernel
+publishes these pages from its VPD cache. The library neither requests
+a rescan nor issues SCSI commands.
+[Kernel VPD publication](https://github.com/torvalds/linux/blob/v6.12/drivers/scsi/scsi_sysfs.c).
 
-Todas las páginas requieren código correcto, tipo de periférico directo o
-zoned block, qualifier conectado y longitud declarada igual al archivo completo.
-Un dato truncado no se acepta como prefijo válido.
+All pages require the correct page code, a direct-access or zoned block
+peripheral type, a connected qualifier, and a declared length equal to
+the full file. Truncated data is not accepted as a valid prefix.
 
-- SAT89: tamaño572B, comando IDENTIFY DEVICE0xec, payload512B desde offset60,
-  dispositivo ATA, versión ATA7+ con bit15 no reservado. Se verifica checksum
-  si aparece firma0xa5. Word76 con bits de velocidad SATA positivos y valor no
-  reservado permite protocolo SATA; sin ello se conserva ATA, no se inventa PATA.
-  Word217=1 da SSD estimated, siguiendo la clasificación ATA;0401..fffe da HDD
-  y RPM nominales.0,ffff y2..0400 no informan medio.
-  [Payload SAT89 y características B1 de libata](https://github.com/torvalds/linux/blob/v6.12/drivers/ata/libata-scsi.c),
-  [Campos/helpers ATA del kernel](https://github.com/torvalds/linux/blob/v6.12/include/linux/ata.h).
-- B1: mínimo64B. Tasa nominal big-endian en bytes4..5. Un valor1 se publica como
-  non-rotating, no necesariamente SSD; una tasa0401..fffe como HDD estimated y
-  RPM nominales. Una contradicción entre tasas válidas ATA y B1 invalida ambos
-  campos de medio/RPM, no se elige arbitrariamente una página.
-- VPD83: recorrido completo de descriptores, longitudes y reservados comprobados.
-  Solo PIV=1 y asociación target-port con descriptores binarios EUI/NAA/relative-port
-  admitidos se usan. Protocolos concordantes: Fibre Channel, Parallel SCSI,
-  IEEE1394, SRP, iSCSI, SAS, ATA. Ausencia, conflicto, dato malformado o protocolo
-  no admitido deja transport ausente. No se interpreta un identificador de LUN
-  como puerto. [Identificadores de protocolo](https://github.com/torvalds/linux/blob/v6.12/include/scsi/scsi_proto.h),
-  [PIV y asociación de puerto en el target kernel](https://github.com/torvalds/linux/blob/v6.12/drivers/target/target_core_spc.c).
+- SAT page 89: 572 B, IDENTIFY DEVICE command 0xec, 512 B payload starting
+  at offset 60, an ATA device, and ATA version 7 or later with bit 15 clear.
+  The checksum is checked when signature 0xa5 is present. Word 76 must
+  contain positive SATA speed bits and a nonreserved value to report SATA.
+  Otherwise ATA is retained; PATA is not inferred. Word 217 equal to 1
+  yields estimated SSD under ATA classification; 0x0401–0xfffe yields
+  HDD and nominal RPM. Values 0, 0xffff, and 2–0x0400 do not report media.
+  [SAT page 89 payload and libata B1 characteristics](https://github.com/torvalds/linux/blob/v6.12/drivers/ata/libata-scsi.c),
+  [kernel ATA fields and helpers](https://github.com/torvalds/linux/blob/v6.12/include/linux/ata.h).
+- B1: at least 64 B. Nominal big-endian rotation rate in bytes 4 and 5.
+  A value of 1 is reported as non-rotating, not necessarily SSD. A rate
+  of 0x0401–0xfffe yields estimated HDD and nominal RPM. Conflicting valid
+  ATA and B1 rates invalidate both media and RPM rather than arbitrarily
+  choosing a page.
+- VPD 83: all descriptors are traversed and lengths and reserved fields
+  checked. Only PIV=1 and target-port association with supported binary
+  EUI, NAA, or relative-port descriptors are used. Supported protocols
+  must agree: Fibre Channel, Parallel SCSI, IEEE1394, SRP, iSCSI, SAS,
+  and ATA. Missing, conflicting, malformed, or unsupported evidence
+  leaves transport absent. A LUN identifier is not interpreted as a port.
+  [Protocol identifiers](https://github.com/torvalds/linux/blob/v6.12/include/scsi/scsi_proto.h),
+  [PIV and port association in the kernel target](https://github.com/torvalds/linux/blob/v6.12/drivers/target/target_core_spc.c).
 
-NVMe: el subsistema establece el protocolo, no la tecnología de almacenamiento.
-Se acepta transport=pcie/tcp/rdma/fc/loop desde el mismo directorio de controlador.
-No se llama PCIe a un controlador TCP ni SSD a todo NVMe. Un namespace multipath
-que no exponga este controlador directamente puede quedar sin esos datos.
-[ABI NVMe transport](https://www.kernel.org/doc/Documentation/ABI/stable/sysfs-nvme).
+NVMe: the subsystem establishes the protocol, not storage technology.
+The provider accepts transport=pcie/tcp/rdma/fc/loop from the same
+controller directory. A TCP controller is not called PCIe, and NVMe
+does not automatically mean SSD. A multipath namespace that does not
+directly expose this controller may lack these data.
+[NVMe transport ABI](https://www.kernel.org/doc/Documentation/ABI/stable/sysfs-nvme).
 
-## Lectura e identidad
+## Reading and identity
 
-Se fijan directorios con descriptores, y se comparan inode/dev del bloque y su
-device con sus rutas al terminar. major:minor requerido y diskseq opcional se
-validan/comparan antes/después. Subsistema y páginas/transport se releen; un cambio
-observado invalida linux_details completo, sin retener el medio anterior.
-El parseo no se basa en sda/nvme*/ata* ni en strings de modelo/vendor.
+Directories are pinned by descriptors. The block and device inode/dev
+pairs are compared with their paths at the end. Required major:minor
+and optional diskseq are validated and compared before and after.
+Subsystem, pages, and transport are reread. An observed change
+invalidates all of linux_details without retaining the old medium.
+Parsing does not rely on sda/nvme*/ata* names or model/vendor strings.
 
-Atributos: apertura read-only, CLOEXEC/NONBLOCK/NOFOLLOW, fstat regular, EINTR y
-límites efectivos de lectura.89 hasta572B; B1/83 hasta65539B; dev/diskseq/transport
-hasta128B; link hasta4095B. FIFO/directorio/symlink de atributo no se lee como
-archivo regular. EACCES/EPERM observados se distinguen como permission_required;
-no se deduce ese error de una simple ausencia.
+Attributes are opened read-only with CLOEXEC/NONBLOCK/NOFOLLOW,
+checked with fstat as regular files, and read with EINTR handling and
+enforced limits. Page 89 is limited to 572 B; B1/83 to 65,539 B;
+dev/diskseq/transport to 128 B; and links to 4,095 B. A FIFO, directory,
+or attribute symlink is not read as a regular file. Observed EACCES or
+EPERM is reported as permission_required, not inferred from absence.
 
-No es snapshot atómico: cambios A->B->A intermedios, reemplazo de atributos con
-el mismo contenido, backing oculto y reutilización de identidad sin diskseq no
-son detectables universalmente. Los límites de lectura no son un deadline de
-driver. No se busca un ancestro por nombres ni se atraviesan capas para inventar
-el medio de dm/md/loop/virtio/USB. Firmware/puentes pueden mentir o emular datos.
+This is not an atomic snapshot. Intermediate A-to-B-to-A changes,
+attribute replacement with the same contents, hidden backing media,
+and identity reuse without diskseq are not universally detectable.
+Read limits are not driver deadlines. The provider does not search
+for ancestors by name or traverse layers to invent the medium behind
+dm, md, loop, virtio, or USB. Firmware and bridges can misreport or emulate data.
 
-## Verificación y alcance
+## Verification and scope
 
-tests/linux_disk_identity.cpp comprueba parsers portables con páginas sintéticas,
-checksum, límites/rangos, conflictos, transportes separados y limpieza de valores.
-En Linux el mismo lector nativo procesa un árbol sysfs privado sintético, con
-FIFO, archivo sobredimensionado y cambios deterministas de major:minor/diskseq,
-VPD, subsistema, device y directorio del bloque durante la lectura. Esos positivos
-no son hardware físico ni páginas de un disco real. La integración Monitor lee
-/sys/block real, sin escrituras, y verifica coherencia de los campos comunes.
+tests/linux_disk_identity.cpp exercises portable parsers with synthetic
+pages, checksum, limits and ranges, conflicts, separate transports, and
+stale-value clearing. On Linux, the same native reader processes a private
+synthetic sysfs tree with a FIFO, an oversized file, and deterministic
+changes to major:minor, diskseq, VPD, subsystem, device, and the block
+directory during reads. These positive cases are not physical hardware
+or pages from real disks. Monitor integration reads real /sys/block,
+without writes, and checks common-field consistency.
 
-E06 todavía no declara clasificación física exacta universal: medio de NVMe o
-SCSI non-rotating sin identificación tecnológica adicional y backing de capas
-virtuales pueden seguir desconocidos. No se cierra esa parte solo por devolver
-unsupported. Hardware físico adicional sigue en N02. No cambia E01..E05/E07.
+E06 does not establish universally exact physical classification.
+NVMe media, non-rotating SCSI without further technology identification,
+and backing media under virtual layers can remain unknown. Returning
+unsupported does not close that part. Additional physical hardware
+validation remains under N02. E01–E05 and E07 are unchanged.
 
-2026-10-16: Release final Linux84/84 y Windows104/104 aprobadas. Paquetes
-reinstalados; ambos consumidores externos recompilados/ejecutados exit0 con el
-nuevo layout. Ubuntu WSL:4filas con contexto fijado y0reportes de medio, sin
-inventar tipo de hardware detrás de discos virtuales. Positivos SATA/SSD/HDD/
-SAS/NVMe de este test son fixtures; no validación física de esas tecnologías.
+On 2026-10-16, final Release suites passed on Linux (84/84) and Windows
+(104/104). Packages were reinstalled and both rebuilt external consumers
+exited 0 with the new layout. Ubuntu WSL showed four rows with pinned
+contexts and zero media reports, without inventing hardware types behind
+virtual disks. Positive SATA/SSD/HDD/SAS/NVMe cases were fixtures, not
+physical validation of those technologies.
 
-Primera suite Linux83/84: linux-app-history falló por informe ausente, no la
-identificación de discos. Su prueba nativa usa include_disks=false. Causa no
-demostrada; logs preservados en work/disk-identity-failed-linux-tests.log y
-...-list.log. Se añadió salida de nota antes de su aserción original; luego3/3
-repeticiones y suite84/84 pasaron sin cambiar lógica/aserciones del historial.
-No se atribuye ese fallo al CPU ni se declara corregido por E06; queda en N03.
-Los primeros enlaces también usaron un objeto anterior a la nueva firma interna
-del hook de prueba; recompilación completa posterior sin errores ni warnings.
-No se cambió el reloj del host ante avisos transitorios de clock skew de MSFS.
+The initial Linux suite passed 83/84: linux-app-history failed because
+its report was absent, not because of disk identification. Its native
+test uses include_disks=false. The cause was not established. Logs were
+preserved in work/disk-identity-failed-linux-tests.log and ...-list.log.
+The note was printed before the original assertion; three reruns and
+the 84/84 suite then passed without changing history logic or assertions.
+The failure is not attributed to CPU or claimed fixed by E06; it remains
+under N03. Initial links also used an object compiled before the internal
+test-hook signature changed. A subsequent full rebuild had no errors
+or warnings. The host clock was not changed in response to transient
+MSFS clock-skew warnings.
 
-Ese estado E correspondía a la espera de proveedor adicional o aceptación del
-límite. La respuesta2026-10-19 permite el cierre E06 por la alternativa de
-aceptación ya prevista en el criterio, no por haber implementado una fuente
-exacta universal. No se agrega ningún ID ni crédito parcial al conteo.
+Status E meant waiting for an additional provider or acceptance of the
+limit. The 2026-10-19 response allows closure of E06 through the existing
+acceptance criterion, not through a universally exact provider. No new
+ID or partial credit is added to the count.
 
-## Revisión40 (2026-10-19)
+## Revision 40 (2026-10-19)
 
-La aceptación conserva las etiquetas reported/estimated y unknown; no autoriza
-inventar tipo físico, buscar nombres de modelos para adivinarlo ni atravesar
-capas virtuales como si fueran dispositivos físicos exclusivos. La validación
-física de otras tecnologías continúa N02, sin usar positivos Windows como
-prueba del proveedor Linux.
+The acceptance retains reported/estimated and unknown labels. It does
+not authorize fabricating physical types, guessing them from model names,
+or traversing virtual layers as if they were exclusive physical devices.
+Physical validation of other technologies remains under N02; Windows
+positive results are not evidence for the Linux provider.
 
-Auditoría/corrección de diagnóstico: sin reporte válido y con página ATA/B1
-denegada, medio Y RPM conservan permission_required y un motivo explícito.
-Una página independiente válida sigue aportando su reporte aunque la otra esté
-denegada. Non-rotating no se convierte en RPM0. Tests adicionales comprueban
-que VPD/transportes de otra capa no clasifican virtio/USB/block/PCI como disco
-físico; NVMe/TCP con VPD ATA ajena no adquiere SSD/HDD; reemplazar una muestra
-SSD por NVMe sin evidencia borra el reporte anterior, y permisos/ausencia nunca
-retienen clasificación vieja. El alias reported_media_type conserva valor,
-soporte y nota del campo interno, verificado también por consumidor instalado.
+Diagnostic audit and fix: without a valid report, if an ATA or B1 page
+is denied, both medium and RPM preserve permission_required and an
+explicit reason. An independent valid page can still contribute its
+report when the other is denied. Non-rotating does not become zero RPM.
+Additional tests check that VPD or transport from another layer does not
+classify virtio, USB, block, or PCI as a physical disk; NVMe/TCP with
+unrelated ATA VPD does not acquire an SSD/HDD label; replacing an SSD
+sample with NVMe without evidence clears the old report; and permission
+denial or absence never retains an old classification. The
+reported_media_type alias preserves the internal field's value, support,
+and note, also verified by the installed consumer.
 
-Para el GUI: comprobar metric_is_known(disk.linux_details), después el Metric
-de cada campo. Mostrar «medio desconocido» si media_type carece de valor válido,
-y conservar support/note; no usar disk.media_type legacy como fallback a SSD.
-Una estructura disponible con todos los campos físicos ausentes no certifica
-que el disco carezca de medio ni que su rendimiento/capacidad sean cero.
+For the GUI, check metric_is_known(disk.linux_details), then each field's
+Metric. Display “unknown medium” if media_type has no valid value and
+retain support/note. Do not fall back from disk.media_type to an SSD
+classification. An available structure with all physical fields absent
+does not certify that the disk has no medium or that its performance
+or capacity is zero.
 
-Sin cambios de layouts/API/ABI virtual/SystemSnapshot/historial, nuevas
-dependencias, acceso /dev, cambios de discos/configuración ni elevación.
-Positivos ATA/SATA/SSD/HDD/SAS/NVMe siguen fixtures, con el lector nativo sobre
-sysfs privado; no hardware físico certificado. N03 conserva los fallos
-históricos CPU/apphistory, no resueltos por repetir una suite verde.
-Evidencia de esta revisión en work/disk-reported-*.log.
-Regresión: Linux108/108,Windows122/122 Release;10repeticiones focalizadas Linux,
-consumidores instalados ambos recompilados/relinkados/ejecutados exit0, builds
-sin warnings. Nativo WSL4contextos fijados/0medios reportados, unknown conservado.
+No layouts, API, virtual ABI, SystemSnapshot, history, dependencies, /dev
+access, disk/configuration changes, or elevation were introduced.
+Positive ATA/SATA/SSD/HDD/SAS/NVMe cases still use fixtures with the native
+reader over private sysfs, not certified physical hardware. Historical
+CPU/app-history failures remain under N03 and are not resolved simply
+by repeating a passing suite. Evidence: work/disk-reported-*.log.
+Regression: Linux Release 108/108 and Windows Release 122/122. Ten
+focused Linux reruns passed; both installed consumers were rebuilt,
+relinked, and exited 0; builds had no warnings. Native WSL had four
+pinned contexts and zero media reports, with unknown retained.

@@ -1,61 +1,71 @@
-# Nombres GPU Linux mediante IDs PCI locales
+# Linux GPU names from local PCI IDs
 
-El inventario DRM conserva ahora los IDs numéricos en hardware_vendor_id y
-hardware_device_id (16 bits, Support::available), incluso sin una base de nombres.
-Solo acepta ambos atributos DRM con formato 0xHHHH y ubicación PCI available
-válida. No interpreta un nombre de driver como un número ni relaciona por índice.
+DRM inventory now retains numeric IDs in hardware_vendor_id and
+hardware_device_id (16-bit, Support::available), even without a name
+database. It accepts both DRM attributes only in 0xHHHH format and
+with a valid available PCI location. It does not parse a driver name
+as a number or match by index.
 
-Cuando existe pci.ids, se añaden pci_vendor_name y pci_device_name como
-Metric<string> con Support::estimated y ruta de la fuente en note. vendor/model
-usan esos textos para presentación; un modelo NVML posterior tiene prioridad.
-Las etiquetas PCI siguen separadas aunque NVML publique un nombre más preciso.
-No representan una certificación del modelo comercial, ensamblador o memoria:
-una entrada PCI puede describir varias tarjetas y la base puede estar obsoleta.
+When pci.ids exists, pci_vendor_name and pci_device_name are added as
+Metric<string> with Support::estimated and the source path in note.
+vendor and model use these strings for display; a later NVML model
+takes precedence. PCI labels remain separate even when NVML supplies a
+more specific name. They do not certify a retail model, board vendor,
+or memory capacity. One PCI entry can describe several cards, and the
+database can be stale.
 
-## Lectura y límites
+## Reading and limits
 
-Se intenta, en orden, /usr/share/hwdata/pci.ids, /usr/share/misc/pci.ids,
-/usr/share/pci.ids. Se conserva el primer archivo regular legible, no vacío y
-acotado a 16 MiB, con tamaño/mtime estables durante la lectura. Se abre con
-O_CLOEXEC/O_NONBLOCK; FIFO/directorios no se leen. No ejecuta pciutils/lspci,
-no enlaza libpci, no descarga/instala/busca en red y no requiere root.
-No se redistribuye la base ni se obliga al consumidor a instalarla.
+The reader tries /usr/share/hwdata/pci.ids, /usr/share/misc/pci.ids, and
+/usr/share/pci.ids in that order. It keeps the first readable, nonempty
+regular file bounded to 16 MiB with stable size and mtime during the
+read. It opens with O_CLOEXEC/O_NONBLOCK and does not read FIFOs or
+directories. It does not run pciutils/lspci, link libpci, download or
+install anything, access the network, or require root. The database is
+not redistributed, and consumers are not required to install it.
 
-Monitor carga la base de forma diferida al solicitar GPU o red (desde F02) y la
-conserva durante su vida (también si no existe). Para recoger una actualización
-de la base hay que crear otro Monitor. El inventario/IDs de GPU sigue siendo
-nuevo por muestra; no se reutilizan etiquetas de una GPU retirada.
+Monitor loads the database lazily when GPU or, since F02, network data
+is requested, and retains the result for its lifetime, including
+absence. Create another Monitor to pick up database updates. GPU
+inventory and IDs are collected afresh each sample; labels from a
+removed GPU are not reused.
 
-Parser propio: vendors de nivel raíz y dispositivos con una tabulación,
-IDs hex de cuatro dígitos, nombres ASCII imprimibles, LF/CRLF y EOF sin LF.
-Subsistemas con dos tabs no reemplazan al dispositivo. Secciones C, S y futuras
-desconocidas reinician el vendor, incluidos sus hijos; comentarios no lo cambian.
-Duplicados de vendor invalidan sus etiquetas, duplicados de dispositivo invalidan
-ese modelo (incluso con texto idéntico). Línea mayor de 4096 bytes invalida todas
-las etiquetas; nunca publica registros truncados. Solo almacena los IDs buscados
-para un máximo de 256 filas GPU. Más filas conservan IDs, sin etiquetas.
+The built-in parser accepts top-level vendors and devices indented by
+one tab, four-digit hexadecimal IDs, printable ASCII names, LF or
+CRLF, and EOF without LF. Subsystems indented by two tabs do not
+replace the device. Sections C, S, and unknown future sections reset
+the current vendor, including for their child entries; comments do
+not. Duplicate vendors invalidate their labels, and duplicate devices
+invalidate the model even when the text matches. A line over 4,096
+bytes invalidates all labels rather than publishing truncated records.
+The parser stores only queried IDs for up to 256 GPU rows. Additional
+rows retain IDs without labels.
 
-Sin archivo, entrada única o nombre válido: etiquetas ausentes y cadenas raw de
-DRM conservadas; no se inventa un modelo. Los IDs no son atómicos frente a hotplug
-y este proveedor no consulta ROM/BIOS, fecha de driver ni GPUs no PCI. Los errores
-de acceso a la base opcional no se confunden con permisos del hardware.
-En Windows las nuevas etiquetas PCI permanecen unsupported; DXGI no cambia.
-Al cambiar GpuInfo en esta API0.x deben recompilarse biblioteca y consumidores.
+Without a file, unique entry, or valid name, labels remain absent and
+raw DRM strings are retained. No model is invented. IDs are not
+atomic with respect to hotplug. This provider does not query ROM/BIOS,
+driver dates, or non-PCI GPUs. Failure to access the optional database
+is not confused with hardware permission denial. On Windows the new
+PCI labels remain unsupported; DXGI is unchanged. The 0.x GpuInfo
+change requires rebuilding the library and consumers.
 
-## Verificación
+## Verification
 
-Prueba Linux dedicada con base sintética: varias GPU/vendors/dominos, IDs raw,
-prioridad NVML, propagación de permisos NVML aun con nombre friendly, ausencia,
-IDs inválidos, fuente vacía, duplicados, class/subsystem/extensiones desconocidas,
-líneas largas, NUL/controles, tamaño global y límite de filas.
-Loader nativo probado con archivos temporales propios, fichero regular, rutas
-ausentes, directorio, FIFO (sin bloqueo), sparse sobredimensionado y permisos
-denegados para callers no root. La base del sistema se consulta sin modificarla.
-Estas pruebas no sustituyen una identificación física de tarjeta en Linux.
-Resultado Release: Linux42/42 y Windows55/55; paquetes instalados y consumidores
-externos reconstruidos/ejecutados. La consulta nativa encontró la base existente
-/usr/share/misc/pci.ids (1444058 bytes); WSL no expone una tarjeta DRM física
-para comprobar el resultado end-to-end de identificación hardware.
+The dedicated Linux test uses a synthetic database and covers multiple
+GPUs, vendors, and domains; raw IDs; NVML precedence; propagation of
+NVML permissions even with a friendly name; absence; invalid IDs;
+empty sources; duplicates; classes, subsystems, and unknown extensions;
+long lines; NUL and controls; total size; and row limits. The native
+loader was tested with its own temporary files, regular files,
+missing paths, a directory, a FIFO without blocking, an oversized
+sparse file, and permission denial for non-root callers. The system
+database is read without modification. These tests do not replace
+identification of a physical card on Linux.
 
-Fuentes: [formato pci.ids](https://github.com/pciutils/pciutils/blob/master/pci.ids.man)
-y [atributos PCI sysfs](https://docs.kernel.org/PCI/sysfs-pci.html).
+Release passed 42/42 on Linux and 55/55 on Windows. Packages were
+installed and external consumers rebuilt and run. The native query
+found /usr/share/misc/pci.ids (1,444,058 bytes). WSL did not expose a
+physical DRM card for end-to-end hardware identification.
+
+Sources: [pci.ids format](https://github.com/pciutils/pciutils/blob/master/pci.ids.man)
+and [PCI sysfs attributes](https://docs.kernel.org/PCI/sysfs-pci.html).

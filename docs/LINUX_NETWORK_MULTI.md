@@ -1,97 +1,110 @@
-# Coleccion multiactor seleccionada
+# Collection for multiple selected actors
 
-Revision88: [consulta con compuerta](LINUX_NETWORK_QUERY_SESSION.md) PASA nativo17
-completo/tasas/limpieza. Sin productor compartido ni64actores reales certificados.
+Revision 88: the [gated query](LINUX_NETWORK_QUERY_SESSION.md) passes the
+full 17-actor native test, including rates and cleanup. This does not certify
+a shared producer or capture of 64 real actors.
 
-Revision87 (historica): [capacidad estructural64 y coste real](LINUX_NETWORK_CAPACITY64.md).
-El limite16/256 de procesos/filas citado debajo es historico; el limite16 cookies
-por actor NO cambia. Nativo17 falla por coste/vida acotada; NO captura escalable
-certificada. Se conserva la evidencia original de cada revision.
+Historical revision 87: [structural capacity for 64 actors and actual cost](LINUX_NETWORK_CAPACITY64.md).
+The limit of 16 processes and 256 rows cited below is historical; the limit
+of 16 cookies per actor does NOT change. The 17-actor native test failed
+because of cost and bounded target lifetimes; this did NOT certify scalable
+capture. Each revision's original evidence is retained.
 
-Revision72 introduce `LinuxMultiNetworkSampler`, interno/no instalado. Agrupa
-de1a16 [samplers seleccionados](LINUX_NETWORK_SELECTED_WINDOW.md), cada uno con
-su propio pidfd retenido, captura, identidad revalidada, reloj y baseline.
-Sin enumerar procesos, descubrir cookies, publicar en Monitor/historial o tocar
-Windows/API/ABI publica. F03 sigue en curso; H04/J04 no se cierran.
+Revision 72 introduces the internal, uninstalled `LinuxMultiNetworkSampler`.
+It groups 1–16 [selected samplers](LINUX_NETWORK_SELECTED_WINDOW.md), each
+with its own retained pidfd, capture, revalidated identity, clock, and baseline.
+It does not enumerate processes, discover cookies, publish to Monitor or
+history, or change Windows or the public API/ABI. At this checkpoint F03 is
+in progress; H04/J04 are not closed.
 
-## Inicio y recursos
+## Startup and resources
 
-start exige opt-in explicito y una seleccion fija pidfd/PID/start_ticks/cookie.
-Lista vacia, mas16, argumentos invalidos o PID local duplicado se rechazan
-antes de duplicar/capturar. Se permite UN cookie declarado por proceso, no dos
-capturas del mismo actor para diferentes cookies que luego se sumen. Tras los
-joins se comprueba unicidad TGID inicial/start_boottime, sin incluir UID/cookie
-en la clave de deduplicacion. Dos procesos distintos pueden compartir UID/cookie.
+start requires explicit opt-in and a fixed selection of pidfd, PID,
+start_ticks, and cookie. An empty list, more than 16 entries, invalid
+arguments, or duplicate local PIDs are rejected before descriptor duplication
+or capture. Only ONE declared cookie is allowed per process; the same actor
+cannot be captured for two different cookies and then summed. After the joins,
+uniqueness is checked by initial TGID/start_boottime; UID and cookie are not
+part of the deduplication key. Different processes can share a UID or cookie.
 
-Todos deben observar el mismo boot/contexto del colector al iniciar. Una falla
-o excepcion revierte todos los samplers ya iniciados, incluido el actual. Cada
-uno posee un duplicado, por lo que se pueden cerrar los descriptores de entrada
-tras start. La seleccion tiene una epoca propia del serial compartido con SELF
-y selected; stop/restart genera otra, sin retener referencias de tasas.
-No cambia membresia en caliente: stop y nuevo start para otra seleccion.
+All samplers must see the same boot and collector context at startup.
+A failure or exception rolls back every started sampler, including the current
+one. Each owns a duplicate, so callers can close input descriptors after start.
+The selection has its own epoch from the serial shared with SELF and selected
+capture. Stop/restart creates a new epoch without retaining rate baselines.
+Membership cannot change live: stop and start again with another selection.
 
-Se heredan contratos de llamadas serializadas, misma tabla FD y contextos
-prestados con vida suficiente. Fork del colector se rechaza antes de leer filas
-y cierra sus copias heredadas; no cierra las referencias del padre. Destructor
-y stop cierran todas las capturas y pidfds propios, sin pinning/configuracion.
+Calls must be serialized, use the same FD table, and keep borrowed contexts
+alive. A forked collector is rejected before reading any rows and closes its
+inherited copies, not the parent's references. Destruction and stop close all
+owned captures and pidfds without pinning or configuration changes.
 
-## Lectura, huecos y disponibilidad
+## Reads, gaps, and availability
 
-sample recorre en orden de seleccion; cada fila realiza los joins completos
-antes/despues y checks del sampler individual. Revalida forma, boot/observador
-comunes y unicidad kernel/local. Solo devuelve la coleccion si todas las filas
-son validas. No devuelve un grupo parcialmente exitoso como si estuviera completo.
+sample walks the selection in order. Each row performs full joins before and
+after the read and the individual sampler's checks. It revalidates shape,
+shared boot and observer context, and kernel/local uniqueness. The collection
+is returned only if every row is valid; partial success is not presented as
+complete.
 
-Si falla cualquier fila, incluso la segunda despues de avanzar el reductor de
-la primera, se descartan TODOS los baselines. Excepcion tiene el mismo rollback.
-Tambien se rechaza un cambio de contexto entre colecciones exitosas, y se
-descartan las referencias. La siguiente coleccion estable empieza sin tasas
-para todas las filas; luego pueden volver. No mezcla intervalos sobre huecos.
-Una condicion sticky en captura o salida del objetivo no se oculta con ceros;
-puede requerir stop/reinicio/cambio de seleccion, como el proveedor individual.
+If any row fails, even the second after the first row's reducer advanced,
+ALL baselines are discarded. Exceptions trigger the same rollback. Context
+changes between successful collections are also rejected and clear baselines.
+The next stable collection starts without rates for any row; rates can return
+afterward. No intervals span gaps. Sticky capture failures or target exit are
+not hidden behind zeros and can require stop/restart or a new selection, as
+with the individual provider.
 
-`PrivateMultiNetworkWindow` devuelve epoca y vector de ventanas individuales,
-con PID/UID locales y kernel separados. NO es un snapshot simultaneo: cada
-actor tiene sus propios timestamps/intervalo/tasas estimadas. No hay timestamp
-global de observacion ni suma UID entre actores con ventanas diferentes.
-Las sumas UID dentro de cada fila siguen siendo parciales al actor/cookie.
-No se convierte la lista seleccionada en cobertura global, total del proceso,
-trafico wire o identidad comercial. sample no hace agregacion temporal comun.
-Revision73 agrega un metodo separado [sample_common](LINUX_NETWORK_COMMON.md)
-con barrido acotado y sumas UID parciales estimadas; sample conserva sus
-intervalos independientes. Alternar modos reinicia todas las referencias.
+`PrivateMultiNetworkWindow` returns an epoch and a vector of individual
+windows, with separate local and kernel PIDs and UIDs. It is NOT a simultaneous
+snapshot: each actor has its own timestamps, interval, and estimated rates.
+There is no global observation timestamp or UID sum across actors with
+different windows. UID sums within each row remain partial to the actor and
+cookie. The selected list does not establish global coverage, total process
+traffic, wire traffic, or commercial app identity. sample does not align
+or aggregate windows. Revision 73 adds the separate
+[`sample_common` method](LINUX_NETWORK_COMMON.md) with a bounded sweep and
+estimated partial UID sums. sample retains independent intervals. Switching
+modes resets all baselines.
 
-Se heredan los limites de BTF/privilegios/ptrace/mascara caller, cambios ABA/
-extremos no atomicos/vida futura/no plazo duro/no garantia de rendimiento. El
-coste crece por actor (cuatro descubrimientos pidfd por muestra individual).
-El limite16 es de recursos/seleccion, no prueba de rendimiento con16actores.
+The BTF, privilege, ptrace, and caller signal-mask limitations still apply.
+There is no protection against all ABA changes, atomic endpoint observation,
+future liveness, hard deadline, or performance guarantee. Cost grows with
+each actor (four pidfd discoveries per individual sample). The limit of 16
+is a resource and selection limit, not evidence of performance with 16 actors.
 
-## Pruebas y siguiente unidad
+## Tests and next unit
 
-Fixtures con2actores, mismo UID/cookie pero distintos TGID/localPID, intervalos
-deliberadamente2s/3s y cuatro oraculos independientes. Rechazo preflight de
-duplicado/lista vacia/>16/cookie invalido/sin opt-in, cinco fallos de inicio
-(permiso/excepcion/alias kernel/observador/boot) con limpieza. Cuatro fallos de
-segundo actor (join/excepcion/captura/contexto) despues del primero, recuperacion
-sin tasas para AMBOS; reinicio/epoca/fork. Los CTests no cargan BPF.
+Fixtures use two actors with the same UID and cookie but different TGIDs and
+local PIDs, deliberately different 2 s and 3 s intervals, and four independent
+oracles. Preflight rejects duplicates, empty lists, more than 16 entries,
+invalid cookies, and missing opt-in. Five startup failures (permission,
+exception, kernel alias, observer, and boot) check cleanup. Four failures in
+the second actor (join, exception, capture, and context) after the first
+verify recovery without rates for BOTH. Restart, epoch, and fork are also
+tested. CTest does not load BPF.
 
-Modo manual `--authorized-private-multi-window`, NO CTest: crea dos hijos propios
-antes de cargar sondas, estos solo reportan cookie, no token kernel. Padre lee
-start_ticks; A genera una unidad TCP4096/4096B UDP256/256B y B dos unidades.
-Se comprueban cuatro lanes por actor con intervalos propios, A sin trafico de B
-y viceversa, padre excluido/idle0, entrada FD cerrada, duplicado y fork rechazados,
-salida de B rechaza grupo entero y limpieza sin fugaFD. Watchdogs harness60s/
-50s no son plazos duros del proveedor. Sin cambiar UID/namespaces/configuracion.
-Prueba autorizada solo en hijos privados, no captura del sistema entero.
+Manual `--authorized-private-multi-window`, NOT CTest: the harness creates
+two private children before loading probes. They report only cookies, not
+kernel tokens. The parent reads start_ticks. Child A generates one unit of
+TCP 4,096/4,096 B and UDP 256/256 B; B generates two units. The test checks
+four lanes per actor with separate intervals, no cross-attribution between
+A and B, parent exclusion, idle zero, closed input FDs, duplicate and fork
+rejection, rejection of the entire group after B exits, and no FD leaks.
+Harness watchdogs are 60 s and 50 s, not hard provider deadlines. No UID,
+namespace, or configuration changes. Authorization covers private children
+only, not system-wide capture.
 
-Siguiente F03: ventana temporal comun acotada/agregacion UID, cobertura y buckets
-antes de integracion publica. El control oficial SEGUIMIENTO.txt revision72 y
-logs `work/network-multi-*` conservan resultados, limites y porcentaje.
+Next for F03 at this checkpoint: bounded common windows and UID aggregation,
+coverage, and buckets before public integration. Revision 72 in the official
+SEGUIMIENTO.txt tracker and `work/network-multi-*` logs preserve the results,
+limits, and percentage.
 
-Resultado nativo WSL exit0: todas esas comprobaciones pasaron; log
-`work/network-multi-native-linux.log`. Linux124/124 Release sin skips,
-16tests red repetidos20veces cada uno, consumidor instalado reconstruido y
-ejecutado exit0; build final sin warnings. Warning inicial de indentacion de
-for corregido y log inicial preservado, sin relajar tests. Logs final-build,
-suite,repeat,install,consumer del mismo prefijo. Solo positivo real en este WSL
-x86_64, no CI/hardware/distros universales ni rendimiento validado de16actores.
+The native WSL run exited 0 with all those checks passing; see
+`work/network-multi-native-linux.log`. Linux Release 124/124 without skips,
+16 network tests repeated 20 times each, installed consumer rebuilt and
+exiting 0, and no final build warnings. An initial for-loop indentation
+warning was fixed and its log retained without relaxing tests. Final-build,
+suite, repeat, install, and consumer logs share the same prefix. The positive
+native result is limited to this WSL x86_64 environment. It does not validate
+universal CI, hardware, or distro support, or performance with 16 actors.

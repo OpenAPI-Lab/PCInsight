@@ -1,96 +1,114 @@
-# L05 — presupuesto compartido de RPC y plazo acumulado
+# L05 — shared RPC budget and aggregate deadline
 
-Revision155, 2026-11-02. Unidad interna terminada. Sigue siendo un plazo
-COOPERATIVO con RPC acotadas, no preempción/realtime ni cancelación remota.
-L05 sigue E; no helper instalado/activado, acciones públicas o servicios reales.
+Revision 155, 2026-11-02. Internal unit complete. This is a COOPERATIVE
+deadline with bounded RPCs, not preemption, real-time scheduling, or remote
+cancellation. L05 remains E. No helper was installed or activated, and
+there are no public actions or real services involved.
 
-## Un presupuesto por solicitud
+## One budget per request
 
-PrivilegedRequestBudget utiliza steady_clock, contador y mutex. Configuración
-solo del mecanismo: timeout1ms..30s y1..128 operaciones RPC instrumentadas;
-predeterminado5s/96. Configuración inválida, reloj no disponible/retroceso o
-agotamiento rechazan nuevas llamadas. Nunca entrega timeout0, que sd-bus podría
-interpretar como uso del timeout predeterminado. Cada claim deduce una operación
-y entrega min(cap por llamada,5s,tiempo restante), sin extender el deadline.
-El contador es diagnóstico, NO grant/ticket ni permiso reutilizable.
+PrivilegedRequestBudget uses steady_clock, a counter, and a mutex.
+Only the mechanism configures it: a timeout of 1 ms–30 s and 1–128
+instrumented RPC operations, defaulting to 5 s and 96 operations. Invalid
+configuration, an unavailable or backwards clock, or exhaustion rejects
+new calls. It never returns timeout zero, which sd-bus could interpret as
+the default timeout. Each claim deducts one operation and returns the
+minimum of the per-call cap, 5 s, and time remaining, without extending
+the deadline. The count is diagnostic, NOT a grant, ticket, or reusable
+permission.
 
-ControlSystemService captura la configuración y comparte la MISMA instancia a
-través de consultas daemon/identidad, CheckAuthorization, Manager, AddMatch,
-Subscribe y dispatch. Cambiar el gate/configuración en vuelo invalida el flujo.
-AuthorizeSystemService a través de la conexión propia usa también un presupuesto
-por solicitud5s/96. Adaptadores internos legacy/raw sin presupuesto explícito
-conservan su contrato anterior; no se presentan como receptor endurecido.
+ControlSystemService snapshots the configuration and shares the SAME
+budget across daemon/identity queries, CheckAuthorization, Manager queries,
+AddMatch, Subscribe, and dispatch. Changing the gate or configuration in
+flight invalidates the flow. AuthorizeSystemService through the owned
+connection also uses a per-request budget of 5 s and 96 operations.
+Internal legacy/raw adapters without an explicit budget retain their
+previous contract and are not presented as hardened receivers.
 
-El presupuesto empieza dentro del handler, no al aceptar la conexión ni recibir
-el primer byte. Consume el tiempo transcurrido entre checkpoints, incluido trabajo
-local; las consultas pueden seguir solo si queda tiempo. No es deadline de
-handshake, carga inicial de configuración o transporte previo al handler.
+The budget starts inside the handler, not when accepting the connection
+or receiving the first byte. It includes elapsed time between checkpoints,
+including local work. Queries proceed only if time remains. This is not
+a deadline for the handshake, initial configuration load, or transport
+before the handler.
 
-## Aplicación al ABI nativo
+## Applying the budget to the native ABI
 
-Consultas que usan sd_bus_call_method y el AddMatch interno reciben temporalmente
-un timeout predeterminado <=tiempo restante, mediante lease RAII. Se restaura
-el timeout original en salida normal y por excepción. Uso de conexión siempre
-serializado. No se cae a un timeout sin límite si faltan setter/getter. En llamadas
-sd_bus_call explícitas se pasa directamente el tiempo restante. No hay retry.
+Queries that use sd_bus_call_method and the internal AddMatch temporarily
+get a default timeout no greater than the time remaining through an RAII
+lease. The original timeout is restored on normal exit and on exceptions.
+Connection use is always serialized. Missing setter/getter functions do
+not cause fallback to an unlimited timeout. Explicit sd_bus_call calls
+receive the time remaining directly. There are no retries.
 
-La cuota cuenta puntos RPC instrumentados, incluyendo conservadoramente el
-registro de match como uno. NO cuenta cada mensaje interno posible de libsystemd,
-replies del receptor, RemoveMatch de limpieza o tráfico asíncrono de jobs.
-Tampoco es rate limit global/por UID ni límite de cola/bytes/CPU de todo el proceso.
+The quota counts instrumented RPC points, conservatively including match
+registration as one operation. It does NOT count every possible internal
+libsystemd message, receiver replies, RemoveMatch cleanup, or asynchronous
+job traffic. It is not a global or per-UID rate limit or a process-wide
+queue, byte, or CPU limit.
 
-Sin presupuesto antes de dispatch => no intento de envío. Si vence tras el
-intento => dispatch_unknown, aunque el Manager posteriormente responda positivo.
-La operación PUDO ejecutarse; no rollback ni CancelJob ni cancelación de un agente
-polkit garantizados. Una nueva solicitud recibe presupuesto NUEVO; no hereda uno
-agotado ni reutiliza autorización anterior. Deadline de observación del job154
-permanece separado y puede continuar después de terminar el handler.
+If the budget is exhausted before dispatch, there is no send attempt. If
+it expires after the attempt, the outcome is dispatch_unknown even if the
+Manager later replies positively. The operation MAY have run. There is no
+rollback, CancelJob, or guaranteed cancellation of a polkit agent. A new
+request gets a NEW budget rather than inheriting an exhausted one or reusing
+earlier authorization. The [revision 154 job-observation deadline](LINUX_PRIVILEGED_JOBS.md)
+is separate and can continue after the handler returns.
 
-## Límites de la garantía
+## Limits of the guarantee
 
-No puede interrumpir dlopen/constructores, filesystem/procfs bloqueados, código C++
-o scheduling del kernel. Una pausa después de calcular el timeout puede retrasar
-la invocación; los chequeos posteriores conservan incertidumbre, no deshacen el
-envío. Cleanup/retirada de slots y configuración del proceso no están convertidos
-en transacciones temporales. Por eso NO se afirma un máximo absoluto de tiempo
-real para todo el receptor ni una frontera atómica de revocación. Rate/admisión,
-colas/tamaño antes de decodificar y despliegue/proceso/cargador siguen pendientes.
+The budget cannot interrupt dlopen or constructors, blocked filesystem or
+procfs operations, C++ code, or kernel scheduling. A pause after timeout
+calculation can delay invocation. Later checks preserve uncertainty; they
+do not undo dispatch. Cleanup, slot removal, and process configuration are
+not timed transactions. This therefore claims neither an absolute wall-time
+limit for the entire receiver nor an atomic revocation boundary. Rate
+limits and admission, queue and size limits before decoding, and deployment,
+process, and loader hardening remain pending at this checkpoint.
 
-## Evidencia155
+## Revision 155 evidence
 
-tests/linux_privileged_budget.cpp usa reloj controlado: reducción del restante,
-cap por llamada, límite de conteo/128, bounds inválidos, vencimiento, retroceso,
-excepción de reloj, lease restaurado tras éxito/excepción y setter fallido.
-No modifica el reloj del sistema.
+tests/linux_privileged_budget.cpp uses a controlled clock to check decreasing
+remaining time, per-call caps, operation counts and the 128-operation limit,
+invalid bounds, expiration, clock reversal and exceptions, restoration
+after success or exceptions, and setter failure. It does not change the
+system clock.
 
-tests/linux_privileged_receiver.cpp conserva154 y añade seis solicitudes:
-timeout0/rpc0 inválidos, rpc1 agotado antes de Authority, Authority con respuesta
-retenida y200ms de presupuesto sin dispatch, Manager con respuesta retenida tras
-aceptación simulada que produce dispatch_unknown y recuperación fresca. Las
-retenciones tienen guard1s: el receptor debe devolver ANTES de liberar cada fake,
-no basta con descartar tarde el resultado. Comprueba timeout nativo restaurado
-exactamente a2s en el hilo propietario al terminar CADA solicitud. El Manager
-cuenta un único intento en el caso incierto; no hay retry.
+tests/linux_privileged_receiver.cpp retains revision 154 cases and adds six
+requests: invalid zero timeout and zero RPC quota, a one-RPC quota exhausted
+before Authority, an Authority reply held with a 200 ms budget and no
+dispatch, a Manager reply held after simulated acceptance resulting in
+dispatch_unknown, and recovery with a fresh request. Held replies have a
+one-second guard. The receiver must return BEFORE each fake is released;
+discarding a late result is not enough. The test verifies that the native
+timeout is restored to exactly 2 s on the owning thread after EVERY request.
+The Manager counts exactly one attempt in the uncertain case, with no retry.
 
-Por recorrido56 solicitudes,32checks Authority,18Manager y2Subscribe. Broker/
-libsystemd REALES PRIVADOS, Authority y Manager SIMULADOS, ningún servicio real.
-Linux183/183 +130 ejecuciones L05 (13tests10 veces,10brokers), MSVC20 presupuesto/
-args/fallback y2 consumidores SDK reinstalados/relinkados exit0. FD/cleanup
-privados correctos. Un aviso clockskew inicial preservado; incremental final
-limpio y suitefinal183, sin tocar reloj/mtime. work/privileged-budget-*.
-No API/layouts/formatos públicos, Monitor/SystemActions, polkit real, instalación,
-activación, elevación, aceptación o CI remota nuevos.
+Each run has 56 requests, 32 Authority checks, 18 Manager calls, and two
+Subscribe calls. The broker and libsystemd are REAL and PRIVATE; Authority
+and Manager are SIMULATED, and no real service is involved. Linux 183/183
+plus 130 L05 runs (13 tests repeated ten times, including ten broker runs);
+20 MSVC budget/argument/fallback runs; and two reinstalled and relinked SDK
+consumers exiting 0. Private FD and cleanup checks passed. An initial
+clock-skew warning was retained. The final incremental build and 183-test
+suite were clean without changing clocks or mtimes. Logs:
+work/privileged-budget-*. No new public API, layouts, formats, Monitor/SystemActions
+changes, real polkit, installation, activation, elevation, acceptance, or
+remote CI.
 
-Actualización156: [admisión por receptor/remitente y presión de colas](LINUX_PRIVILEGED_ADMISSION.md)
-implementadas antes de RPCs; no son límites de bytes/pre-recepción. Evidencia155
-anterior histórica; despliegue y transporte previos al handler siguen pendientes.
+Update 156 implements [receiver/sender admission and queue-pressure checks](LINUX_PRIVILEGED_ADMISSION.md)
+before RPCs. These are not byte limits or pre-receive limits. Revision 155
+evidence above is historical. Deployment and transport before the handler
+remain pending.
 
-Plan histórico155: admisión y límites de transporte/cola del receptor antes de despliegue
-real. Política/consentimiento polkit y proceso/cargador protegidos pendientes;
-no instalar/activar/elevar ni controlar servicios reales sin autorización
-específica. OpenRC148 solo control explícito intacto, SysV/K03/I07/UAC conservados.
-Conteo oficial C60/E10/P3/B2+3X excluidas:60/75=80%,15/75=20% abiertas.
+Historical revision 155 plan: admission and receiver transport/queue limits
+before real deployment. Real polkit policy and consent and protected process
+and loader setup remain pending. Do not install, activate, elevate, or
+control real services without specific authorization. OpenRC revision 148
+stays limited to explicit control; SysV/K03/I07/UAC are unchanged. Official
+count: C60/E10/P3/B2 plus three excluded X; 60/75 = 80% closed and
+15/75 = 20% open.
 
-Fuentes primarias: [timeouts sd-bus](https://www.freedesktop.org/software/systemd/man/latest/sd_bus_set_method_call_timeout.html)
-y [sd_bus_call](https://www.freedesktop.org/software/systemd/man/latest/sd_bus_call.html).
-La cuota, reloj inyectable de prueba y política conservadora son contratos PCInsight.
+Primary sources: [sd-bus timeouts](https://www.freedesktop.org/software/systemd/man/latest/sd_bus_set_method_call_timeout.html)
+and [sd_bus_call](https://www.freedesktop.org/software/systemd/man/latest/sd_bus_call.html).
+The quota, injectable test clock, and conservative policy are PCInsight
+contracts.

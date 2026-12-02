@@ -1,140 +1,154 @@
-# Diagnóstico TCP de sockets/UID (F03 parcial)
+# TCP socket and UID diagnostics (partial F03)
 
-Actualización posterior F03: [LINUX_TCP_HOLDERS.md](LINUX_TCP_HOLDERS.md) añade
-consulta separada de un descriptor seleccionado por PID/start_ticks mediante
-referencias fijadas/cookie. Es asociación de holder, no tráfico exclusivo de ese
-proceso. El sampler diagnóstico descrito aquí conserva su propio alcance.
+Later F03 update: [TCP socket holders](LINUX_TCP_HOLDERS.md) adds a separate
+query for a descriptor selected by PID/start_ticks through pinned references
+and a cookie. It identifies a holder, not traffic exclusive to that process.
+The diagnostic sampler described here retains its own scope.
 
-`pcinsight/linux_tcp.hpp` ofrece un sampler explícito de solo lectura, sin CLI,
-daemon, libbpf, SDK de systemd ni cambios de firewall. Usa NETLINK_SOCK_DIAG,
-INET_DIAG_INFO y TCP_INFO directamente. No se activa en Monitor ni en su captura
-por defecto. No hay elevación ni instalación de dependencias.
+`pcinsight/linux_tcp.hpp` provides an explicit read-only sampler without a
+CLI, daemon, libbpf, systemd SDK, or firewall changes. It uses
+NETLINK_SOCK_DIAG, INET_DIAG_INFO, and TCP_INFO directly. It is not enabled
+in Monitor or in its default collection. It does not elevate privileges or
+install dependencies.
 
 ```cpp
 #include <pcinsight/linux_tcp.hpp>
 pcinsight::LinuxTcpSampler tcp;
-auto baseline = tcp.sample(); // contadores; tasas todavía ausentes
-// En el siguiente tick de la aplicación, no inmediatamente en un busy-loop:
+auto baseline = tcp.sample(); // Counters; rates are not available yet.
+// On the next application tick, not immediately in a busy loop:
 auto next = tcp.sample();
 if (pcinsight::metric_is_known(next)) {
     for (const auto& socket : next.value->sockets) {
         // acknowledged_bytes_per_second, received_bytes_per_second
-        // ¡No son tráfico total por PID ni throughput Ethernet!
+        // These are not total traffic per PID or Ethernet throughput.
     }
 }
 ```
 
-## Alcance exacto
+## Exact scope
 
-Consulta IPv4 e IPv6 de los sockets TCP en ESTABLISHED(1) y CLOSE_WAIT(8), dentro
-del namespace de red del **hilo llamador**. No incluye otros estados, sockets
-desaparecidos entre muestras, UDP, QUIC, Unix sockets ni otras familias/protocolos.
-No recoge direcciones, puertos remotos ni contenido del tráfico en la API; solo
-identidad diagnóstica, UID, estado y contadores. No es un capturador de paquetes.
+The query covers IPv4 and IPv6 TCP sockets in ESTABLISHED (1) and
+CLOSE_WAIT (8), within the **calling thread's** network namespace. It
+excludes other states, sockets that disappear between samples, UDP,
+QUIC, Unix sockets, and other families or protocols. The API does not
+collect addresses, remote ports, or traffic contents, only diagnostic
+identity, UID, state, and counters. This is not a packet capture tool.
 
-acknowledged_bytes y received_bytes conservan los campos nativos acumulados
-tcpi_bytes_acked y tcpi_bytes_received, sin convertir colas o segmentos a bytes.
-ACKed no es bytes enviados en ese instante: depende de confirmaciones remotas;
-los contadores no son bytes de la interfaz física, headers, retransmisiones o
-el total de tráfico del equipo. No se suman ambos para inventar un throughput.
-Campos ausentes o TCP_INFO más corto se mantienen desconocidos por campo, no0.
+acknowledged_bytes and received_bytes retain the native cumulative
+tcpi_bytes_acked and tcpi_bytes_received fields. Queues and segments are
+not converted to bytes. Acknowledged bytes are not bytes sent at that
+instant: they depend on remote acknowledgments. The counters are not
+physical interface bytes, headers, retransmissions, or total machine
+traffic. Do not add the two to invent throughput. Missing fields or a
+shorter TCP_INFO remain unknown per field, not zero.
 
-La agrupación users usa **socket_uid reportado por el kernel**, no username,
-UID real/effective del proceso, sesión logind ni responsabilidad causal de una
-aplicación. Un socket puede compartirse entre procesos, heredarse o transferirse.
-UIDs no representables pueden mapearse al UID overflow del namespace; no se
-promete distinguir las identidades originales. No se publica un PID inferido
-desde inode/fd ni se asigna arbitrariamente un socket compartido a un proceso.
-Se preservan identidad dev/inode de los namespaces de red **y usuario**.
-No combinar estas filas con totales J04 por real UID como si fueran equivalentes.
+The users grouping uses the **kernel-reported socket_uid**, not username,
+the process's real or effective UID, a logind session, or causal
+responsibility for an app. Sockets can be shared, inherited, or transferred.
+Unrepresentable UIDs can map to the namespace's overflow UID; the provider
+does not promise to distinguish their original identities. It neither
+infers a PID from inode/fd nor arbitrarily assigns a shared socket to a
+process. It retains dev/inode identity for both the network and **user**
+namespaces. Do not combine these rows with J04 real-UID totals as equivalent.
 
-## Tasas, identidad y cobertura
+## Rates, identity, and coverage
 
-Cada fila lleva captured_at monotónico al recibir su datagrama. El tracker exige
-cookie nativa persistente, familia, inode, socket_uid y namespaces coincidentes.
-No usa inode solo como identidad. INET_DIAG_NOCOOKIE deja contadores visibles
-pero sin tasa. Primera observación, pérdida de muestra/socket/familia, reset,
-cambio de identidad/namespace o tiempo sin avance no produce tasa.
-Si disminuye cualquier contador conocido se descarta el intervalo en ambas
-direcciones. Ausencia por campo requiere dos observaciones consecutivas válidas
-de ese campo, sin impedir la dirección independiente que sí tiene contadores.
-No se desborda duration firmado al comparar clocks extremos ni uint64 al sumar.
+Each row records monotonic captured_at when its datagram is received.
+The tracker requires a persistent native cookie and matching family,
+inode, socket_uid, and namespaces. Inode alone is not an identity.
+INET_DIAG_NOCOOKIE leaves counters visible without a rate. The first
+observation, lost sample/socket/family, reset, changed identity or
+namespace, and time without progress do not produce rates. If any known
+counter decreases, the interval is discarded in both directions. A missing
+field requires two consecutive valid observations of that field without
+blocking the independent direction if it has counters. Comparing extreme
+clocks does not overflow signed duration, and summing does not overflow uint64.
 
-Tasa=delta/segundos propios del socket, bytes/s enteros redondeados hacia abajo,
-Support::estimated. Cero observado es conocido; desconocido no se sustituye por0.
-Cookies duplicadas invalidan el lote y limpian referencias para no contar dos
-veces. La suma por socket UID conserva conocidas/ausentes por dirección y un
-indicador overflow. Sin tasas conocidas no hay suma, aunque haya sockets.
-Con parte conocida hay suma parcial estimada, no extrapolación. Overflow deja
-el total ausente, no truncado/saturado. Las ventanas de cada socket pueden ser
-distintas; no es snapshot atómico ni total global de ese usuario.
+Rate is the delta divided by the socket's own elapsed seconds, in
+integer bytes/s rounded down, with Support::estimated. Observed zero
+is known; unknown is not replaced with zero. Duplicate cookies invalidate
+the batch and clear baselines to prevent double counting. Sums by socket
+UID retain known and missing counts per direction and an overflow flag.
+Without known rates there is no sum, even when sockets exist. Some known
+rates yield an estimated partial sum, not extrapolation. Overflow leaves
+the total absent, not truncated or saturated. Socket windows can differ,
+so this is not an atomic snapshot or a global user total.
 
-ipv4_dump_completed e ipv6_dump_completed distinguen dump completo vacío de
-familia no disponible/denegada/incompleta. Si una familia falla se descarta toda
-su respuesta parcial y se conserva la otra con diagnóstico explícito. Si fallan
-ambas, el Metric exterior no tiene valor; una denegación observada se conserva.
-Ningún dump vacío certifica que no haya tráfico de otros estados/protocolos.
-Una muestra/familia fallida borra su baseline: no se calcula una tasa que salte
-por encima de una interrupción desconocida.
+ipv4_dump_completed and ipv6_dump_completed distinguish a complete
+empty dump from an unavailable, denied, or incomplete family. If one
+family fails, its whole partial response is discarded and the other is
+retained with an explicit diagnostic. If both fail, the outer Metric
+has no value and preserves observed denial. An empty dump does not
+establish absence of traffic in other states or protocols. A failed sample
+or family clears its baseline; rates do not bridge an unknown interruption.
 
-## Protocolo, permisos y límites
+## Protocol, permissions, and limits
 
-Cada consulta abre su socket netlink dedicado y comprueba origen kernel pid0,
-puerto local, secuencia, longitudes, alineación, atributos, flags de interrupción
-de dump, errores y finalización NLMSG_DONE. Truncamiento, overrun, error, deadline,
-identidad inconsistente o datos tras DONE no se publican como enumeración válida.
-Namespaces se leen mediante /proc/thread-self/ns/net y /proc/thread-self/ns/user
-antes/después; cambio durante consulta invalida toda la muestra.
+Each query opens a dedicated Netlink socket and checks kernel origin
+(PID 0), local port, sequence, lengths, alignment, attributes, dump
+interruption flags, errors, and NLMSG_DONE completion. Truncation,
+overrun, errors, exhausted time budget, inconsistent identity, or data
+after DONE are not published as a valid enumeration. Namespaces are read
+through /proc/thread-self/ns/net and /proc/thread-self/ns/user before and
+after. A change during the query invalidates the entire sample.
 
-No exige CAP_NET_ADMIN por diseño para estos campos; disponibilidad real depende
-de kernel, módulos/configuración, namespaces y políticas LSM/seccomp. Denegación
-se declara, no se evita con sudo. La librería no carga programas eBPF ni llama
-insmod/modprobe; el kernel puede resolver sus propios módulos a demanda al
-procesar una consulta. Encabezados UAPI Linux con los campos TCP_INFO usados son
-necesarios al compilar; un kernel runtime más viejo puede devolver campos cortos.
-Windows conserva la API pero sample devuelve ausencia motivada.
+These fields do not require CAP_NET_ADMIN by design. Actual availability
+depends on the kernel, modules or configuration, namespaces, and
+LSM/seccomp policies. Denial is reported, not bypassed with sudo. The
+library does not load eBPF programs or call insmod/modprobe. The kernel
+can resolve its own modules on demand when handling a query. Compilation
+requires Linux UAPI headers with the TCP_INFO fields used; an older
+runtime kernel can return shorter fields. Windows keeps the API, but
+sample returns absence with a reason.
 
-Por familia: hasta50000 filas,16MiB de datagramas,100000 mensajes, datagrama256KiB,
-8 interrupciones reintentadas y presupuesto2s entre operaciones, poll hasta100ms.
-No se promete deadline duro de syscalls del kernel. Resultado combinado100000
-filas máximo. La memoria del tracker está acotada por esa cantidad, no es cero
-coste: conserva contadores de la muestra previa. Objeto no thread-safe; el host
-debe serializar sample/reset y no cambiar namespaces/credenciales concurrentes.
-No hay tareas de fondo ni caché global entre instancias.
+Per family, the limits are 50,000 rows, 16 MiB of datagrams, 100,000
+messages, 256 KiB per datagram, eight interrupted operations retried,
+a two-second budget between operations, and up to 100 ms per poll.
+There is no hard syscall deadline guarantee. The combined maximum is
+100,000 rows. That count bounds tracker memory, but storage is not
+free: previous counters are retained. The object is not thread-safe.
+The host must serialize sample/reset and avoid concurrent namespace
+or credential changes. There are no background tasks or global caches
+across instances.
 
-## Estado del proyecto y pruebas
+## Project status and tests
 
-Esto es una implementación nativa útil pero **NO cierra F03**: faltan atribución
-por proceso/app con identidad y sockets compartidos, UDP/otras coberturas y su
-proveedor de contabilidad opcional. Tampoco cierra J04 o H04. Los campos legacy
-ProcessInfo/UserSession de red siguen ausentes; no se renombra TCP parcial como
-tráfico total. No se añade un ID ya resuelto ni crédito fraccionario al tablero.
-API adicional por header propio/símbolos, sin cambiar structs existentes ni
-formato de historial/ABI virtual; recompilar/relinkar para usar los símbolos nuevos.
+This native implementation is useful but **does not by itself close F03**.
+At this checkpoint, identity-aware per-process/app attribution, shared
+sockets, UDP and other coverage, and an optional accounting provider
+were still missing. It does not close J04 or H04 either. Legacy
+ProcessInfo and UserSession network fields remain absent. Partial TCP
+is not relabeled total traffic. No resolved ID or fractional credit
+is added to the tracker. The additional header and symbols do not
+change existing structs, history format, or virtual ABI. Rebuild and
+relink to use the new symbols.
 
-Pruebas portables del tracker y fixtures netlink Linux verifican identidad,
-clocks, resets, ausencias, cero, overflow, respuestas malformadas/truncadas,
-secuencia/puerto/familia/estado, NOCOOKIE, INFO corto/ausente/duplicado, errores
-y dump interrumpido. La prueba nativa crea únicamente sockets propios en
-127.0.0.1, transfiere8192B y compara el contador/tasa de su cookie; cierra sus
-sockets sin modificar otras conexiones. Si el proveedor nativo falta, devuelve
-skip77 explícito, que no cuenta como verificación positiva. Los resultados
-finales de este entorno se registran también en SEGUIMIENTO.txt.
+Portable tracker tests and Linux Netlink fixtures cover identity,
+clocks, resets, missing data, zero, overflow, malformed or truncated
+replies, sequence, port, family, state, NOCOOKIE, short/missing/duplicate
+INFO, errors, and interrupted dumps. The native test creates only its
+own sockets on 127.0.0.1, transfers 8,192 B, and checks counters and rates
+for its cookie. It closes its sockets without modifying other
+connections. If the native provider is absent, it explicitly returns
+skip 77, not positive verification. Final results for this environment
+are also recorded in SEGUIMIENTO.txt.
 
-Verificación2026-10-17: Linux94/94 y Windows110/110 Release aprobadas, sin skip
-del test TCP nativo. Consumidores externos instalados recompilados/relinkados/
-ejecutados exit0; Linux consulta también la API instalada y Windows comprueba
-ausencia motivada. No cambió código de librería tras esa instalación: la última
-ampliación solo reforzó pruebas de recepción y decoder IPv6 y se repitieron las
-suites completas. WSL real IPv4 loopback: cookie cliente16385, socket_uid1000,
-delta reconocido8192B y recibido en servidor8192B; tasas muestreadas42999916B/s,
-2sockets/1grupo UID. No es benchmark físico, valor permanente ni tráfico total.
-IPv6 positivo del parser es sintético; no se afirma transferencia IPv6 nativa.
-Logs work/tcp-diag-{build,verified-build,final-build}-{linux,windows}.log,
-work/tcp-diag-{suite,final-suite}-{linux,windows}.log y
-work/tcp-diag-final-native-linux.log. Builds sin avisos. Riesgos históricos N03
-CPU/historial no se consideran corregidos por pasar estas ejecuciones.
+Verification on 2026-10-17: Linux Release passed 94/94 and Windows
+Release passed 110/110, with no native TCP skip. Installed external
+consumers were rebuilt and relinked and exited 0. Linux also queried
+the installed API, and Windows checked absence with a reason. Library
+code was unchanged after that installation: the last addition strengthened
+receipt and IPv6 decoder tests only, and the complete suites were rerun.
+Real WSL IPv4 loopback: client cookie 16385, socket_uid 1000, acknowledged
+delta 8,192 B, server received 8,192 B, sampled rates 42,999,916 B/s,
+two sockets, and one UID group. This is not a physical benchmark,
+permanent value, or total traffic. The positive IPv6 parser case is
+synthetic; native IPv6 transfer is not claimed. Logs:
+work/tcp-diag-{build,verified-build,final-build}-{linux,windows}.log,
+work/tcp-diag-{suite,final-suite}-{linux,windows}.log, and
+work/tcp-diag-final-native-linux.log. Builds had no warnings. Passing
+runs do not establish fixes for historical N03 CPU or history risks.
 
-Fuentes primarias: [UAPI inet_diag](https://github.com/torvalds/linux/blob/master/include/uapi/linux/inet_diag.h),
-[UID y estructura de diagnóstico](https://github.com/torvalds/linux/blob/master/net/ipv4/inet_diag.c),
-[proveedor TCP del kernel](https://github.com/torvalds/linux/blob/master/net/ipv4/tcp_diag.c).
+Primary sources: [inet_diag UAPI](https://github.com/torvalds/linux/blob/master/include/uapi/linux/inet_diag.h),
+[UID and diagnostic structure](https://github.com/torvalds/linux/blob/master/net/ipv4/inet_diag.c),
+and the [kernel TCP provider](https://github.com/torvalds/linux/blob/master/net/ipv4/tcp_diag.c).

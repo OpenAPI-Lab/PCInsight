@@ -1,90 +1,97 @@
-# Control confirmado de servicios systemd
+# Confirmed systemd service control
 
-Actualización K04: [LINUX_USER_SERVICES.md](LINUX_USER_SERVICES.md) añade
-control explícito del usuario efectivo con owner único verificado; reutiliza el
-corredor de jobs de esta página. La API genérica conserva ámbito de sistema.
-Las exclusiones del user manager al final describen la evidencia histórica K02.
+K04 update: [Linux user services](LINUX_USER_SERVICES.md) adds explicit control
+for the effective user with a verified unique owner, reusing this page's job
+broker. The generic API retains system scope. The user-manager exclusions
+at the end describe the historical K02 evidence.
 
-Unidad funcional terminada y verificada el 2026-10-14: start, stop y restart
-mediante `SystemActions::control_service`, esperando el resultado del trabajo
-systemd. Complementa el inventario real de [LINUX_SYSTEMD.md](LINUX_SYSTEMD.md).
+Completed and verified on 2026-10-14: start, stop, and restart through
+`SystemActions::control_service`, waiting for the systemd job result.
+This complements the [live systemd inventory](LINUX_SYSTEMD.md).
 
-La implementación anterior devolvía éxito al aceptar StartUnit/StopUnit/RestartUnit.
-Ahora la API registra JobRemoved antes de enviar la petición, llama Subscribe y
-espera la finalización del **job path devuelto para esa petición**. Un resultado
-que llega durante la llamada síncrona se conserva hasta conocer ese job path.
-No se confunden jobs de otra operación, ni se exige que el nombre reportado sea
-igual a un alias usado para iniciar el servicio.
+Previously, the implementation returned success when StartUnit/StopUnit/
+RestartUnit was accepted. The API now registers for JobRemoved before
+sending the request, calls Subscribe, and waits for completion of the
+**job path returned for that request**. A result that arrives during the
+synchronous call is retained until that job path is known. Jobs from
+other operations are not confused with it, and the reported name need
+not equal an alias used to start the service.
 
-`done` significa éxito del trabajo. Failed, canceled, timeout, dependency,
-skipped y estados desconocidos/ausentes no son éxito. Un servicio oneshot puede
-terminar correctamente sin permanecer running; un servicio Type=simple puede
-tener job done antes de estar listo para atender solicitudes. El resultado no
-promete preparación de la aplicación ni que el estado sea permanente.
+`done` means the job succeeded. Failed, canceled, timeout, dependency,
+skipped, and unknown or absent states are not success. A oneshot service can
+finish successfully without remaining running. A Type=simple service can
+return job done before it is ready to handle requests. The result promises
+neither application readiness nor a permanent state.
 
-## Entrada, permisos y seguridad
+## Input, permissions, and safety
 
-- Nombre canónico `.service` de hasta 255 bytes ASCII, incluidas instancias
-  y escapes `\xHH`. Vacío, NUL, barras, control chars, escapes malformados y
-  enum inválido se rechazan antes de abrir el bus. No acepta paths de archivos.
-- Libsystemd opcional, cargada en runtime; no SDK necesario, no systemctl/shell.
-  Si systemd no es el manager activo o falta API, not_supported.
-- No cambia privilegios del llamador ni crea servicios para ejecutar una acción.
-  La autorización depende de D-Bus/systemd y de sus políticas. AccessDenied e
-  InteractiveAuthorizationRequired se reportan permission_denied.
-- NoSuchUnit se reporta not_found; fallos de configuración y de ejecución no
-  se convierten en «no existe» ni en éxito. Los mensajes contienen operación y
-  código D-Bus o resultado del trabajo, no comandos construidos.
-- Se usa modo systemd `replace`, como antes: puede sustituir un job previo de
-  esa unidad. Dependencias y propagación siguen las políticas de systemd.
-  Restart fallido puede haber detenido el servicio: no se promete rollback.
+- Canonical `.service` name, up to 255 ASCII bytes, including instances and
+  `\xHH` escapes. Empty input, NUL, slashes, control characters, malformed
+  escapes, and invalid enum values are rejected before opening the bus.
+  File paths are not accepted.
+- Optional libsystemd is loaded at runtime; no SDK, systemctl, or shell is
+  required. If systemd is not the active manager or the API is missing,
+  the result is not_supported.
+- The caller's privileges are unchanged, and no services are created to
+  execute an action. Authorization depends on D-Bus/systemd and their
+  policies. AccessDenied and InteractiveAuthorizationRequired are reported
+  as permission_denied.
+- NoSuchUnit is reported as not_found. Configuration and execution failures
+  do not become “does not exist” or success. Messages contain the operation
+  and D-Bus code or job result, not constructed commands.
+- The systemd `replace` mode is used as before and can replace a previous job
+  for the unit. Dependencies and propagation follow systemd policy. A failed
+  restart may have stopped the service; rollback is not promised.
 
-## Espera y recursos
+## Waiting and resources
 
-Deadline de procesamiento de 30 segundos, timeout D-Bus de 5 segundos por
-llamada y esperas de hasta 1 segundo por iteración. Apertura/autenticación del
-bus depende de la implementación de libsystemd; no se garantiza un tiempo
-global estricto de 30 segundos para toda la operación.
+Processing has a 30-second deadline, a 5-second D-Bus timeout per call, and
+waits of up to one second per iteration. Opening and authenticating the bus
+depend on libsystemd. There is no strict overall 30-second guarantee.
 
-Si se pierde el bus, falta identidad del job, se alcanza límite o no llega
-confirmación a tiempo, se devuelve error con **resultado desconocido**.
-No se cancela el job aceptado: puede finalizar después. El GUI no debe reintentar
-ciegamente ni concluir que no hubo efectos.
+If the bus is lost, the job identity is missing, a limit is reached, or
+confirmation does not arrive in time, the API returns an error with an
+**unknown outcome**. It does not cancel the accepted job, which can finish
+later. The GUI should not blindly retry or conclude there were no effects.
 
-Bus, slot, mensajes, error y biblioteca usan ownership/RAII. La conexión dedicada
-se cierra al terminar y systemd retira la suscripción al desconectar. Callback C
-no deja escapar excepciones. Máximo 1024 resultados tempranos, campos de 1024
-bytes y 100000 mensajes procesados. Señales inconsistentes no prueban éxito.
+The bus, slot, messages, error, and library are owned through RAII. The
+dedicated connection closes at the end, and systemd removes the subscription
+on disconnect. The C callback does not let exceptions escape. Limits are
+1,024 early results, fields up to 1,024 bytes, and 100,000 processed messages.
+Inconsistent signals do not establish success.
 
-## Criterio de cierre y evidencia
+## Completion criteria and evidence
 
-Release Linux 12/12 y Windows 24/24. Fixtures de nombres/enums, resultados
-done/error, correlación por job, señal temprana/tardía, aliases, límites y
-señales contradictorias. En Windows solo se prueban esos componentes portables.
-Paquetes instalados y consumidor CMake externo recompilado y ejecutado con éxito
-en Linux y Windows después de los cambios finales.
+Release: Linux 12/12 and Windows 24/24. Fixtures cover names/enums, done/error
+results, job correlation, early/late signals, aliases, bounds, and contradictory
+signals. Windows tests only these portable components. Packages were
+installed and an external CMake consumer was rebuilt and successfully run on
+Linux and Windows after the final changes.
 
-Integración **nativa** en Ubuntu WSL mediante ejecución explícita del fixture
-como root; no forma parte del CTest normal. Dos servicios transitorios de nombres
-únicos PCInsight ejecutan solo el propio binario de pruebas, sin shell ni utilidades:
+**Native** Ubuntu WSL integration explicitly ran the fixture as root and
+was not part of normal CTest. Two uniquely named transient PCInsight
+services run only the test binary itself, with no shell or utilities:
 
-- Servicio de espera: start, stop, stop idempotente, start, restart y stop;
-  inventario confirma running/inactive y PID nuevo después del restart.
-- Oneshot que devuelve 7: job failed se reporta como fracaso real, no aceptación
-  exitosa. El inventario confirma failed.
-- Ambos quedan detenidos y retirados. El fixture resetea **solo su propio**
-  estado failed antes de liberar referencias para permitir GC. Ese ResetFailedUnit
-  de limpieza no se agregó a la API del producto ni borra diagnósticos del usuario.
+- Waiting service: start, stop, idempotent stop, start, restart, and stop.
+  The inventory confirms running/inactive and a new PID after restart.
+- Oneshot returning 7: job failed is reported as actual failure, not
+  successful acceptance. The inventory confirms failed.
+- Both are stopped and removed. The fixture resets **only its own** failed
+  state before releasing references to allow garbage collection. That
+  cleanup ResetFailedUnit was not added to the product API and does not
+  clear user diagnostics.
 
-Una primera prueba de limpieza mostró que systemd retenía el fixture fallido;
-se corrigió la limpieza y se repitió el ciclo completo con éxito. La unidad
-residual anterior ya estaba ausente al comprobarla. No se pidieron cambios a
-servicios preexistentes ni se escribieron archivos de configuración permanentes.
+An initial cleanup test showed that systemd retained the failed fixture.
+Cleanup was corrected and the full cycle successfully repeated. The
+earlier leftover unit was already absent when checked. No changes to
+preexisting services were requested and no permanent configuration files
+were written.
 
-Este cierre no implementa control OpenRC/runit/s6, user manager, helper polkit,
-cancelación de jobs ni autorización de GUI. El inventario y control **systemd**
-quedan implementados/verificados; la sección multiplataforma conserva pendientes.
+This historical closure does not implement OpenRC/runit/s6 control, user
+manager support, a polkit helper, job cancellation, or GUI authorization.
+**Systemd** inventory and control are implemented and verified; the
+cross-platform section still has pending items.
 
-Referencia primaria: [systemd D-Bus: jobs, Subscribe y JobRemoved](https://wiki.freedesktop.org/www/Software/systemd/dbus/),
-[espera de jobs en systemd](https://github.com/systemd/systemd/blob/main/src/shared/bus-wait-for-jobs.c),
-[declaraciones sd-bus](https://github.com/systemd/systemd/blob/main/src/systemd/sd-bus.h).
+Primary references: [systemd D-Bus: jobs, Subscribe, and JobRemoved](https://wiki.freedesktop.org/www/Software/systemd/dbus/),
+[systemd job waiting](https://github.com/systemd/systemd/blob/main/src/shared/bus-wait-for-jobs.c),
+[sd-bus declarations](https://github.com/systemd/systemd/blob/main/src/systemd/sd-bus.h).

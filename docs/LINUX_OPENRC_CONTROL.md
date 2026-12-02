@@ -1,111 +1,124 @@
-# K03: ejecutor OpenRC interno, opt-in
+# K03: internal opt-in OpenRC executor
 
-Actualización159: existe ya la [API pública instalada](LINUX_OPENRC_CONTROL_PUBLIC.md)
-con selección fijada/consentimiento por request, revocación y ownership del runner.
-El ejecutor ahora conserva esa selección en vez de reabrir otros archivos al
-ejecutar. Se conserva el contrato158 salvo esa mejora; las referencias siguientes
-a integración todavía pendiente son históricas158. Aceptación real sigue pendiente.
+Update 159: the [installed public API](LINUX_OPENRC_CONTROL_PUBLIC.md)
+now provides pinned selection, per-request consent, revocation, and runner
+ownership. The executor now retains that selection instead of reopening
+different files at dispatch. The revision 158 contract otherwise stands;
+references below to pending integration are historical. Acceptance on real
+OpenRC remains pending.
 
-Revisión158, 2026-11-02. Implementación en `src/linux_openrc_control.*`;
-no es todavía API instalada ni acción integrada en Monitor/SystemActions.
-La excepción explícita148 permite scripts/runtime exclusivamente para control,
-nunca para recopilación. No hay instalación, elevación ni servicios reales.
+Revision 158, 2026-11-02. Implementation in `src/linux_openrc_control.*`.
+At this revision, it is not an installed API or a Monitor/SystemActions
+action. The explicit [revision 148 exception](LINUX_OPENRC_CONTROL_DECISION.md)
+allows scripts/runtime for control only, never for collection. There is no
+installation, elevation, or use of real services.
 
-## Contrato
+## Contract
 
-`dispatch_openrc_control` exige enabled y explicitly_requested. Ambos están
-apagados por defecto; sin ellos retorna antes de consultar archivos. Solo admite
-ServiceAction start/stop/restart, no opciones, comandos extra ni shell fallback.
-Runtime ELF y script absoluto proceden de configuración confiable del mecanismo;
-un nombre/índice del catálogo NO otorga autoridad. No se descubre un ejecutor por
-PATH ni se certifica que cualquier ELF sea OpenRC por su nombre o cabecera.
+`dispatch_openrc_control` requires enabled and explicitly_requested. Both are
+off by default; without them it returns before querying files. Only start,
+stop, and restart ServiceAction values are accepted, with no options, extra
+commands, or shell fallback. The ELF runtime and absolute script come from
+trusted mechanism configuration; a catalog name or index grants NO authority.
+It does not look up an executor through PATH or certify that an ELF is OpenRC
+from its name or header.
 
-Se fija cada directorio sin symlinks usando el guard de directorios existente,
-sin conectar a D-Bus ni cargar OpenRC/librc para ejecutar. Ancestros root/owner,
-directorio final del owner configurado; sticky rechazado por defecto y permitido
-explícitamente solo en las pruebas privadas. Archivos regulares, mismo owner,
-sin escritura grupo/otros ni bits especiales ni múltiples hardlinks; nombres
-literales acotados. Runtime ejecutable <=16MiB, script no vacío <=1MiB. Se comparan
-dev/inode/size/mode/uid/gid/nlink/mtime/ctime antes/después de abrir y antes de liberar
-el hijo. El runtime se ejecuta por FD fijado, no se reabre por nombre.
+Each directory is pinned without symlinks using the existing directory guard,
+without connecting to D-Bus or loading OpenRC/librc for dispatch. Ancestors
+must belong to root or the configured owner; the final directory must belong
+to the configured owner. Sticky directories are rejected by default and
+explicitly allowed only in private tests. Files must be regular, have the
+same owner, and have no group/other write access, special bits, or multiple
+hardlinks. Names are bounded and literal. The executable runtime is at most
+16 MiB; the nonempty script is at most 1 MiB. Device/inode/size/mode/UID/GID/
+link count/mtime/ctime are checked before and after opening and before
+releasing the child. The runtime executes through the pinned FD, not by
+reopening its name.
 
-El [runtime OpenRC revisado](https://raw.githubusercontent.com/OpenRC/openrc/master/src/openrc-run/openrc-run.c)
-acepta el script en argv1, resuelve su ruta y usa su basename/configuración;
-por eso se conserva la ruta original en lugar de sustituirla por un número de FD.
-Los tres argumentos son runtime, script y un único verbo literal. Esta ruta
-directa evita ejecutar rc-service como herramienta auxiliar de descubrimiento.
-Compatibilidad con versiones/distribuciones reales sigue pendiente; no se promete
-que toda implementación de ese nombre acepte este contrato.
+The [reviewed OpenRC runtime](https://raw.githubusercontent.com/OpenRC/openrc/master/src/openrc-run/openrc-run.c)
+accepts the script in argv1, resolves its path, and uses its basename and
+configuration. The original path is therefore retained rather than replaced
+by an FD number. The three arguments are the runtime, script, and one literal
+verb. This direct route avoids running rc-service as a discovery helper.
+Compatibility with real versions and distributions remains pending; not
+every implementation with that name is guaranteed to accept this contract.
 
-El hijo permanece gated hasta que el padre obtiene pidfd y revalida destinos.
-No hay ejecución si falla esa etapa. Nuestro cuerpo posterior a fork solo hace
-preparación async-signal-safe, sin asignadores ni callbacks propios. Se usa fork
-de libc: los pthread_atfork del host pueden ejecutarse y deben ser confiables,
-no alterar los destinos/FD/credenciales ni interferir con el protocolo. No se
-ofrece aislamiento frente a callbacks/handlers/reapers hostiles del propio host.
-NO_NEW_PRIVS, cwd `/`, máscara de señales vacía y disposiciones predeterminadas
-para TERM/INT/HUP/PIPE/CHLD; no se cambia la configuración de señales del padre.
-Entorno nuevo: solo PATH fijo, LANG=C y LC_ALL=C. Sin HOME/RC_*/LD_* heredados.
-Se cierran los FD heredados, incluidos los altos; stdio a `/dev/null` comprobado.
-Los dos descriptores reservados de exec/error son CLOEXEC. Caller set-ID y
-SIGCHLD ignorado/SA_NOCLDWAIT se rechazan. No se crea un grupo de procesos objetivo.
+The child stays gated until the parent obtains a pidfd and revalidates the
+targets. A failure there prevents execution. PCInsight's post-fork code does
+only async-signal-safe setup, with no allocators or callbacks of its own.
+It uses libc fork: the host's pthread_atfork callbacks can run and must be
+trusted not to change targets, FDs, or credentials or interfere with the
+protocol. This does not isolate against hostile callbacks, handlers, or
+reapers inside the host. The child uses NO_NEW_PRIVS, cwd `/`, an empty signal
+mask, and default dispositions for TERM/INT/HUP/PIPE/CHLD. Parent signal
+configuration is unchanged. The new environment contains only a fixed PATH,
+LANG=C, and LC_ALL=C, with no inherited HOME/RC_*/LD_*. Inherited FDs,
+including high-numbered ones, are closed; stdio uses a verified `/dev/null`.
+Both reserved exec/error descriptors are CLOEXEC. Set-ID callers and
+SIGCHLD ignored/SA_NOCLDWAIT are rejected. No target process group is created.
 
-## Resultado, espera y propiedad
+## Result, waiting, and ownership
 
-El canal CLOEXEC informa errores previos a exec; su EOF NO certifica ejecución
-porque el hijo también podría morir. La respuesta exitosa dice únicamente que
-se liberó el runner sin error de exec comunicado. runtime_may_have_executed es
-conservador: tras liberar no se reintenta, cancela ni revierte automáticamente.
-La espera de ACK tiene presupuesto cooperativo2s; syscalls/fork/FS/exec/limpieza
-no tienen hard deadline ni garantías contra kernel/FS bloqueados.
+The CLOEXEC channel reports errors before exec. EOF does NOT certify
+execution because the child could also die. A successful response only says
+the runner was released without an exec error being reported.
+runtime_may_have_executed is conservative: after release there is no automatic
+retry, cancellation, or undo. The ACK wait has a cooperative 2-second budget.
+Syscalls, fork, filesystem access, exec, and cleanup have no hard deadline or
+guarantee against a blocked kernel or filesystem.
 
-Todo hijo devuelto debe conservarse hasta consumir su salida con wait, incluso
-ante resultado incierto. wait(0..30000ms) consulta pidfd y recolecta por
-[waitid P_PIDFD (ABI3)](https://raw.githubusercontent.com/torvalds/linux/v6.12/include/uapi/linux/wait.h),
-sin reap por PID desnudo. Retiene exit_code o signal históricos, nunca estado
-actual del servicio, readiness o éxito de hooks/dependencias. Timeout no cancela;
-terminate_runner requiere petición explícita y señala solo el pidfd del runner,
-no árbol/grupo/dependencias. Terminar el runner NO equivale a stop del servicio.
-El destructor cierra el FD, NO mata ni crea un reaper oculto: abandonar un hijo
-sin esperar puede dejar un zombie. El host debe respetar este contrato.
+Keep every returned child until its exit is consumed through wait, even
+after an uncertain result. wait(0..30000ms) checks the pidfd and reaps with
+[waitid P_PIDFD (ABI 3)](https://raw.githubusercontent.com/torvalds/linux/v6.12/include/uapi/linux/wait.h),
+not a bare PID. It retains historical exit_code or signal, never current
+service state, readiness, or hook/dependency success. Timeout does not
+cancel. terminate_runner requires an explicit request and signals only the
+runner through its pidfd, not a tree, group, or dependencies. Terminating
+the runner does NOT stop the service. The destructor closes the FD; it
+does NOT kill or create a hidden reaper. Abandoning a child without waiting
+can leave a zombie. The host must honor this contract.
 
-## Límites y aceptación pendiente
+## Limits and pending acceptance
 
-No es un sandbox ni un helper root seguro/desplegado. Conserva las credenciales,
-namespace/cgroup/recursos del proceso; NO_NEW_PRIVS impide ganancia por exec pero
-no limita lo que un caller ya privilegiado puede hacer. Deben serializarse
-forks, cambios de credenciales/namespaces/cwd/environment/FD y reapers externos;
-el handle rechaza uso desde otro proceso/UID y serializa sus propios métodos.
+This is not a sandbox or a secure, deployed root helper. It retains process
+credentials, namespace, cgroup, and resources. NO_NEW_PRIVS prevents gaining
+privileges through exec but does not restrict what an already privileged caller
+can do. The host must serialize forks, credential/namespace/cwd/environment/FD
+changes, and external reapers. The handle rejects use from another process
+or UID and serializes its own methods.
 
-Los propietarios confiables deben serializar cambios de scripts/config/runtime.
-FD fijado no congela contenido; OpenRC reabre el script por ruta. Revalidaciones
-no son snapshot atómico, protección contra root/owner hostil ni garantía ABA.
-Hooks, shell/OpenRC instalados, configuración y dependencias forman parte de la
-base confiable y pueden afectar más de un servicio. No se prueban aquí.
-Faltan integración pública con selección/consentimiento y aceptación aislada con
-OpenRC real. Runit/s6/SysV conservan sus pendientes; SysV no recibe esta excepción.
-L05 despliegue real queda aplazado; no se añade otro transporte por esta unidad.
+Trusted owners must serialize changes to scripts, configuration, and runtime.
+A pinned FD does not freeze content; OpenRC reopens the script by path.
+Revalidation is not an atomic snapshot, protection against a hostile root
+or owner, or an ABA guarantee. Hooks, the installed shell and OpenRC,
+configuration, and dependencies are part of the trusted base and can affect
+more than one service. They are not tested here. At revision 158, public
+selection/consent integration and isolated acceptance with real OpenRC were
+still pending. Runit/s6/SysV retain their pending items; SysV does not receive
+this exception. Real L05 deployment is deferred; this unit adds no transport.
 
-## Pruebas privadas
+## Private tests
 
-`tests/linux_openrc_control.cpp` copia SU PROPIO ELF en un directorio mkdtemp
-protegido. Ese modelo verifica argv/script legible, entorno, cwd, NNP y ausencia
-de FD, y devuelve códigos3/7/11 por verbo; NO es OpenRC, no ejecuta scripts de
-servicios ni instala herramientas. Se prueban default-off, consentimiento,
-verbo inválido, sticky sin permiso, owner/mode/symlink/hardlink/FIFO/NUL/ruta
-inválida, runtime no ELF/malformado, timeout, TERM/KILL explícitos del hijo
-privado, contexto tras fork, reaper externo inyectado y cierre de FD/limpieza.
-La suite mantiene asserts activos en Release, alarma20s y timeout CTest30s.
+`tests/linux_openrc_control.cpp` copies its OWN ELF into a protected mkdtemp
+directory. This model checks argv, script readability, environment, cwd, NNP,
+and FD absence, and returns codes 3/7/11 by verb. It is NOT OpenRC, does not
+run service scripts, and installs no tools. Tests cover default-off, consent,
+invalid verbs, sticky without permission, owner/mode/symlink/hardlink/FIFO/NUL/
+invalid path, non-ELF or malformed runtime, timeout, explicit TERM/KILL of
+the private child, post-fork context, an injected external reaper, FD closure,
+and cleanup. Release assertions remain active, with a 20-second alarm and a
+30-second CTest timeout.
 
-Verificación final158: Linux187/187, cuatro tests OpenRC repetidos diez veces
-(40 ejecuciones), MSVC diez recorridos del rechazo portable. SDK instalado y
-dos consumidores recompilados/relinkados exit0. Guard de FD y limpieza privada
-correctos. Logs `work/openrc-control-*-delivery*`; builds finales sin warnings.
-El primer build tuvo dos errores del test y dos warnings del código, corregidos;
-los logs iniciales se conservaron. El warning MSVC de parámetro sin uso se
-corrigió con maybe_unused y se recompiló/reprobó. Un build intermedio detectó clock skew del
-montaje, sin tocar reloj/mtime; la entrega se recompiló y verificó limpia.
-El último ajuste portable usa logs `work/openrc-control-*-portable-clean.log`
-y `work/openrc-control-msvc-*-delivery-clean.log`.
-Esto NO es CI remota ni aceptación OpenRC real. K03 conserva estado E y el
-conteo oficial sigue C60/E10/P3/B2+3X excluidas: 60/75=80%, 20% abierto.
+Final revision 158 verification: Linux 187/187, four OpenRC tests repeated ten
+times (40 executions), and ten MSVC portable-rejection runs. The installed
+SDK and two rebuilt/relinked consumers exited 0. FD guards and private cleanup
+passed. Logs: `work/openrc-control-*-delivery*`; final builds had no warnings.
+The first build had two test errors and two code warnings, which were fixed;
+initial logs were retained. An MSVC unused-parameter warning was fixed with
+maybe_unused, then rebuilt and retested. An intermediate build detected mount
+clock skew without changing clocks or mtimes; the delivery build was rebuilt
+and verified clean. The last portable adjustment uses
+`work/openrc-control-*-portable-clean.log` and
+`work/openrc-control-msvc-*-delivery-clean.log`.
+This is NOT remote CI or real OpenRC acceptance. K03 remains E and the official
+count remains C60/E10/P3/B2 plus 3 excluded X: 60/75 = 80%, with 20% open.

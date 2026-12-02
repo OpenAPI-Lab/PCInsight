@@ -1,103 +1,116 @@
-# L05 — seguimiento asíncrono y acotado de jobs
+# L05 — bounded asynchronous job tracking
 
-Revision154, 2026-11-02. Unidad interna terminada, sin servicios reales. L05 sigue
-E por límites del receptor, despliegue/proceso/cargador y aceptación polkit reales.
-Ejecución continúa OFF por defecto, sin helper instalado/registrado/activado.
+Revision 154, 2026-11-02. Internal unit complete, with no real services used.
+L05 remains E pending receiver limits, deployment/process/loader hardening,
+and acceptance with real polkit. Execution stays OFF by default. No helper
+is installed, registered, or activated.
 
-## Resultado separado del envío
+## Outcome separate from dispatch
 
-PrivilegedExecutionResult conserva job_queued como hecho de recepción del job y
-añade job, un objeto de datos compartido PrivilegedJobObservation. snapshot() es
-thread-safe y NO usa sd-bus, no ejecuta acciones ni hace polling de servicios.
-Solo informa de lo observado por el bucle de eventos del propietario de conexión.
+PrivilegedExecutionResult retains job_queued as confirmation that a job receipt
+was received and adds job, a shared PrivilegedJobObservation data object.
+snapshot() is thread-safe and does NOT use sd-bus, execute actions, or poll
+services. It only reports what the connection owner's event loop observed.
 
-Estados: pending, completed (JobRemoved done), failed (canceled/timeout/failed/
-dependency/skipped) y unknown. succeeded es true para done, false para esos
-resultados no exitosos y desconocido ante ambigüedad. El result bruto reconocido
-o futuro se conserva separado; un valor futuro no se interpreta como fallo ni
-éxito. Job completed NO significa servicio actualmente running; canceled/timeout
-NO prueban ausencia de efectos ni cancelación efectiva de la operación.
+States are pending, completed (JobRemoved done), failed (canceled/timeout/failed/
+dependency/skipped), and unknown. succeeded is true for done, false for those
+known unsuccessful results, and unknown when ambiguous. The raw result, whether
+recognized or from a future version, is retained separately. A future result
+is not interpreted as failure or success. A completed job does NOT mean the
+service is currently running. Canceled or timeout does NOT prove there were
+no effects or that the operation was effectively canceled.
 
-## Suscripción y correlación
+## Subscription and correlation
 
-Antes del dispatch se instala un match JobRemoved del OWNER ÚNICO verificado,
-path e interfaz exactos, y Subscribe al mismo owner si la conexión aún no tiene
-esa suscripción. Subscribe autostart0/interactivemsg0, reply tipo/sender/firma
-vacía/cookies correlacionados. Fallo => no se envía Start/Stop/Restart. Una única
-suscripción exitosa se reutiliza por conexión/owner; al cambiar owner se retiran
-observaciones pendientes antiguas y se subscribe al nuevo. No se usa un bus por
-defecto. El cierre de la conexión elimina la suscripción del cliente, sin RPC
-Unsubscribe desde destructores. La información de job no es un grant.
+Before dispatch, the connection installs a JobRemoved match for the verified
+UNIQUE OWNER, exact path, and interface. It calls Subscribe on that same owner
+if the connection is not already subscribed. Subscribe uses autostart=0 and
+interactive message flag=0, and verifies reply type, sender, empty signature,
+and matching cookies. If it fails, Start/Stop/Restart is not sent. One
+successful subscription is reused per connection and owner. When the owner
+changes, old pending observations are dropped and the connection subscribes
+to the new owner. No default bus is used. Closing the connection removes the
+client subscription, with no Unsubscribe RPC in destructors. Job information
+is not a grant.
 
-Callback comprueba bus, sender, tipo4/firma uoss, cuerpo completo y límites.
-Exige path canónico uint32 no-cero y coincidencia de ID, path y unidad esperados.
-El recibo del ejecutor ahora exige también ese path canónico (sin cero, leading
-zero u overflow). Señales anteriores a seleccionar el recibo se guardan hasta64;
-después se ignoran otros paths sin penalizar un sistema ocupado. Hasta4096 eventos
-para el path observado; duplicados idénticos son idempotentes, conflictos y unidad
-distinta en el mismo path => unknown. Alias de unidad sin resolver pueden dar
-unknown: no se inventa equivalencia con el nombre primario de systemd.
+The callback checks bus, sender, message type 4, signature uoss, complete body,
+and limits. It requires a canonical nonzero uint32 job path and matching
+expected ID, path, and unit. The executor receipt now requires that same
+canonical path, with no zero, leading zeros, or overflow. Up to 64 signals
+are retained before the receipt is selected. Afterward, other paths are ignored
+without penalizing a busy system. Up to 4,096 events are accepted for the
+observed path. Identical duplicates are idempotent; conflicts or a different
+unit on the same path yield unknown. Unresolved aliases can also yield unknown:
+equivalence with systemd's primary name is not assumed.
 
-La observación se prepara antes del envío; después de Subscribe se revalida otra
-vez Manager/caller/política/conexión y el deadline antes del último checkpoint.
-No se espera un job haciendo sd_bus_process dentro del handler. El host debe
-seguir procesando el bus de forma serializada después de devolver el recibo;
-sin bucle de eventos no hay nuevas confirmaciones.
+The observation is prepared before sending. After Subscribe, the code
+revalidates Manager, caller, policy, connection, and deadline before the
+last checkpoint. It does not wait for jobs by calling sd_bus_process inside
+the handler. The host must continue processing the bus serially after returning
+the receipt. Without an event loop there are no new confirmations.
 
-## Tiempo, memoria y propiedad
+## Time, memory, and ownership
 
-Timeout de observación configurado por el mecanismo:1ms..30s, predeterminado30s,
-con reloj monotónico. No es deadline agregado de autorización/handshake/IO. Al
-vencer pasa a unknown, sin CancelJob, rollback ni retry. Señales tardías no
-reviven una observación desconocida. Si vence antes del dispatch, no se envía la
-operación. snapshot evalúa vencimiento; no se crea un thread/timer de fondo.
+The mechanism configures a monotonic observation timeout of 1 ms–30 s,
+defaulting to 30 s. It is not an aggregate authorization, handshake, or I/O
+deadline. Expiration yields unknown without CancelJob, rollback, or retry.
+Late signals do not revive an unknown observation. If the timeout expires
+before dispatch, the operation is not sent. snapshot checks expiry without
+creating a background thread or timer.
 
-Slots nativos y sus callbacks son propiedad de la conexión (uso y cierre
-serializados), NO del objeto de datos entregado al consumidor. Retirar/copiar el
-resultado desde otro hilo no destruye un slot ni toca el bus. Máximo64 watches
-pendientes por conexión; al preparar otra operación se retiran los terminados o
-vencidos. Ese límite64 de watches está implementado pero no se estresó contra el
-broker en esta unidad; el buffer temprano64 sí tiene pruebas de frontera.
+Native slots and callbacks are owned by the connection, whose use and closure
+are serialized, NOT by the data object returned to the caller. Dropping or
+copying the result from another thread does not destroy a slot or touch the
+bus. Each connection allows up to 64 pending watches. Completed or expired
+watches are removed when preparing another operation. The 64-watch limit is
+implemented but was not stress-tested against the broker in this unit. The
+64-entry early buffer does have boundary tests.
 
-Destructores del propietario retiran matches antes de cerrar bus/biblioteca.
-Cierre/revocación detectada => pendientes unknown, sin cancelar la operación;
-las finalizaciones históricas confirmadas se conservan en las copias de datos.
-No hay ciclo de referencia con la conexión. Signal callback captura errores y
-no propaga excepciones al ABI C. Lectura/eventos de estado usan mutex. El objeto
-interno sigue siendo contrato C++ confiable, no frontera contra código malicioso
-en el mismo proceso ni API instalada del SDK.
+The owner's destructors remove matches before closing the bus and library.
+Detected closure or revocation turns pending observations unknown without
+canceling the operation. Confirmed historical completions remain in data
+copies. There is no reference cycle with the connection. The signal callback
+catches errors and does not let exceptions cross the C ABI. State reads and
+events use a mutex. This internal object is a trusted C++ contract, not a
+boundary against malicious code in the same process or an installed SDK API.
 
-## Evidencia154
+## Revision 154 evidence
 
-tests/linux_privileged_jobs.cpp: señales antes del recibo, done, cinco resultados
-negativos, resultados futuros, duplicados/conflictos, otros5000 jobs ignorados,
-unidad incorrecta, ID/path/rango uint32/leadingzero/overflow, deadline y evento
-tardío, buffer64/65, cierre pendiente y conservación histórica.
+tests/linux_privileged_jobs.cpp covers signals before receipt, done, five
+negative results, future results, duplicates and conflicts, 5,000 unrelated
+jobs ignored, incorrect units, ID/path/uint32 range/leading zeros/overflow,
+deadlines and late events, the 64/65 buffer boundary, closure while pending,
+and preservation of historical results.
 
-tests/linux_privileged_receiver.cpp: broker/libsystemd REALES privados, Authority
-y Manager SIMULADOS; ahora50 solicitudes al receptor,29 checks de Authority,
-16 intentos modelados de control y2 Subscribe (un rechazo +uno exitoso reutilizado).
-El Manager emite JobRemoved antes del recibo y usa IDs distintos por operación.
-Prueba subscribe fallido sin dispatch, done/failed, alias inesperado, resultado
-futuro, duplicado, contradicción, firma errónea, ausencia de señal/timeout y
-señal forjada del cliente que no confirma nada. La revocación del ancla convierte
-el último pendiente en unknown sin borrar un completed histórico. FD/cleanup
-correctos. Ningún servicio real ni bus/polkit del host fue controlado.
+tests/linux_privileged_receiver.cpp uses a REAL private broker and libsystemd,
+with SIMULATED Authority and Manager. It now runs 50 receiver requests, 29
+Authority checks, 16 modeled control attempts, and two Subscribe calls: one
+rejected and one successful and reused. The Manager sends JobRemoved before
+the receipt and uses different IDs per operation. Cases cover failed Subscribe
+without dispatch, done/failed, an unexpected alias, a future result, duplicates,
+contradiction, wrong signature, missing signal/timeout, and a forged client
+signal that confirms nothing. Revoking the anchor turns the last pending
+observation unknown without erasing a historical completed result. FD and
+cleanup checks pass. No real service, host bus, or host polkit was controlled.
 
-Linux182/182 +120 ejecuciones L05 (12tests10 veces,10 brokers), MSVC20 FSM portable/
-argumentos/fallback y2 consumidores SDK reinstalados/relinkados exit0. Builds
-inicial/full/verificado/final limpios y suitefinal182. work/privileged-jobs-*.
-Sin API/layouts/formatos públicos, cambios Monitor/SystemActions o CI remota.
+Linux 182/182 plus 120 L05 runs (12 tests repeated ten times, including ten
+broker runs); 20 portable MSVC state-machine/argument/fallback runs; and two
+reinstalled and relinked SDK consumers exiting 0. Initial, full, verified,
+and final builds were clean, and the final suite passed 182 tests. Logs:
+work/privileged-jobs-*. No public API/layout/format changes, Monitor/SystemActions
+changes, or remote CI.
 
-Actualización155: [presupuesto compartido](LINUX_PRIVILEGED_BUDGET.md) implementado
-para las fases RPC del handler; cooperativo, NO deadline absoluto del proceso/
-transporte. El timeout de observación de jobs154 sigue siendo independiente.
+Update 155 adds a [shared budget](LINUX_PRIVILEGED_BUDGET.md) for the handler's
+RPC phases. It is cooperative, NOT an absolute process or transport deadline.
+The revision 154 job-observation timeout remains independent.
 
-Plan histórico154: límites/deadline agregado del receptor. Despliegue/cargador/política y
-consentimiento polkit reales pendientes; sin instalar/activar/elevar ni tocar
-servicios reales sin autorización específica. OpenRC148 solo control explícito
-intacto, SysV/K03/I07/UAC conservados. C60/E10/P3/B2+3X excluidas:80%/20%.
+Historical revision 154 plan: receiver limits and an aggregate deadline.
+Deployment, loader, policy, and real polkit consent remain pending. Do not
+install, activate, elevate, or touch real services without specific authorization.
+OpenRC revision 148 stays limited to explicit control; SysV/K03/I07/UAC are
+unchanged. C60/E10/P3/B2 plus three excluded X: 80% closed, 20% open.
 
-Fuentes primarias: [Manager y JobRemoved](https://www.freedesktop.org/software/systemd/man/latest/org.freedesktop.systemd1.html)
-y [matches sd-bus](https://www.freedesktop.org/software/systemd/man/latest/sd_bus_match_signal.html).
-Los estados, límites, ownership y política conservadora son contratos PCInsight.
+Primary sources:
+[Manager and JobRemoved](https://www.freedesktop.org/software/systemd/man/latest/org.freedesktop.systemd1.html)
+and [sd-bus matches](https://www.freedesktop.org/software/systemd/man/latest/sd_bus_match_signal.html).
+The states, limits, ownership, and conservative policy are PCInsight contracts.

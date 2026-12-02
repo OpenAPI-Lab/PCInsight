@@ -1,11 +1,11 @@
-# Memoria comprimida Windows: proveedor experimental
+# Windows compressed memory: experimental provider
 
-Implementado y probado el 2026-10-12. No se encontró en las interfaces públicas
-consultadas un equivalente documentado que garantice la cifra global mostrada
-por el Administrador de tareas. El proveedor utiliza una consulta interna de
-Windows, por lo que **está desactivado por defecto**.
+Implemented and tested on 2026-10-12. None of the public interfaces reviewed
+provided a documented equivalent that guarantees the global figure displayed
+by Task Manager. The provider uses an internal Windows query, so it is
+**disabled by default**.
 
-## Activación explícita al compilar
+## Explicit build-time opt-in
 
 ```sh
 cmake -S outputs/pcinsight -B work/build-compression -DCMAKE_BUILD_TYPE=Release -DPCINSIGHT_ENABLE_EXPERIMENTAL_WINDOWS_COMPRESSION=ON
@@ -13,44 +13,45 @@ cmake --build work/build-compression
 ctest --test-dir work/build-compression --output-on-failure
 ```
 
-Solo está habilitado para compilaciones Windows x64. En otras arquitecturas o
-sin la opción, `memory.compressed_bytes` permanece sin valor y con una nota.
-No cambia la API pública ni requiere software adicional.
+The provider is enabled only for Windows x64 builds. On other architectures
+or without this option, `memory.compressed_bytes` has no value and carries a
+note. It does not change the public API or require additional software.
 
-## Semántica y límites
+## Semantics and limits
 
-Se consulta `NtQuerySystemInformation`, clase `SystemStoreInformation` (109),
-operación de lectura `MemCompressionInfoRequest` (22), solicitud versión 3.
-El campo obtenido es `TotalCompressedSize`: bytes de contenido comprimido.
-Se publica como `Support::estimated`, con nota que distingue este contenido de
-la huella residente total del almacén y del campo del Administrador de tareas.
-No se suma a `in_use_bytes`: no es una reserva adicional independiente.
+The provider calls `NtQuerySystemInformation` with class
+`SystemStoreInformation` (109), read operation `MemCompressionInfoRequest`
+(22), and request version 3. The resulting field is `TotalCompressedSize`:
+bytes of compressed content. It is published as `Support::estimated` with
+a note distinguishing compressed content from the store's total resident
+footprint and from Task Manager's field. Do not add it to `in_use_bytes`:
+it is not a separate additional reservation.
 
-Esta interfaz interna no tiene garantía de estabilidad entre versiones de
-Windows. La implementación valida tamaños/alineación, versión y envoltorio de
-respuesta, pero esas comprobaciones no garantizan compatibilidad futura.
-Un error de la consulta o estructura inesperada deja el valor ausente; acceso
-denegado o privilegio faltante produce `permission_required`. Cero solo se
-publica tras una consulta exitosa con respuesta compatible.
+The internal interface has no stability guarantee across Windows versions.
+The implementation validates sizes, alignment, version, and response envelope,
+but these checks do not guarantee future compatibility. A failed query or
+unexpected structure leaves the value absent; access denial or missing
+privilege yields `permission_required`. Zero is published only after a
+successful query with a compatible response.
 
-Se resuelve el símbolo desde `ntdll.dll` ya cargada por Windows. No se carga una
-DLL externa, no se instala un driver, no se habilitan privilegios y no se llaman
-operaciones que vacíen, reconfiguren o desactiven la compresión.
+The symbol is resolved from `ntdll.dll`, which Windows has already loaded.
+The provider does not load an external DLL, install a driver, enable
+privileges, or call operations that flush, reconfigure, or disable compression.
 
-## Verificación
+## Verification
 
-Windows Release: 7/7 pruebas con la opción OFF y 7/7 con ON. Linux WSL: 5/5.
-La lectura experimental real devolvió 297533440 bytes en la PC de desarrollo;
-es una muestra dinámica, no un valor esperado para otras ejecuciones.
+Windows Release: 7/7 tests with the option OFF and 7/7 with it ON. Linux WSL:
+5/5. The experimental query returned 297,533,440 bytes on the development PC.
+This is a dynamic observation, not an expected value for other runs.
 
-Pruebas inyectadas: dato válido, cero real, función ausente, acceso denegado,
-privilegio faltante, clase/longitud rechazada, estado no exitoso, cambios en
-versión/operación/puntero/longitud y recuperación sin reutilizar datos anteriores.
-No se ha validado equivalencia exacta con el Administrador de tareas ni cobertura
-de distintas versiones de Windows. No se considera soporte estable completo.
+Injected tests cover valid data, measured zero, an absent function, access
+denial, missing privilege, rejected class or length, unsuccessful status,
+changes in version/operation/pointer/length, and recovery without reusing
+earlier data. Exact equivalence to Task Manager and coverage across Windows
+versions have not been validated. This is not full, stable support.
 
-Referencias de interoperabilidad, consultadas el 2026-10-12:
+Interoperability references consulted on 2026-10-12:
 
-- [Definiciones de la interfaz interna en System Informer/phnt](https://github.com/winsiderss/systeminformer/blob/master/phnt/include/ntexapi.h)
-- [Uso de la consulta en System Informer](https://github.com/winsiderss/systeminformer/blob/master/phlib/native.c)
-- [Información de memoria documentada por Microsoft](https://learn.microsoft.com/en-us/windows/win32/memory/memory-performance-information)
+- [Internal interface definitions in System Informer/phnt](https://github.com/winsiderss/systeminformer/blob/master/phnt/include/ntexapi.h)
+- [Query usage in System Informer](https://github.com/winsiderss/systeminformer/blob/master/phlib/native.c)
+- [Microsoft's documented memory performance information](https://learn.microsoft.com/en-us/windows/win32/memory/memory-performance-information)

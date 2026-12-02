@@ -1,6 +1,6 @@
 # Public selected-creator birth observer and explicit child attribution
 
-Update120: STARTUP_GATED_LAUNCH.md adds an INTERNAL controlled pre-exec arming
+Update120: [gated launch](STARTUP_GATED_LAUNCH.md) adds an INTERNAL controlled pre-exec arming
 barrier. It is not a successful-exec/app/automatic-startup receipt and does not
 promote associate() declarations or change this observer's public behavior.
 
@@ -15,7 +15,7 @@ CPU (even1ns rewrite is refused). Release-observed CPU is not a guaranteed total
 after the target's final scheduler switch; no native counter formula changed.
 
 Update113: observe_first_exec OFF by default adds historical executable file
-metadata, STARTUP_FIRST_EXEC.md. Public layouts require recompilation; no app ID
+metadata, [first exec](STARTUP_FIRST_EXEC.md). Public layouts require recompilation; no app ID
 or startup-origin promotion. Flag64 and private raw20-word layout extend112.
 
 Checkpoint112,2026-10-29. Header: `pcinsight/startup_birth_observer.hpp`.
@@ -31,7 +31,7 @@ owned/stable during start; the library duplicates it, never reaps/signals that
 creator and never raises its own privileges. Capture IDs are1..128 bytes without
 NUL; retained capacity1..64 (default16); `recover_final_resources` defaults OFF.
 When ON, final totals only cover the same selected creator's direct releases,
-as detailed in STARTUP_CHILD_FINALS.md. No collection before attachment is recovered.
+as detailed in [child finals](STARTUP_CHILD_FINALS.md). No collection before attachment is recovered.
 
 `poll()` accepts one native snapshot transactionally. Replay cannot duplicate
 records; known birth data is immutable and final data transitions only once.

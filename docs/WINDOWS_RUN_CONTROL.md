@@ -1,159 +1,171 @@
-# Control reversible de registros Run por PCInsight
+# Reversible Run registration control through PCInsight
 
-Estado: proveedor implementado y flujo probado con modelo transaccional
-inyectado; **validación nativa positiva pendiente**. En el entorno Windows actual
-RegOpenKeyTransactedW devuelve6801 ERROR_RM_NOT_ACTIVE. Se verificó que ese caso
-rechaza la acción como not_supported sin escrituras. No se reparó ni reconfiguró
-el gestor de recursos del sistema para forzar disponibilidad. No cerrar la
-subtarea enable/disable Windows como completada por estas pruebas.
+Status: the provider is implemented and the flow was tested with an injected
+transaction model; **successful native validation is still pending**. In the
+current Windows environment, RegOpenKeyTransactedW returns 6801
+(ERROR_RM_NOT_ACTIVE). The test confirmed that the action returns
+not_supported without writing. The system resource manager was not repaired
+or reconfigured to force availability. These tests do not close the Windows
+enable/disable subtask.
 
-Actualización: **lector de estado nativo terminado**, independiente de KTM.
-La escritura anterior continúa pendiente; no se añadió fallback de mutación.
-Se confirmó6801 también en consulta transaccional de una entrada HKCU real,
-no solo en la clave privada. El nuevo lector ordinario sí obtuvo estado de esa
-entrada, sin modificarla. Esto acota el fallo al camino transaccional observado,
-no diagnostica la causa interna ni demuestra que todo Windows tenga KTM inactivo.
+Update: the **native status reader is complete** and independent of KTM.
+Writes still lack successful native validation; no write fallback was added.
+Error 6801 was also confirmed when querying a real HKCU entry through the
+transactional path, not just the private key. The new ordinary reader obtained
+that entry's status without modifying it. This narrows the observed failure to
+the transactional path, but does not diagnose the internal cause or establish
+that KTM is inactive on all Windows systems.
 
-## API explícita, no aprobación Windows
+## Explicit API, not Windows approval
 
-Revision48 agrega [HKLM32/64 explicito](WINDOWS_MACHINE_RUN_CONTROL.md), con
-listado separado y lecturas nativas positivas. Mutacion nativa sigue pendiente6801;
-no modifica la aprobacion Windows ni convierte modelos inyectados en esa evidencia.
+Revision 48 adds [explicit HKLM32/64 support](WINDOWS_MACHINE_RUN_CONTROL.md)
+with a separate listing and successful native reads. Native mutation remains
+pending due to error 6801. This does not change Windows approval or turn
+injected model tests into evidence of a successful native write.
 
-`pcinsight/startup.hpp` expone read_windows_run_registration(id) y
-set_windows_run_registration_enabled(observed, enabled). HKCU/shared/Run del
-usuario actual o HKLM32/64 por ID explicito emitido por inventario. Carpetas Startup, paquetes,
-RunOnce, otros usuarios y ARM64 quedan fuera. No ejecuta comandos, usa shell,
-eleva privilegios ni modifica StartupApproved. No instala utilidades; usa
-Advapi32 y KtmW32 del sistema. API0.x: recompilar consumidores.
+pcinsight/startup.hpp exposes read_windows_run_registration(id) and
+set_windows_run_registration_enabled(observed, enabled). It supports the
+current user's HKCU/shared/Run and HKLM32/64 via explicit inventory IDs.
+Startup folders, packages, RunOnce, other users, and ARM64 are out of scope.
+The provider does not execute commands, use a shell, elevate privileges, or
+modify StartupApproved. It installs no utilities and uses system Advapi32
+and KtmW32. Rebuild consumers for the 0.x API.
 
-El GUI debe rotular «Retirar/restaurar registro Run mediante PCInsight», no
-«aprobación de Windows». Las funciones genéricas SystemActions::set_startup_enabled
-no se redirigen silenciosamente a este mecanismo. El nuevo método explícito
-SystemActions::set_windows_run_registration_enabled delega al mismo proveedor y
-AuditedActions lo envuelve por opt-in (WINDOWS_RUN_AUDIT.md). El host sigue siendo
-responsable del consentimiento y del sink; la función libre no audita por sí sola.
+The GUI should label this “Remove or restore a Run registration through
+PCInsight,” not “Windows approval.” Generic SystemActions::set_startup_enabled
+does not silently route to this mechanism. The explicit
+SystemActions::set_windows_run_registration_enabled method delegates to the
+same provider and can be wrapped by [AuditedActions](WINDOWS_RUN_AUDIT.md).
+The host is responsible for consent and the sink; the free function does
+not record audit events by itself.
 
 ```cpp
 auto observed = pcinsight::read_windows_run_registration(entry.id);
-// Presentar observed.value->state, procedencia y advertencia al usuario.
-// Tras confirmación explícita del botón y en el mismo contexto de usuario:
+// Show observed.value->state, provenance, and the warning to the user.
+// After explicit confirmation and in the same user context:
 // auto result = pcinsight::set_windows_run_registration_enabled(*observed.value, false);
-// Consultar de nuevo por el ID retenido antes de ofrecer restauración (true).
+// Query the retained ID again before offering restoration (true).
 ```
 
-WindowsRunRegistration conserva entry_id, command UTF-8 sin expansión,
-native_type (REG_SZ1/REG_EXPAND_SZ2) y native_data exacto (incluido terminador
-si existía). La acción compara estado, texto, tipo y bytes con la lectura actual
-dentro de una transacción. No autoriza crear un comando arbitrario desde un
-objeto fabricado: el origen debe coincidir. No es un token criptográfico, SID,
-identidad histórica ni protección contra ABA con el mismo contenido. No pasar
-el objeto entre cuentas/contextos de impersonación.
+WindowsRunRegistration retains entry_id, the unexpanded UTF-8 command,
+native_type (REG_SZ 1 or REG_EXPAND_SZ 2), and exact native_data, including
+any existing terminator. The action compares state, text, type, and bytes
+with the current read inside a transaction. A fabricated object does not
+authorize creation of an arbitrary command: the source must match. The
+observation is not a cryptographic token, SID, historical identity, or
+protection against same-content ABA changes. Do not pass it across
+accounts or impersonation contexts.
 
-## Estados propios y recuperación
+## PCInsight states and recovery
 
-El lector observa dos ubicaciones, sin crear claves:
+The reader observes two locations without creating keys. It uses
+RegOpenCurrentUser(KEY_READ), RegOpenKeyExW(KEY_QUERY_VALUE), and bounded
+queries, without creating, starting, committing, or aborting transactions.
+It reads Run and backup twice and compares presence, type, and bytes.
+Only matching observations yield a value, with Support::estimated and
+a non-atomicity warning. Detected changes leave the Metric without a value
+and with a note to reload. Permission failures retain permission_required.
+The reader does not detect ABA, later changes, or every consistent-looking
+intermediate state across locations. A read result does not establish
+write availability.
 
-Usa RegOpenCurrentUser(KEY_READ), RegOpenKeyExW(KEY_QUERY_VALUE) y consultas
-acotadas, sin crear/iniciar/confirmar/abortar transacciones. Lee Run y respaldo
-dos veces y compara presencia, tipo y bytes de ambos. Solo devuelve valor si las
-dos observaciones coinciden, con Support::estimated y aviso de no atomicidad.
-Cambios detectados dejan el Metric sin valor, con nota para recargar; permisos
-se conservan como permission_required. No detecta ABA, cambios posteriores ni
-todos los estados intermedios coherentes entre ubicaciones. Un estado leído no
-prueba que esté disponible la acción de escritura.
+- registered: a value in Run, without a backup of the same name.
+- disabled_by_pcinsight: backup present, Run absent.
+- conflict: both present; no action overwrites or chooses one.
+- absent: neither present; no registration is fabricated to “enable” it.
 
-- registered: valor en Run, sin respaldo del mismo nombre.
-- disabled_by_pcinsight: respaldo presente, Run ausente.
-- conflict: ambos presentes; ninguna acción sobrescribe/elige uno.
-- absent: ninguno presente; no se fabrica un registro para «habilitar».
+These states show observed presence, not who created the backup. The store
+is user-editable configuration and does not authenticate authorship, trust,
+or safety. registered does not prove that Windows will run the entry.
+Removing this source cannot prevent another mechanism or app from recreating
+it or launching the same program. The inventory's StartupEntry.status does
+not change from unknown to enabled through this API.
 
-Es presencia observada, no prueba de quién creó el respaldo. El almacén es
-configuración editable por el usuario y no autentica autoría, confianza o seguridad.
-Ni registered prueba que Windows vaya a ejecutar la entrada ni retirar esta
-fuente impide que otro mecanismo/app la recree o lance el mismo programa.
-StartupEntry.status del inventario no cambia de unknown a enabled por esta API.
+Disabling moves the selected value to HKCU\Software\PCInsight\StartupDisabled\v1\Run,
+preserving name, type, and bytes, and deletes only that value from Run in the
+same transaction. Restoration reverses the move and removes the backup only
+as part of the committed restoration. An existing destination value is never
+overwritten, even if it matches. Repeating a call with an old observation
+returns stale_target, not fabricated idempotent success. Empty keys remain;
+application keys are not deleted.
 
-Deshabilitar mueve el valor seleccionado a
-HKCU\Software\PCInsight\StartupDisabled\v1\Run, conservando nombre/tipo/bytes,
-y elimina únicamente ese valor de Run en la misma transacción. Restaurar hace
-el movimiento inverso y elimina el respaldo solo al confirmar también la
-restauración. Nunca sobrescribe un valor destino existente, aunque coincida.
-Una llamada repetida con observación vieja devuelve stale_target, no éxito
-idempotente inventado. Las claves vacías permanecen; no borra claves de aplicaciones.
+After removal, the entry no longer appears in the ordinary Run inventory.
+The caller can retain the ID for rechecking or restoring it, or recover
+backup IDs through [list_windows_run_registrations](WINDOWS_RUN_LISTING.md).
+Monitor/Sampler offer a separate [opt-in report](WINDOWS_RUN_MONITOR.md),
+and the explicit action has [auditing](WINDOWS_RUN_AUDIT.md); the GUI
+remains pending. This is not a complete Startup manager. The registry store
+persists across runs rather than relying on process memory. There is no
+export, bulk deletion, or automatic backup cleanup.
 
-Después de retirar, la entrada deja de aparecer en el inventario Run ordinario.
-El caller puede conservar el ID para reconsultar/restaurar, o usar el nuevo
-list_windows_run_registrations para recuperar IDs de respaldos desde el registro:
-ver [listado y conflictos](WINDOWS_RUN_LISTING.md). Monitor/Sampler ahora ofrecen
-informe opt-in independiente (WINDOWS_RUN_MONITOR.md); auditoría de la acción
-explícita está integrada (WINDOWS_RUN_AUDIT.md), GUI sigue pendiente. No se presenta
-esta unidad como un gestor de Startup completo.
-El almacén permanece en registro entre ejecuciones; no depende de memoria
-del proceso. No hay exportación/borrado masivo ni limpieza automática de respaldos.
+## Transactions and limits
 
-## Transacciones y límites
+For the action, RegOpenCurrentUser pins the hive for the current call's
+context. RegOpenKeyTransactedW queries both fixed keys. When needed,
+RegCreateKeyTransactedW creates the destination inside the transaction.
+RegSetValueExW and RegDeleteValueW operate on transacted handles, and
+CommitTransaction is the sole success point. Failures abandon and close the
+transaction, using explicit RollbackTransaction and RAII cleanup of keys,
+hive, and transaction handle. There is no nontransacted fallback, destructive
+retry, or hidden second attempt after commit failure.
 
-Para la acción, RegOpenCurrentUser fija el hive del contexto actual de la llamada.
-Se consultan las dos claves fijas con RegOpenKeyTransactedW. Si hace falta un destino,
-RegCreateKeyTransactedW lo crea dentro de la transacción. RegSetValueExW y
-RegDeleteValueW operan en handles transaccionales; CommitTransaction es el único
-punto de éxito. Fallos abandonan/cierran la transacción, con RollbackTransaction
-explícito y cierre RAII de claves/hive/handle. No hay fallback no transaccional,
-reintentos destructivos ni segundo intento oculto al fallar commit.
+If commit fails, the result is unconfirmed and the caller must requery.
+Do not infer from that error that everything was restored. Transactional
+conflict or changed content/state yields stale_target; access denial yields
+permission_denied; unsupported transactions or an inactive resource manager
+yield not_supported. Other errors preserve the Win32 code. Read failures
+return a Metric with no value, not fabricated absent or disabled states.
+The action revalidates the estimated observation in its own transaction;
+it does not downgrade to the reader's two ordinary reads.
 
-Si commit falla se informa resultado no confirmado y se exige reconsultar;
-no afirmar desde ese error que todo se restauró. Conflicto transaccional o
-contenido/estado cambiado -> stale_target; acceso -> permission_denied; transacciones
-no soportadas/gestor inactivo -> not_supported. Errores restantes conservan código
-Win32. El lector usa Metric sin valor en fallo, no absent/disabled ficticios.
-La acción vuelve a validar la observación estimada dentro de su propia transacción;
-no degrada su garantía a las dos lecturas ordinarias del lector.
+Limits: 131,128 bytes for the ID; a canonical hex name encoding strict
+UTF-8, up to 16,383 wchar_t units with no NUL; and up to 64 KiB per location
+with a supported text type. UTF-16 is strict, without embedded NUL or
+empty commands. Reads preserve unterminated strings using their explicit
+length, and actions preserve those bytes. Actions are limited to 260 UTF-16
+code units per command under the documented Run limit; longer commands
+can be observed but are not modified. The 5,000 ms KTM timeout is not a
+hard deadline for API calls or commit. No protection against later changes.
 
-Límites: ID131128B; nombre hex canónico de UTF-8 estricto hasta16383 wchar_t,
-sin NUL; lectura hasta64KiB por ubicación y tipo textual soportado, UTF-16 estricto
-sin NUL intermedio/comando vacío. La lectura conserva strings no terminados usando
-longitud explícita; la acción conserva sus bytes. Acciones se limitan a comandos
-de hasta260 unidades UTF-16 por el límite documentado de Run; lecturas más largas
-pueden observarse pero no se modifican. Timeout KTM5000ms no es deadline duro de
-APIs/commit. Sin protección ante cambios posteriores a la confirmación.
+## Test evidence
 
-## Evidencia de pruebas
+Release: Windows 73/73 and Linux 54/54. Packages and external consumers
+were installed, rebuilt, and run with exit code 0 on both. The consumer
+tests only invalid calls that cannot mutate the system and leaves real
+Startup untouched. Linux validates API linkage and the unsupported result,
+not the Win32 provider. These suites do not resolve native transaction
+validation.
 
-Release: Windows73/73 y Linux54/54, instalación y consumidores externos
-reconstruidos/ejecutados en ambos, exit0. El consumidor prueba solo llamadas
-inválidas que no pueden mutar el sistema; no modifica Startup real. Linux valida
-el enlace de la API y retorno unsupported, no el proveedor Win32. Pasar estas
-suites no elimina el pendiente de transacción nativa positiva.
+2026-10-15 injected model: removal/restoration of REG_SZ and REG_EXPAND_SZ,
+unterminated bytes, Unicode, literal variables, conflict on both sides,
+stale observation, changed backup, existing destination, query/set/delete/
+commit failures, rollback after prepared writes, limits, invalid strings,
+incomplete APIs, and handle cleanup. **This does not certify successful
+real transactions.**
 
-2026-10-15. Modelo inyectado: retirada/restauración de REG_SZ/REG_EXPAND_SZ y bytes
-no terminados/Unicode/variables literales, conflicto de ambos lados, observación
-vieja, respaldo alterado, destino existente, fallos query/set/delete/commit,
-rollback tras writes preparados, límites/cadenas inválidas/API incompleta y
-cierre de handles. **Esto no certifica transacciones reales exitosas**.
+The native mutation test uses only a private temporary key outside Startup
+with internal test path redirection. The fixture creates its test value
+through an ordinary write. The transacted action returns 6801 before any
+write and leaves that value unchanged. The ordinary reader observes both
+the fixture and a real HKCU entry with Support::estimated. If a host
+supports transactions, the same suite exercises them only in that private
+key. The two empty keys from initial aborted tests were checked for emptiness
+and removed by exact name. The final test cleans up its private key without
+recursive deletion. No real Run or StartupApproved entry was changed and
+no command was launched.
 
-Prueba nativa de mutación usa solo una clave temporal privada fuera de Startup,
-con redirección interna de rutas de test. La fixture crea su valor de prueba de
-forma ordinaria; la acción transaccional obtiene6801 antes de cualquier write,
-rechazada sin modificar ese valor. El lector ordinario sí observa la fixture y
-una entrada real HKCU con Support::estimated. Si un host permite transacciones,
-la prueba ejecutará
-la misma batería en esa clave privada. Las dos claves vacías de pruebas abortadas
-iniciales se comprobaron vacías y eliminaron por nombre exacto; la prueba final
-limpia su clave privada sin borrado recursivo. Ninguna entrada real Run ni
-StartupApproved fue modificada; no se lanzó ningún comando.
+Reader regressions verify that an injected API without begin/commit/rollback
+still permits reads, writes are rejected without those callbacks, and
+PCInsight states and changes between passes are handled. The query never
+calls set/delete/create or requires KTM. The installed Windows consumer
+queries HKCU read-only when an entry exists.
 
-Regresión del lector: API inyectada sin begin/commit/rollback aún permite consultar;
-rechazo de escritura sin esos callbacks, estados propios y cambio entre pasadas
-verificados. La consulta nunca llama a set/delete/create ni requiere KTM. El
-consumidor instalado Windows consulta HKCU de solo lectura cuando existe entrada.
-
-Fuentes oficiales:
-[múltiples operaciones de registro en una transacción](https://learn.microsoft.com/en-us/windows/win32/sysinfo/writing-and-deleting-registry-data),
+Official sources:
+[multiple registry operations in one transaction](https://learn.microsoft.com/en-us/windows/win32/sysinfo/writing-and-deleting-registry-data),
 [RegOpenKeyTransactedW](https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regopenkeytransactedw),
-[CreateTransaction: timeout y abandono](https://learn.microsoft.com/en-us/windows/win32/api/ktmw32/nf-ktmw32-createtransaction),
+[CreateTransaction: timeout and abandonment](https://learn.microsoft.com/en-us/windows/win32/api/ktmw32/nf-ktmw32-createtransaction),
 [CommitTransaction](https://learn.microsoft.com/en-us/windows/win32/api/ktmw32/nf-ktmw32-committransaction),
-[Run: límite del comando](https://learn.microsoft.com/en-us/windows/win32/setupapi/run-and-runonce-registry-keys).
+[Run command limit](https://learn.microsoft.com/en-us/windows/win32/setupapi/run-and-runonce-registry-keys).
 
-Lectura independiente:
+Independent reads:
 [RegOpenKeyExW](https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regopenkeyexw).

@@ -1,102 +1,115 @@
-# Backend compartido en la API publica Linux
+# Shared backend in the Linux public API
 
-Revision97: [capacidad1024](LINUX_NETWORK_SCALE.md), lotes RAW de hasta64,
-16384buckets estructurales; nativo65 privado en dos lotes. Los limites y costes
-de un solo lote que figuran debajo corresponden al checkpoint historico93.
+Revision 97: [capacity for 1,024 processes](LINUX_NETWORK_SCALE.md), RAW
+batches of up to 64, structural capacity for 16,384 buckets, and a native
+test with 65 private processes in two batches. The limits and single-batch
+costs below describe historical checkpoint 93.
 
-Continuacion revision94: [admision estricta standalone](LINUX_NETWORK_ADMISSION.md)
-conecta inventario-owner-captura; conjunto igual conserva tasas/epoch. Rechaza
-unknown/>64sinfiltrar; solo2privados nativos, NO captura completa autorizada/
-validada ni admision automatica de Monitor/Sampler. Pendientes93 debajo historicos.
+Revision 94 follow-up: [standalone strict admission](LINUX_NETWORK_ADMISSION.md)
+connects inventory, selection owner, and capture. An unchanged set preserves
+rates and epoch. It rejects unknown entries and selections over 64 without
+filtering. Native validation used only two private processes; full capture
+was NOT authorized or validated, and Monitor/Sampler admission was not yet
+automatic. The revision 93 pending items below are historical.
 
-Revision93, 2026-10-22. El modo publico
-`LinuxProcessNetworkSelectionMode::observed_namespace_buckets` usa ahora
-`LinuxSharedSelectedNetworkSampler` y sus lotes compartidos de admision.
-No se agrega otro modo, firma, layout publico, dependencia ni flag de build.
-La construccion de cualquiera de los backends no abre pidfds ni carga sondas.
+Revision 93, 2026-10-22. Public
+`LinuxProcessNetworkSelectionMode::observed_namespace_buckets` now uses
+`LinuxSharedSelectedNetworkSampler` and its shared admission batches.
+No new mode, signature, public layout, dependency, or build flag. Constructing
+either backend does not open pidfds or load probes.
 
-## Rutas conectadas
+## Connected paths
 
-La seleccion de backend ocurre dentro del Pimpl de LinuxProcessNetworkSampler:
+Backend selection happens inside LinuxProcessNetworkSampler's Pimpl:
 
-- Modo observado: start/sample/update al productor compartido autenticado.
-- Modo estricto predeterminado: proveedor por fila anterior, sin cambios.
-- Modo de cookies declaradas: proveedor por fila anterior, sin cambios.
+- Observed mode: start/sample/update use the authenticated shared producer.
+- Default strict mode: the previous per-row provider, unchanged.
+- Declared-cookie mode: the previous per-row provider, unchanged.
 
-Stop cierra ambas ramas incondicionalmente; solo la elegida tiene recursos
-activos. Move transfiere el Pimpl y su modo; el objeto movido no captura.
-Las ventanas se publican por la MISMA proyeccion validada, sin saltarse checks
-de identidad, dominios, tasas, calidad, metadata de actores vacios o sumas UID.
-Un rechazo de la proyeccion detiene la captura elegida.
+Stop closes both branches unconditionally; only the selected branch has
+active resources. Move transfers the Pimpl and its mode; the moved-from
+object does not capture. Windows are published through the SAME validated
+projection, without bypassing identity, domain, rate, quality, empty-actor
+metadata, or UID-sum checks. Projection rejection stops the selected capture.
 
-Monitor delega en este sampler y publica en SystemSnapshot.linux_process_network.
-Sampler conserva su serializacion existente entre worker/update/latest/history;
-no se introduce otro hilo de captura. El modo se elige en setup parado y no
-se cambia mientras captura. SelectionOwner prepara PID/start/pidfds de entrada
-sin capturar, y puede liberar sus copias despues del start/update exitoso.
+Monitor delegates to this sampler and publishes SystemSnapshot.linux_process_network.
+Sampler retains its existing serialization across worker/update/latest/history;
+there is no additional capture thread. Mode is selected during setup while
+the worker is stopped and cannot change during capture. SelectionOwner
+prepares input PID/start/pidfds without capturing and can release its copies
+after successful start/update.
 
-El include flag solo incluye el informe; NO autoriza eBPF. Opt-out/stop/salida
-del worker cierran captura; reiniciar el worker o volver a habilitar el flag no
-la rearma. Sigue haciendo falta setup explicito con consentimiento.
+The include flag only includes the report; it does NOT authorize eBPF.
+Opt-out, stop, and worker exit close capture. Restarting the worker or
+re-enabling the flag does not rearm it. Explicit setup with consent is
+still required.
 
-## Semantica y coste
+## Semantics and cost
 
-Se conserva la cobertura publica de payload TCP/UDP instrumentado por actor y
-namespace del SOCKET. Cookie de entrada0,1..64actores y16cookies por actor,
-1024buckets maximos. No es inventario de todos los sockets ni trafico de enlace,
-sumas globales de usuario o atribucion causal de una app por socket propietario.
-TCP send retorno positivo no equivale a entrega/ACK; operaciones no instrumentadas
-no se convierten en cero. Metadata de actor sin actividad no fabrica bucket.
+Public coverage remains instrumented TCP/UDP payload by actor and SOCKET
+namespace. At revision 93, input cookie is zero, with 1–64 actors, 16 cookies
+per actor, and at most 1,024 buckets. This is not a full socket inventory,
+link-layer traffic, global user sums, or causal app attribution through a
+socket owner. A positive TCP send return does not establish delivery or ACK;
+uninstrumented operations do not become zero. Idle actor metadata does not
+create a fabricated bucket.
 
-Ventanas nominales estimated, coherencia por lote y barrido total<=1s; no corte
-atomico entre lotes. Calidad perdida en cualquier lote rechaza TODO el informe,
-sin publicar parcial. Joins por pidfd actuales de TODOS antes/despues del barrido
-y de cada update; sin permisos cacheados ni conversion PID/UID entre dominios.
+Nominal windows are estimated, with per-batch consistency and an overall
+sweep of at most one second, not an atomic cut across batches. Quality loss
+in any batch rejects the ENTIRE report. Fresh pidfd joins cover ALL actors
+before and after the sweep and each update, with no cached permissions or
+PID/UID conversion across domains.
 
-Retenidos conservan sus pidfds, captura y origen; retirados dejan de admitirse.
-Altas/readmisiones tienen lotes NUEVOS; nunca se reciclan slots que una sonda
-en curso podria seguir escribiendo. Reincorporados no incluyen bytes del gap.
-Todo update exitoso, aun reordenar, genera epoch nuevo/reset de TODAS las tasas.
-Descripciones completas: LINUX_NETWORK_SHARED_UPDATES.md y
-LINUX_NETWORK_SHARED_RETENTION.md.
+Retained actors keep their pidfds, capture, and counter origins; removed
+actors are no longer admitted. New and readmitted actors use NEW batches.
+Slots a running probe could still write to are never recycled. Readmitted
+actors do not include gap bytes. Every successful update, even a reorder,
+creates a new epoch and resets ALL rates. See
+[authenticated updates](LINUX_NETWORK_SHARED_UPDATES.md) and
+[safe removal](LINUX_NETWORK_SHARED_RETENTION.md).
 
-Nativo, despues de cada operacion: N pidfds +6 FDs query +8G trafico, G lotes no
-vacios,1<=G<=N<=64. Inicial N+14, no un set de sondas por actor. Churn puede
-fragmentar en hasta64 lotes, no se prometen tres sondas constantes. Propuestas
-mantienen transitoriamente hasta64 copias nuevas de pidfd junto a las anteriores;
-consultas/BTF pueden tener FDs efimeros adicionales. Se cierran lotes vacios.
+Native FD counts after each operation: N pidfds, six query FDs, and 8G
+traffic FDs, with G nonempty batches and 1 <= G <= N <= 64. Initial cost is
+N+14, not one probe set per actor. Selection changes can fragment capture
+into up to 64 batches; a constant three probes are not promised. Proposals
+can temporarily keep up to 64 new pidfd copies alongside earlier ones.
+Queries and BTF can use additional transient FDs. Empty batches close.
 
-El contrato de rechazo NO se homogeneiza silenciosamente en esta revision:
-el sampler standalone preserva captura ante forma/consentimiento invalidos;
-Monitor conserva su wrapper anterior que cierra captura tras un update autorizado
-fallido, incluso forma invalida; Sampler hereda ese comportamiento, pero el worker
-continua. Denegar consentimiento no cambia ninguna ruta. Fallos runtime de update
-cierran toda la captura. El muestreo ausente descarta tasas y no publica un cero.
+Rejection rules do NOT silently become uniform in this revision. Standalone
+preserves capture for invalid input shape or missing consent. Monitor retains
+its earlier wrapper, closing capture after a failed authorized update,
+including invalid input shape. Sampler inherits that behavior, but the worker
+continues. Denied consent changes no path. Runtime update failure closes all
+capture. An absent sample clears rates and does not publish zero.
 
-## Verificacion
+## Verification
 
-Logs `work/network-shared-public-*`; el control oficial registra los resultados
-finales, nunca se deduce activacion publica solo de una proyeccion interna.
-Pruebas manuales nativas con autorizacion temporal existente, SOLO hijos
-privados/loopback, guardias de tiempo, sin configuracion permanente ni utilidades
-externas de recoleccion. No instalacion ni captura global.
+Logs: `work/network-shared-public-*`. The official tracker records final
+results. Public activation is not inferred merely from internal projection.
+Native manual tests use existing temporary authorization, ONLY private
+children and loopback, and time guards. No permanent configuration,
+external collection utilities, installation, or global capture.
 
-Capacidad17 valida el proveedor PUBLICO observado con censo N+14, cuatro lanes,
-intervalo nominal y suma UID. Los escenarios de sampler/Monitor/worker/owner
-validan altas-retencion-gap-readmision/epochs/FDs/cierre de inputs/stop-restart,
-denegacion/fork/procesos muertos y que el flag no rearma. Un solo netns real;
-64actores/1024buckets siguen siendo fixtures, no certificacion fisica universal.
+The 17-process capacity test validates the PUBLIC observed provider with
+N+14 FDs, four lanes, a nominal interval, and UID sums. Sampler/Monitor/worker/
+owner scenarios validate additions, retention, gaps, readmission, epochs,
+FDs, closed input descriptors, stop/restart, denial, fork, exited processes,
+and no rearming through the flag. One real network namespace was used.
+The 64-actor/1,024-bucket cases are fixtures, not universal native certification.
 
-Final93: Linux Release130/130 sin skips y3focales20veces(60ejecuciones), consumidor
-instalado recompilado/relinkado exit0; MSVC3/3 focales y60ejecuciones repetidas.
-Sin nuevos warnings C++/D9025 esperado. Dos builds iniciales lanzados por error
-del asistente en el MISMO directorio colisionaron en ranlib (archivo truncado/
-ausente); logs preservados. Reconstruccion posterior serializada por directorio
-y todos los resultados finales positivos. No es causa nueva de codigo ni
-resolucion del fallo consumidor Windows0xC0000409 revision75/N03.
-Espejo93 confirmado: comentario90140272305719; el TXT conserva autoridad.
+Final revision 93: Linux Release 130/130 without skips and three focused
+tests repeated 20 times each (60 runs); the installed consumer was rebuilt
+and relinked and exited 0. MSVC passed 3/3 focused tests and 60 repeat runs.
+No new C++ warnings; D9025 was expected. Two initial builds were mistakenly
+launched by the assistant in the SAME directory and collided in ranlib,
+producing a truncated or missing archive. Logs were retained. Later builds
+were serialized by directory, and all final results passed. This is not a
+new code issue or a resolution of the revision 75 Windows consumer
+0xC0000409 failure in N03. Revision 93 mirror confirmed: comment
+90140272305719. The TXT remains authoritative.
 
-F03/H04/J04 siguen abiertas: esta activacion no da admision automatica de todos
-los procesos visibles ni incorpora red a historia por app o totales de sesiones.
-El consumidor elige el conjunto explicito; la politica de admision aun pendiente
-debe respetar capacidad/privilegios e identidades sin truncamiento silencioso.
+F03/H04/J04 remain open at this checkpoint. Activation does not automatically
+admit all visible processes or integrate network data into per-app history
+or session totals. The caller selects an explicit set. Future admission
+policy must respect capacity, privileges, and identity without silent
+truncation.

@@ -1,135 +1,149 @@
-# N03: Processes, Details y acciones de proceso Linux
+# N03: Linux Processes, Details, and process actions
 
-Revisión161, 2026-11-06. Requisitos R13 y acciones asociadas de Processes/Details;
-IDs existentes D01/D02/D03/D04/F03/L01/L02/L03/L04, entrega N03. No nuevas
-subtareas ni certificación de otros paneles. El GUI muestra dos vistas de la
-misma fila `SystemSnapshot.processes[]`; no necesita otra API de «Details».
+Revision 161, 2026-11-06. Covers requirement R13 and the associated
+Processes/Details actions under existing IDs D01/D02/D03/D04/F03/L01/L02/L03/L04
+and delivery N03. It neither adds subtasks nor certifies other panels. The GUI
+shows two views of the same `SystemSnapshot.processes[]` row; there is no need
+for a separate Details API.
 
-## Captura y selección de filas
+## Sampling and row selection
 
-Conservar un `Monitor` y pedir `SampleOptions.include_processes=true`. Dos
-observaciones continuas producen tasas cuando sus fuentes son válidas. Primer
-intervalo, PID omitido, lectura inaccesible, reset o identidad distinta dejan
-tasas desconocidas. Una lista es el inventario visible y aceptado de procfs,
-no todos los procesos físicos de todas las máquinas/namespaces.
+Keep one `Monitor` and request `SampleOptions.include_processes=true`.
+Two continuous observations yield rates when their sources are valid. A first
+interval, omitted PID, inaccessible read, reset, or changed identity leaves
+rates unknown. The list contains visible, accepted procfs inventory, not all
+physical processes across all machines or namespaces.
 
-No indexar la selección del GUI por posición, nombre o PID aislado. Conservar
-PID y `linux_start_ticks` sin convertir a segundos/fecha, dentro del mismo
-host/boot/PID namespace. Exec puede conservar ambos: no es generación de exe,
-identidad criptográfica ni una referencia pidfd retenida desde la muestra.
-Un dato observado puede dejar de ser actual antes de dibujarlo o pedir una acción.
-No existe transacción entre CPU/RSS/status/NSS/ELF/disco y todas las filas.
+Do not key GUI selection by row position, name, or PID alone. Keep the PID and
+`linux_start_ticks` without converting ticks to seconds or a date, within the
+same host, boot, and PID namespace. An exec can preserve both values. The pair
+is not an executable generation, cryptographic identity, or pidfd retained
+from the sample. An observation can become stale before display or an action
+request. CPU, RSS, state, NSS, ELF, disk, and the process rows are not read as
+one transaction.
 
-`metric_is_known` más support/note decide disponibilidad. Cero/false conocidos
-no son ausencia. Preferir Metrics de linux_details a strings legacy vacíos; no
-rellenar username=root, descripción=name, arquitectura=x64 o status=running.
-Los campos raw pid/parent_pid/thread_count proceden del stat inicial aceptado,
-sin disponibilidad individual; no son identidad durable del padre ni contadores
-de toda una app/árbol. El ejemplo los etiqueta como scalars de la fila.
+Use `metric_is_known` along with support and note to determine availability.
+Known zero and false are not absence. Prefer the Metrics in `linux_details`
+over empty legacy strings. Do not substitute username=root, description=name,
+architecture=x64, or status=running. Raw `pid`, `parent_pid`, and
+`thread_count` come from the initial accepted stat and lack individual
+availability. They neither identify a parent durably nor count an entire app
+or process tree. The example labels them as row scalars.
 
-## Matriz de campos — prefijo `ProcessInfo`
+## Field matrix — `ProcessInfo` prefix
 
-| Pedido | API / unidad | Alcance y evidencia |
+| Requested data | API / unit | Scope and evidence |
 | --- | --- | --- |
-| Name | linux_details.name / texto | Name observado, normalizado/escapado para visualizar; no producto comercial ni nombre único. [Detalles](LINUX_PROCESS_DETAILS.md), [test](../tests/linux_process_details.cpp). |
-| PID | pid / PID visible en el namespace del caller | Del stat validado, positivo en el colector nativo; no usar como identidad durable ni convertir a un identificador de grupo para señalizar. [Parser](../tests/linux_process_stat.cpp). |
-| Parent y threads adicionales | parent_pid / PID; thread_count / conteo | Scalars observados de stat; threads de software, no logical processors CPU. No afirmar que el padre siga existiendo o que la app no tenga otros procesos. Mismo parser. |
-| Status/running | linux_details.status / estado kernel | R/S/D/Z/T/etc. conservan semántica Linux: sleeping no significa proceso terminado; zombie no implica aplicación útil ejecutándose. No mapear todo a running/not-running ni predecir estado futuro. Misma evidencia detalles. |
-| Usuario/sistema | linux_details.real_uid, username / UID/texto | UID REAL, no efectivo; UID0 válido. NSS getpwuid_r puede no resolver o bloquear/consultar servicios de identidad. No equiparar «system» Windows a todo proceso root, ni inventar root al fallar. Misma evidencia detalles. |
-| CPU usada | cpu_percent / % capacidad CPU visible | `100*(delta utime+delta stime)/CLK_TCK/intervalo_propio/CPU_visibles`. Estimated, no % de un core, cuota cgroup, potencia ni frecuencia ponderada. No sumar tiempos de hijos. [CPU](LINUX_PROCESS_CPU.md), [test](../tests/linux_process_cpu.cpp). |
-| Memoria usada | memory_bytes / B | VmRSS estimated: no memoria privada/única/PSS, virtual o swap. Shared pages pueden repetirse; no sumar como RAM física única. kB de status se convierte por1024. [RSS](LINUX_PROCESS_MEMORY.md), [test](../tests/linux_process_memory.cpp). |
-| Disk | disk_bytes_per_second / B/s | Delta separado read_bytes+write_bytes de proc/io, reloj propio e identidad comprobados. Estimated, no rchar/wchar, porcentaje, throughput físico por disco ni escrituras completadas. [E/S](LINUX_PROCESS_IO.md), [test](../tests/linux_process_io.cpp). |
-| Atribución UID de disco | linux_details.disk_rate_real_uid / UID | UID estable observado alrededor de los contadores y entre extremos; puede faltar aunque tasa por proceso sea conocida. No demuestra credenciales constantes ni sesión causal. [Usuario/E/S](LINUX_USER_IO.md), [test](../tests/linux_user_io.cpp). |
-| Network legacy | network_bytes_per_second / B/s | En colector Linux queda unsupported; NO se rellena con datos parciales de captura seleccionada. Informe separado descrito abajo. [Integración](LINUX_PROCESS_NETWORK_MONITOR.md), [test](../tests/linux_process_network_monitor.cpp). |
-| Arquitectura | linux_details.architecture / etiqueta ELF | Clase/endian/e_machine del ejecutable fijado; reconoce combinaciones compatibles. No deducir x64 de64bits, ni arquitectura del CPU/host/Windows. Scripts/wrappers no identificables quedan desconocidos. [Descripción/ELF](LINUX_PROCESS_DESCRIPTION.md), [test](../tests/linux_process_details.cpp). |
-| Description | linux_details.description, description_source / texto | Comment no localizado XDG asociado con exe por evidencia, estimated, no texto firmado/producto comercial. Ambigüedad, wrapper/argumentos no soportados, fuente cambiada o comentario ausente => desconocido. include_linux_process_descriptions=false desactiva el escaneo. [Contrato](LINUX_PROCESS_DESCRIPTION.md), [test](../tests/linux_process_metadata.cpp). |
-| Token de vida | linux_start_ticks / ticks desde boot | Campo22 stat; 0 puede ser lectura válida, pero checked termination lo rechaza. No FILETIME/fecha ni token global. [Terminación](LINUX_TERMINATE.md), [test](../tests/linux_terminate.cpp). |
-| Efficiency disponible | efficiency_mode_available / bool | Linux publica false conocido para la ruta generic/checked. No significa que todo preset avanzado/privilegio de OS sea imposible. [Decisión](LINUX_EFFICIENCY_DECISION.md), [test](../tests/linux_efficiency.cpp). |
-| Efficiency requested | efficiency_mode_requested / bool | Campo Windows; no convertir ausencia Linux a false ni usarlo como comprobación de la variante avanzada. Mismo contrato de eficiencia. |
+| Name | linux_details.name / text | Observed Name, normalized and escaped for display. Not a product name or unique name. [Details](LINUX_PROCESS_DETAILS.md), [test](../tests/linux_process_details.cpp). |
+| PID | pid / PID visible in the caller's namespace | From validated stat and positive in the native collector. Do not use as durable identity or turn it into a process-group ID for signaling. [Parser](../tests/linux_process_stat.cpp). |
+| Parent and thread count | parent_pid / PID; thread_count / count | Observed stat scalars. These are software threads, not CPU logical processors. Do not assume the parent still exists or that the app has no other processes. Same parser. |
+| Status/running | linux_details.status / kernel state | R/S/D/Z/T and other states retain Linux semantics. Sleeping is not terminated; a zombie is not proof of an application doing useful work. Do not collapse everything to running/not running or predict future state. Same evidence as Details. |
+| User/system | linux_details.real_uid, username / UID and text | Real UID, not effective UID; UID 0 is valid. NSS `getpwuid_r` may fail to resolve, block, or query identity services. Do not equate Windows “system” with every root process or invent root on failure. Same evidence as Details. |
+| CPU usage | cpu_percent / % of visible CPU capacity | `100 * (delta utime + delta stime) / CLK_TCK / process_interval / visible_CPUs`. Estimated, not percent of one core, a cgroup quota, power, or frequency-weighted utilization. Do not add child CPU times. [CPU](LINUX_PROCESS_CPU.md), [test](../tests/linux_process_cpu.cpp). |
+| Memory usage | memory_bytes / B | Estimated VmRSS, not private, unique, proportional (PSS), virtual, or swap memory. Shared pages may repeat; do not sum as unique physical RAM. Multiply kB from status by 1024. [RSS](LINUX_PROCESS_MEMORY.md), [test](../tests/linux_process_memory.cpp). |
+| Disk | disk_bytes_per_second / B/s | Separate rate from the delta of `read_bytes + write_bytes` in proc/io, with its own clock and verified identity and continuity. Estimated, not rchar/wchar, a percentage, physical per-disk throughput, or completed writes. [I/O](LINUX_PROCESS_IO.md), [test](../tests/linux_process_io.cpp). |
+| Disk UID attribution | linux_details.disk_rate_real_uid / UID | Stable UID observed around the counters and at both interval endpoints. It may be missing even when the per-process rate is known. Does not establish constant credentials or a causal session. [User I/O](LINUX_USER_IO.md), [test](../tests/linux_user_io.cpp). |
+| Legacy network | network_bytes_per_second / B/s | Unsupported in the Linux collector. Do not fill it with partial selected-capture data. See the separate report below. [Integration](LINUX_PROCESS_NETWORK_MONITOR.md), [test](../tests/linux_process_network_monitor.cpp). |
+| Architecture | linux_details.architecture / ELF label | Class, endianness, and e_machine of the pinned executable; recognizes supported combinations. Do not infer x64 from 64 bits or substitute the CPU, host, or Windows architecture. Unidentifiable scripts and wrappers remain unknown. [Description/ELF](LINUX_PROCESS_DESCRIPTION.md), [test](../tests/linux_process_details.cpp). |
+| Description | linux_details.description, description_source / text | Estimated unlocalized XDG Comment associated with the executable through evidence, not signed text or a commercial product name. Ambiguity, unsupported wrappers or arguments, a changed source, or a missing comment leaves it unknown. `include_linux_process_descriptions=false` disables scanning. [Contract](LINUX_PROCESS_DESCRIPTION.md), [test](../tests/linux_process_metadata.cpp). |
+| Lifetime token | linux_start_ticks / ticks since boot | Field 22 of stat. Zero can be a valid reading, but checked termination rejects it. It is not FILETIME, a date, or a global token. [Termination](LINUX_TERMINATE.md), [test](../tests/linux_terminate.cpp). |
+| Efficiency available | efficiency_mode_available / bool | Linux reports known false for the generic/checked path. This does not mean every advanced preset or OS privilege is impossible. [Decision](LINUX_EFFICIENCY_DECISION.md), [test](../tests/linux_efficiency.cpp). |
+| Efficiency requested | efficiency_mode_requested / bool | Windows field. Do not turn Linux absence into false or use this field to verify the advanced variant. Same efficiency contract. |
 
-CPU normaliza contra todas las CPUs visibles: un proceso con un hilo ocupado
-en32CPUs ronda3,125%, no100%. No se promete que sumar filas sea igual a CPU global:
-ventanas y cobertura distintas. La nota histórica de [LINUX_PROCESSES](LINUX_PROCESSES.md)
-que habla de dividir por ticks globales fue sustituida por D04, no usar como fórmula actual.
+CPU usage is normalized against all visible CPUs: one busy thread on a
+32-CPU system is about 3.125%, not 100%. Summing process rows is not guaranteed
+to match global CPU utilization; windows and coverage differ. D04 superseded
+the historical note in [LINUX_PROCESSES](LINUX_PROCESSES.md) about dividing by
+global ticks. Do not use that as the current formula.
 
-## Network seleccionado: datos parciales, no un total inventado
+## Selected network capture: partial data, not a fabricated total
 
-API `snapshot.linux_process_network` (`Metric<LinuxProcessNetworkSnapshot>`),
-definida en [header público](../include/pcinsight/linux_process_network.hpp).
-La bandera include_linux_process_network no inicia ni autoriza captura. Hace
-falta setup explícito con consentimiento, kernel/permisos adecuados y selección
-validada. Este ejemplo NO lo hace, ni siquiera con --sample.
+`snapshot.linux_process_network` is a `Metric<LinuxProcessNetworkSnapshot>`
+defined in the [public header](../include/pcinsight/linux_process_network.hpp).
+`include_linux_process_network` neither starts nor authorizes capture.
+Capture requires explicit setup with consent, suitable kernel support and
+permissions, and verified selection. The example does not do this, even
+with `--sample`.
 
-| Dato | API / unidad | Regla del consumidor |
+| Data | API / unit | Consumer rule |
 | --- | --- | --- |
-| Disponibilidad/alcance | Metric externo, coverage | Comprobar padre antes de cualquier hijo. Estricto, buckets declarados y observados tienen alcance diferente; todos son operaciones TCP/UDP instrumentadas, NO tráfico total/interfaz/wire. |
-| Identidad de dominio | observer_boot_token, observer, producer_initial_tgid, producer_start_boottime_ns | Comparar el dominio de observación, no UID/nombre/PID sueltos. Tokens no son credenciales/autorización. |
-| Época y sweep | selection_epoch; counter_sweep_started_ns/finished_ns / CLOCK_MONOTONIC ns | Cambios/reset/readmisión rompen continuidad; no interpolar entre epochs ni mezclar clocks con boot ticks o CLOCK_BOOTTIME ns. No snapshot atómico entre lotes. |
-| Identidad de cada bucket | processes[].process, processes[].kernel | Conservar procfs/namespace/inode/PID/start y TGID inicial/UID/boottime/cookie según proveedor. Un proceso puede tener varias filas/cookies. No join por PID+nombre ni suma por posición. |
-| Bytes acumulados observados | payload_bytes_since_start / array4 de B payload | Orden TCPsend/TCPreceive/UDPsend/UDPreceive. Desde origen de captura, no toda vida del proceso ni historial anterior al setup. |
-| Tasas por lane | payload_bytes_per_second[4] / B/s payload | Metric por lane, estimated. First/recovered/warmup ausente no es0. Un acumulado0 conocido no obliga tasa0 conocida. |
-| Intervalo | nominal_interval_ns / ns | Intervalo nominal compartido, no simultaneidad perfecta de todos los contadores. |
-| Actores sin buckets | observed_processes / filas | Modo observado puede tener actor admitido sin actividad positiva observada. No crear cookie ficticia ni bucket/tasa0. Lista vacía tampoco significa captura deshabilitada. |
+| Availability and scope | Outer Metric, coverage | Check the parent before any child. Strict, declared-bucket, and observed modes have different scopes. All measure instrumented TCP/UDP operations, not total, interface, or on-wire traffic. |
+| Domain identity | observer_boot_token, observer, producer_initial_tgid, producer_start_boottime_ns | Compare observation domains, not loose UIDs, names, or PIDs. Tokens are not credentials or authorization. |
+| Epoch and sweep | selection_epoch; counter_sweep_started_ns/finished_ns / CLOCK_MONOTONIC ns | Changes, resets, and readmissions break continuity. Do not interpolate across epochs or mix clocks with boot ticks or CLOCK_BOOTTIME ns. Batches are not an atomic snapshot. |
+| Bucket identity | processes[].process, processes[].kernel | Preserve procfs, namespace, inode, PID, and start information plus initial TGID, UID, boottime, and cookie as supplied by the provider. A process can have multiple rows or cookies. Do not join by PID plus name or sum by position. |
+| Accumulated observed bytes | payload_bytes_since_start / four-element array of payload B | Order: TCP send, TCP receive, UDP send, UDP receive. Counts from capture origin, not the full process lifetime or activity before setup. |
+| Rates per lane | payload_bytes_per_second[4] / payload B/s | Estimated Metric per lane. Missing first, recovered, or warmup rates are not zero. A known accumulated zero does not imply a known zero rate. |
+| Interval | nominal_interval_ns / ns | Shared nominal interval, not perfect simultaneity across counters. |
+| Actors without buckets | observed_processes / rows | Observed mode can contain an admitted actor with no positive activity observed. Do not invent a cookie, bucket, or zero rate. An empty list also does not imply capture is disabled. |
 
-El ejemplo imprime identidades/scopes y cuatro lanes en sección separada; NO
-une ni suma sus filas en ProcessInfo.network_bytes_per_second. Las pruebas
-incluyen mismo PID con start_ticks distintos, padre desconocido que contiene
-datos, acumulados0 sin tasas y actor sin bucket. No prueban captura real BPF.
-Para captura autorizada existente consultar [modo observado](LINUX_PROCESS_NETWORK_OBSERVED.md),
-[selección](LINUX_NETWORK_SELECTION_OWNER.md), [admisión](LINUX_NETWORK_ADMISSION_MONITOR.md)
-y [aceptación](LINUX_NETWORK_ACCEPTANCE.md). Su evidencia anterior se conserva,
-no se reetiqueta como captura nueva de esta unidad. Máximos1024actores y16cookies
-por actor son límites estructurales, no garantía de throughput/cadencia universal.
+The example prints identities, scopes, and all four lanes separately. It does
+not join or sum them into `ProcessInfo.network_bytes_per_second`. Tests cover
+the same PID with different start ticks, an unknown parent that contains data,
+known zero totals without rates, and an actor without a bucket. They do not
+test real BPF capture. For an existing authorized capture, see
+[observed mode](LINUX_PROCESS_NETWORK_OBSERVED.md),
+[selection](LINUX_NETWORK_SELECTION_OWNER.md),
+[admission](LINUX_NETWORK_ADMISSION_MONITOR.md), and
+[acceptance](LINUX_NETWORK_ACCEPTANCE.md). Earlier evidence is retained, not
+relabelled as new capture from this work. The maximum of 1,024 actors and 16
+cookies per actor is structural, not a throughput or cadence guarantee.
 
-## Acciones del GUI: separadas del muestreo
+## GUI actions are separate from sampling
 
-El [header actions.hpp](../include/pcinsight/actions.hpp) ofrece SystemActions;
-el ejemplo solo comprueba firmas al compilar, jamás crea/invoca el backend.
-Los botones de Processes y Details comparten estas acciones, no nuevas copias
-por panel. Run new task de Performance/App history/Startup/Users también es
-la misma operación de lanzamiento, no un proveedor de métricas distinto.
+[actions.hpp](../include/pcinsight/actions.hpp) exposes `SystemActions`.
+The example checks signatures at compile time; it never creates or invokes
+the backend. Processes and Details share these actions, rather than using
+copies per panel. Run new task in Performance, App history, Startup, and
+Users is also the same launch operation, not a different metrics provider.
 
-| Botón | API | Confirmación, efecto y límites |
+| Button | API | Confirmation, effects, and limits |
 | --- | --- | --- |
-| Run new task | launch_process(LaunchRequest) | Solo intención explícita. Executable/arguments/cwd son bytes sin NUL, argumentos literales; no concatenar texto como shell ni ejecutar el command de metadata automáticamente. PATH/cwd/env/FD heredados siguen contrato. No sandbox ni readiness. Scripts con shebang/intérprete explícito pueden ejecutarse por esa acción, **nunca para recopilar**. [Lanzamiento](LINUX_LAUNCH.md), [test](../tests/linux_launch.cpp). |
-| End task preferido | terminate_process_checked(pid, start_ticks, force) | Confirmación explícita de pérdida de trabajo; muestra reciente mismo dominio y token conocido NO0. Rechaza0/1/self/rango, fija pidfd, revalida identidad y señala ese FD. force=false SIGTERM, true SIGKILL; no auto-escalar ni matar árbol/grupo. Éxito confirma salida en poll<=5s, no readiness/código de salida; timeout puede haber enviado señal. [Contrato](LINUX_TERMINATE.md), [test](../tests/linux_terminate.cpp). |
-| End task PID-only | terminate_process(pid, force) | Usa pidfd desde apertura pero no protege intervalo muestra-apertura. No fallback automático desde checked si falla token/identidad/permisos. Mismo contrato/test. |
-| Efficiency normal | set_efficiency_mode / set_efficiency_mode_checked | En Linux not_supported sin mutación. No prometer EcoQoS, checked seguro o ahorro físico garantizado. [Decisión](LINUX_EFFICIENCY_DECISION.md). |
-| Efficiency avanzado opcional | apply_linux_efficiency_unchecked / restore_linux_efficiency_unchecked, linux_efficiency.hpp | Solo aceptación explícita del riesgo PID/TID numérico, OFF por defecto. Preset de threads capturados, nice/I/O, no cubre nuevos threads/descendientes. Puede dejar efectos parciales: conservar receipt y pendientes incluso al fallar; restauración explícita, nunca defaults fabricados ni rollback garantizado. [Contrato](LINUX_EFFICIENCY.md), [test](../tests/linux_efficiency.cpp). No se ejecuta en este ejemplo. |
-| Auditoría opcional | AuditedActions | Registra llamadas que atraviesan el decorador, no autentica al usuario ni asegura persistencia inviolable. requested sin completed puede ser resultado desconocido. No audita automáticamente variantes standalone avanzadas. [Contrato](AUDIT.md), [test](../tests/audit.cpp). |
+| Run new task | launch_process(LaunchRequest) | Requires explicit intent. Executable, arguments, and working directory are NUL-free bytes; arguments are literal. Do not concatenate shell text or automatically execute a metadata command. PATH, cwd, environment, and inherited descriptors follow the contract. No sandbox or readiness guarantee. Scripts with a shebang or explicit interpreter can be run by this action, **never for collection**. [Launch](LINUX_LAUNCH.md), [test](../tests/linux_launch.cpp). |
+| Preferred End task | terminate_process_checked(pid, start_ticks, force) | Explicitly confirm possible loss of work. Use a recent sample in the same domain and a known nonzero token. Rejects PID 0, 1, self, and out-of-range values; pins a pidfd, revalidates identity, and signals that descriptor. `force=false` sends SIGTERM; true sends SIGKILL. No automatic escalation or process-tree or group termination. Success confirms exit through a poll of at most 5 s, not readiness or an exit code. A timeout may have sent a signal. [Contract](LINUX_TERMINATE.md), [test](../tests/linux_terminate.cpp). |
+| PID-only End task | terminate_process(pid, force) | Uses a pidfd after opening it but does not protect the interval from sample to open. Do not automatically fall back to this path when a checked token, identity, or permissions check fails. Same contract and test. |
+| Normal efficiency mode | set_efficiency_mode / set_efficiency_mode_checked | Linux returns `not_supported` without mutation. Do not promise EcoQoS, a safe checked operation, or guaranteed physical savings. [Decision](LINUX_EFFICIENCY_DECISION.md). |
+| Optional advanced efficiency mode | apply_linux_efficiency_unchecked / restore_linux_efficiency_unchecked, linux_efficiency.hpp | Requires explicit acceptance of numeric PID/TID risk and is off by default. Applies nice/I/O presets to captured threads, not new threads or descendants. Partial effects are possible; retain the receipt and outstanding entries even on error. Restoration is explicit, with no fabricated defaults or guaranteed rollback. [Contract](LINUX_EFFICIENCY.md), [test](../tests/linux_efficiency.cpp). The example does not run it. |
+| Optional auditing | AuditedActions | Logs calls that pass through the decorator. It does not authenticate the user or guarantee tamper-proof persistence. A requested entry without completed can mean an unknown outcome. Advanced standalone variants are not automatically audited. [Contract](AUDIT.md), [test](../tests/audit.cpp). |
 
-launch_process puede devolver process_id incluso ante error de canal incierto:
-el padre debe recolectar ese hijo con waitpid/supervisor propio, sin reaper oculto.
-No confundirlo con terminate_process_checked, que NO recolecta hijos ajenos; su
-padre conserva esa responsabilidad. Ninguna acción solicita sudo/pkexec por sí
-sola. L05 helper/consentimiento privilegiado real sigue aplazado y no se certifica
-por el booleano de UI. Las rutas avanzadas no se habilitan porque un usuario
-pida solamente sample, propiedades o actualizar la tabla.
+`launch_process` may return a `process_id` even if a channel error leaves
+the result uncertain. The parent must reap that child with `waitpid` or its
+own supervisor; there is no hidden reaper. `terminate_process_checked` does
+not reap another parent's children; their parent retains that responsibility.
+No action invokes sudo or pkexec by itself. The L05 privileged helper and
+operational consent remain deferred; a UI boolean is not certification.
+Requesting only a sample, properties, or a table refresh never enables an
+advanced path.
 
-## Ejemplo y validación
+## Example and validation
 
-[linux_processes.cpp](../examples/linux_processes.cpp) usa exclusivamente SDK
-público y un helper de formato de ejemplos compartido con Performance. Ayuda
-por defecto; --self-test usa datos sintéticos sin SO ni asserts desactivables;
---sample enumera los procesos visibles pero imprime solo SELF. Esto NO optimiza
-la recopilación a un solo PID. Descripciones XDG apagadas en ese smoke para
-evitar el scan; CPU/RSS/estado/ELF/NSS siguen sus fuentes/permisos. NSS o syscalls
-pueden bloquear: el alarm20s y CTest30s son límites del harness, no SLA de la API.
+[linux_processes.cpp](../examples/linux_processes.cpp) uses only the public
+SDK and the example formatting helper shared with Performance. It shows help
+by default. `--self-test` uses synthetic data without querying the OS or
+relying on assertions that can be compiled out. `--sample` enumerates
+visible processes but only prints SELF. It does not restrict collection to
+one PID. The smoke test disables XDG descriptions to avoid scanning;
+CPU, RSS, state, ELF, and NSS still use their normal sources and permissions.
+NSS or system calls can block. The 20-second alarm and 30-second CTest limit
+are harness limits, not an API service-level guarantee.
 
-Salida terminal con campo/unidad/support/valor/note; controles ASCII escapados,
-no formato JSON ni serializador UTF-8. Índices son locales a esa salida, no claves
-del GUI. No imprime argumentos/cwd ni lanza/termina/nicea procesos. El
-[consumer externo](../tests/process_consumer/CMakeLists.txt) compila el mismo
-programa usando el SDK instalado, sin includes privados ni obligación de crear
-ahora el CMake del GUI. La fuente compartida de formato también revalida los
-tests Performance160. Sin ABI/layout ni comportamiento de la biblioteca nuevos.
+Terminal output includes field, unit, support, value, and note. ASCII control
+characters are escaped; this is neither JSON nor a UTF-8 serializer. Indices
+are local to the output, not GUI keys. It does not print arguments or working
+directory, launch or terminate processes, or change niceness. The
+[external consumer](../tests/process_consumer/CMakeLists.txt) compiles the
+same program against the installed SDK, with no private headers and no
+requirement to create the GUI's CMake configuration now. The shared formatting
+code also revalidates the Performance revision 160 tests. No ABI, layout, or
+library behavior changes were introduced.
 
-Esta unidad no cierra App history/Startup/Users/Services ni sus acciones; su
-trazabilidad sigue aparte. Tampoco cierra N03: auditoría/entrega global, riesgos
-históricos no reproducidos/corregidos y aceptación física siguen pendientes.
-SysV sin autorización explícita, L05/I07/Windows y G07/N02/B08 se conservan.
+This work does not close App history, Startup, Users, or Services or their
+actions; their traceability remains separate. It also does not close N03:
+the overall audit and delivery, historical risks not reproduced or fixed,
+and physical acceptance remain open. SysV without explicit authorization,
+L05/I07/Windows, and G07/N02/B08 retain their existing status.
 
-Verificación final: Linux Release 192/192, cuatro pruebas de ejemplos repetidas
-diez veces, MSVC 20 recorridos portables y consumidor del SDK instalado con
-self-test y muestra SELF exit0. 39 enlaces locales comprobados. Logs
-`work/process-contract-*`. No es CI remota ni aceptación física adicional.
+Final verification: Linux Release passed 192/192. Four example tests were
+repeated ten times, and 20 portable MSVC runs passed. The installed SDK
+consumer exited 0 in self-test and SELF sample modes. Thirty-nine local
+links were checked. Logs: `work/process-contract-*`. This was not remote CI
+or additional physical acceptance.

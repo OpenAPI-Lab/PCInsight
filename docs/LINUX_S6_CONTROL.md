@@ -1,104 +1,117 @@
-# s6: control nativo con entrega explícita
+# s6: native control with explicit delivery
 
-Revisión136 añade [observación de condiciones](LINUX_S6_OBSERVATION.md) y
-read_record() ligado al mismo handle. No confirma vida/readiness/causal completion.
+Revision 136 adds [condition observation](LINUX_S6_OBSERVATION.md) and
+read_record() tied to the same handle. It does not confirm liveness,
+readiness, or completion caused by the request.
 
-Revisión134, unidad de K03. API `LinuxS6Control` en `pcinsight/linux_s6.hpp`:
+Revision 134, part of K03. API: `LinuxS6Control` in `pcinsight/linux_s6.hpp`.
 
 ```cpp
 auto target = pcinsight::LinuxS6Control::open("/service/mi-servicio");
-if (!target.value) { /* mostrar disponibilidad/note */ return; }
-auto delivery = (*target.value)->request(pcinsight::ServiceAction::stop, consentimiento);
-// bool(delivery) describe ENTREGA; delivery.completed permanece UNKNOWN.
+if (!target.value) { /* show availability/note */ return; }
+auto delivery = (*target.value)->request(pcinsight::ServiceAction::stop, consent);
+// bool(delivery) describes DELIVERY; delivery.completed remains UNKNOWN.
 ```
 
-Sin s6-svc/CLI, lib externa, exec/shell/script, sudo, instalación, worker o espera.
-Solo el supervisor existente puede ejecutar sus hooks/run/finish al procesar una
-orden autorizada; no se promete que esos efectos sean inocuos o aislados. No es
-la excepción OpenRC132: esa sigue sin autorizar, ni un iniciador autostart I07.
+No s6-svc/CLI, external library, exec, shell, script, sudo, installation,
+worker, or wait. Only the existing supervisor can run its hooks or run/finish
+programs while processing an authorized request; their effects are not
+guaranteed to be harmless or isolated. This is not the OpenRC revision 132
+exception, which remained unauthorized at this checkpoint, or an I07
+autostart launcher.
 
-## Órdenes y significado
+## Commands and meaning
 
-| Acción pública | Bytes de protocolo |
+| Public action | Protocol bytes |
 |---|---|
 | start | u |
 | stop | d |
 | restart | cru |
 
-Restart expresa reanudar, solicitar reinicio configurado y dejar deseado-up.
-No se usa t como sustituto del down-signal configurado de s6. Es un contrato
-propio sobre la secuencia c/r/u, no una operación transaccional ni una promesa
-de restart terminado. Efectos dependen del estado, configuración, otros actores
-y hooks; el supervisor puede rechazar/no poder arrancar, o finish decidir no
-reiniciar. No se crean/eliminan archivos down con comandos persistentes D/U/Q.
-Se requiere un árbol de confianza con el protocolo revisado; no se negocia
-versión, ni se identifica un supervisor por el nombre de carpeta/FIFO/PID.
+Restart means resume, request the configured restart, and leave the desired
+state up. The provider does not substitute t for the configured s6 down signal.
+This is PCInsight's contract for the c/r/u sequence, not a transaction or a
+promise that restart finished. Effects depend on state, configuration, other
+actors, and hooks. The supervisor can refuse or fail to start, or finish can
+decide not to restart. The provider does not create or remove down files with
+persistent D/U/Q commands. A trusted tree using the reviewed protocol is
+required. The provider neither negotiates a version nor identifies a
+supervisor by directory name, FIFO, or PID.
 
-`request(action, authorized)` comprueba autorización antes de cualquier I/O de
-control. Action inválida no escribe. Validación previa fallida/no reader/no
-permiso -> entrega cero. Una llamada nunca reintenta una entrega positiva
-parcial: como máximo hace un write de 1/3 bytes, reintentando solo EINTR sin
-bytes entregados. Es pequeño/atómico para FIFO Linux, pero tres comandos NO son
-un job atómico del supervisor. No hay retransmisión implícita por EPIPE/EAGAIN.
+`request(action, authorized)` checks authorization before any control I/O.
+Invalid actions do not write. Failed preflight, no reader, or denied
+permission means zero bytes delivered. A call never retries a partial write
+that delivered bytes: it makes at most one write of one or three bytes,
+retrying only EINTR when no bytes were delivered. The write is small and
+atomic for a Linux FIFO, but three commands are NOT one atomic supervisor
+job. EPIPE/EAGAIN does not trigger implicit retransmission.
 
-`requested_bytes/written_bytes` describen el intento de write; si no se alcanza
-esa fase quedan cero. Se preparan mensajes/resultados antes del write, sin
-asignaciones de memoria posteriores que oculten una entrega ocurrida. bool true
-significa que el write completo se aceptó, NO que alguien leyó/procesó las
-órdenes, que existe supervisor vivo/autenticado, que el daemon cambió de estado
-o que esté ready. `completed` SIEMPRE UNKNOWN, incluso con entrega total. No se
-interpreta el [registro raw35](LINUX_S6.md) como confirmación causal.
+`requested_bytes/written_bytes` describe the write attempt. They stay zero
+if that phase is never reached. Messages and results are prepared before
+writing so that no later allocation can hide a delivery that occurred.
+A true boolean result means the full write was accepted, NOT that anyone
+read or processed the commands, that a live authenticated supervisor exists,
+or that the daemon changed state or is ready. `completed` is ALWAYS UNKNOWN,
+even with full delivery. The [raw 35-byte record](LINUX_S6.md) is not
+interpreted as causal confirmation.
 
-## Identidad y seguridad
+## Identity and safety
 
-`open()` fija servicio/supervise/control con descriptores CLOEXEC. Root absoluto
-explícito, sin NUL/hasta32768 bytes; directorios vía openat2 NO_MAGICLINKS, links
-ordinarios permitidos. Control debe ser un FIFO real, no un link/file/device.
-No se crea nada y no se abre para escritura al construir el handle. Puede
-abrirse aunque no haya reader o status/lock; no implica capacidad de entrega.
+`open()` pins service/supervise/control with CLOEXEC descriptors. The root
+must be explicit and absolute, with no NUL and at most 32,768 bytes.
+Directories use openat2 with NO_MAGICLINKS; ordinary symlinks are allowed.
+Control must be a real FIFO, not a symlink, regular file, or device. Nothing
+is created, and construction does not open the FIFO for writing. Opening a
+handle can succeed without a reader, status, or lock; it does not imply that
+a request can be delivered.
 
-Se conserva contexto boot/procfs/PID/inicio/UID/namespaces/eUID. Cada solicitud
-revalida contexto, supervise respecto al servicio fijado y dispositivo/inodo de
-control antes de escribir. Después de fork/contexto incompatible no se reutiliza
-el handle. Es target fijado, no redirección al nuevo destino de un alias/path
-original que cambie luego. Host serializa fork/setns/credenciales/FDs y vida del
-objeto; las llamadas del mismo handle están protegidas por mutex.
+The handle retains boot/procfs/PID/start/UID/namespaces/eUID context. Each
+request revalidates context, supervise relative to the pinned service, and
+control device/inode before writing. The handle is not reused after fork
+or an incompatible context change. It stays pinned to the target rather than
+following a later change to the original alias or path. The host serializes
+fork/setns/credentials/FDs and object lifetime; calls on the same handle are
+protected by a mutex.
 
-Para escribir se reabre SOLO el FD propio ya validado por /proc/self/fd, con
-WRONLY/NONBLOCK, verificando identidad y selección/contexto antes de write.
-FIFO sustituido no redirige la petición a otro objeto. No se abre un path
-unchecked para I/O. Requiere openat2/procfs; no fallback inseguro. No hay
-snapshot atómico, garantía contra todo ABA ni autenticación del reader; el host
-no debe tratar los pins como token de identidad de un supervisor/proceso.
+To write, the provider reopens ONLY its own validated FD through /proc/self/fd
+with WRONLY/NONBLOCK, and verifies identity, selection, and context before
+the write. A replaced FIFO does not redirect the request to another object.
+No unchecked path is opened for I/O. Usable openat2 and procfs are required,
+with no unsafe fallback. There is no atomic snapshot, guarantee against all
+ABA changes, or reader authentication. The host must not treat the pins as
+supervisor or process identity tokens.
 
-SIGPIPE se bloquea temporalmente SOLO en el hilo llamador. Si write devuelve
-EPIPE se consume la señal nueva solo cuando no estaba pending antes; se conserva
-una pending preexistente y se restaura la máscara. No handler global ni SIG_IGN.
-El host coordina generación concurrente de SIGPIPE: no se garantiza distinguir
-una señal externa que llegue durante la ventana. El helper privado acepta solo
-FIFO NONBLOCK WRONLY y u/d/cru; no es una API para escribir comandos arbitrarios.
+SIGPIPE is temporarily blocked ONLY in the calling thread. If write returns
+EPIPE, a newly generated signal is consumed only if none was already pending;
+a preexisting pending signal is preserved, and the mask is restored. There
+is no global handler or SIG_IGN change. The host coordinates concurrent SIGPIPE
+generation; an external signal arriving during the window cannot always be
+distinguished. The private helper accepts only a NONBLOCK WRONLY FIFO and
+u/d/cru; it is not an arbitrary command-writing API.
 
-## Evidencia y pendientes
+## Evidence and remaining work
 
-`tests/linux_s6_control.cpp`, solo árbol/FIFOs privados: ausencia sin creación,
-tipo/link inválido, consentimiento/enum inválida/no reader, u/d/cru con bytes
-exactos/completedUNKNOWN, sin down/status/lock creados, handle tras fork rechazado,
-backpressure/EAGAIN sin retransmisión, control/supervise sustituidos rechazados,
-EPIPE sin terminar proceso, pending SIGPIPE conservada/máscara restaurada,
-descriptor RDWR rechazado, alias de directorio y FD sin fuga. No se ejecuta
-s6-supervise ni servicio real. MSVC solo valida argumentos/fallback no-Linux;
-el consumidor SDK enlaza símbolos públicos. No se simula aceptación de s6 real.
+`tests/linux_s6_control.cpp` uses only private trees and FIFOs. It covers
+absence without creation, invalid type/link, consent/invalid enum/no reader,
+exact u/d/cru bytes with completed UNKNOWN, no down/status/lock creation,
+rejection after fork, backpressure/EAGAIN without retransmission, rejection
+of replaced control/supervise, EPIPE without process termination, preserved
+pending SIGPIPE and restored mask, rejected RDWR descriptor, directory aliases,
+and no FD leaks. It runs neither s6-supervise nor a real service. MSVC validates
+only arguments and non-Linux fallback. The SDK consumer links the public
+symbols. The fixture does not stand in for real s6 acceptance.
 
-Revisión135 añade [inventario explícito](LINUX_S6_INVENTORY.md), sin handles
-accionables ni equivalencia a servicios vivos. K03 sigue abierta por observación/integración, aceptación real
-s6/runit y otros init. Las fixtures demuestran entrega al kernel/lector privado,
-no interpretación de comandos, readiness ni liveness real de s6. El destructor
-solo cierra descriptores, no envía stop/undo. No hay cambios a ServiceInfo o
-autodetección Monitor. El inventario no convierte un registro raw en servicio
-vivo ni una ruta en prueba del manager.
+Revision 135 adds an [explicit inventory](LINUX_S6_INVENTORY.md) without
+actionable handles or proof of live services. At this revision, K03 remains
+open for observation/integration, real s6/runit acceptance, and other init
+systems. Fixtures demonstrate delivery to the kernel/private reader, not
+command interpretation, readiness, or real s6 liveness. The destructor only
+closes descriptors; it does not send stop or undo. ServiceInfo and Monitor
+autodetection are unchanged. Inventory does not turn a raw record into a
+live service or a path into proof of the service manager.
 
-Fuentes primarias del protocolo:
+Primary protocol sources:
 [s6-svc](https://skarnet.org/software/s6/s6-svc.html),
 [s6-supervise.c](https://raw.githubusercontent.com/skarnet/s6/master/src/supervision/s6-supervise.c),
 [writectl](https://raw.githubusercontent.com/skarnet/s6/master/src/libs6/s6_svc_writectl.c).
-Contrato de seguridad y conteos anterior propio de PCInsight, no copia de s6-svc.
+The safety and byte-count contract above is PCInsight's own, not a copy of s6-svc.
